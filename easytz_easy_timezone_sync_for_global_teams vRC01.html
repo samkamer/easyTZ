@@ -1,0 +1,3103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyTZ — Easy Timezone Sync for Global Teams</title>
+  <style>
+    /* ==========================================================================
+       CSS VARIABLES & THEME TOKENS (Zero external font/CSS dependencies)
+       ========================================================================== */
+    :root {
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+      /* Dark Slate Engineering Theme (Default) */
+      --bg-app: #0b0f17;
+      --bg-surface: #111827;
+      --bg-surface-2: #1a2333;
+      --bg-surface-3: #243046;
+      --border-color: #263248;
+      --border-strong: #374766;
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+
+      /* Tier Status Colors */
+      --core-bg: rgba(16, 185, 129, 0.16);
+      --core-border: rgba(16, 185, 129, 0.45);
+      --core-text: #34d399;
+      --core-solid: #10b981;
+
+      --stretch-bg: rgba(245, 158, 11, 0.16);
+      --stretch-border: rgba(245, 158, 11, 0.45);
+      --stretch-text: #fbbf24;
+      --stretch-solid: #f59e0b;
+
+      --off-bg: rgba(244, 63, 94, 0.14);
+      --off-border: rgba(244, 63, 94, 0.4);
+      --off-text: #fb7185;
+      --off-solid: #e11d48;
+
+      --weekend-badge-bg: rgba(168, 85, 247, 0.18);
+      --weekend-badge-text: #c084fc;
+
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    [data-theme="light"] {
+      --bg-app: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-surface-2: #f8fafc;
+      --bg-surface-3: #e2e8f0;
+      --border-color: #cbd5e1;
+      --border-strong: #94a3b8;
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+
+      --core-bg: rgba(16, 185, 129, 0.14);
+      --core-border: rgba(5, 150, 105, 0.45);
+      --core-text: #047857;
+      --core-solid: #10b981;
+
+      --stretch-bg: rgba(245, 158, 11, 0.15);
+      --stretch-border: rgba(217, 119, 6, 0.45);
+      --stretch-text: #b45309;
+      --stretch-solid: #f59e0b;
+
+      --off-bg: rgba(244, 63, 94, 0.12);
+      --off-border: rgba(225, 29, 72, 0.4);
+      --off-text: #be123c;
+      --off-solid: #e11d48;
+
+      --weekend-badge-bg: rgba(147, 51, 234, 0.12);
+      --weekend-badge-text: #7e22ce;
+
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
+      --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.1);
+    }
+
+    /* ==========================================================================
+       RESET & BASE LAYOUT
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    .app-shell {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ==========================================================================
+       HEADER BAR
+       ========================================================================== */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       BUTTONS & FORM CONTROLS
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 12px;
+      min-height: 36px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      font-weight: 500;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: var(--bg-surface-3);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #06101c;
+      font-weight: 600;
+    }
+
+    [data-theme="light"] .btn-primary {
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      min-height: 30px;
+      font-size: 12px;
+    }
+
+    .btn-danger {
+      color: var(--off-text);
+      border-color: var(--off-border);
+      background: var(--off-bg);
+    }
+
+    .btn-danger:hover {
+      background: rgba(244, 63, 94, 0.24);
+    }
+
+    .input, .select {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      min-height: 36px;
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+    }
+
+    /* ==========================================================================
+       CARD PANELS
+       ========================================================================== */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       SCHEDULER CONTROL & HEATMAP SECTION
+       ========================================================================== */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stepper-row .input {
+      flex: 1;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+
+    /* Selected Slot Hero Readout + Score Summary */
+    .hero-summary {
+      display: grid;
+      grid-template-columns: 1.2fr 1.8fr;
+      gap: 14px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 860px) {
+      .hero-summary {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .selected-time-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      border-right: 1px solid var(--border-color);
+      padding-right: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .selected-time-box {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+        padding-right: 0;
+        padding-bottom: 12px;
+      }
+    }
+
+    .selected-time-big {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+    }
+
+    .selected-date-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .score-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      align-items: center;
+    }
+
+    @media (max-width: 600px) {
+      .score-metrics {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric-pill {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .metric-pill.core { border-color: var(--core-border); background: var(--core-bg); }
+    .metric-pill.stretch { border-color: var(--stretch-border); background: var(--stretch-bg); }
+    .metric-pill.off { border-color: var(--off-border); background: var(--off-bg); }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .metric-pill.core .metric-val { color: var(--core-text); }
+    .metric-pill.stretch .metric-val { color: var(--stretch-text); }
+    .metric-pill.off .metric-val { color: var(--off-text); }
+
+    .metric-lbl {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    /* ==========================================================================
+       24-HOUR INTERACTIVE HEATMAP SCRUBBER (48 x 30-min Slots)
+       ========================================================================== */
+    .heatmap-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .heatmap-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .heatmap-scroll {
+      width: 100%;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .heatmap-track {
+      min-width: 720px;
+      display: grid;
+      grid-template-columns: repeat(48, 1fr);
+      gap: 2px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 6px;
+      position: relative;
+      touch-action: pan-y;
+    }
+
+    .heat-slot {
+      height: 54px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
+      background: var(--bg-surface-3);
+      border: 2px solid transparent;
+      transition: transform 0.08s ease, border-color 0.08s ease;
+      position: relative;
+    }
+
+    .heat-slot:hover {
+      transform: translateY(-2px);
+      border-color: var(--text-secondary);
+      z-index: 2;
+    }
+
+    .heat-slot.hover-span {
+      border-top-color: var(--text-secondary);
+      border-bottom-color: var(--text-secondary);
+      transform: translateY(-2px);
+      z-index: 2;
+    }
+
+    .heat-slot.hover-start {
+      border-left-color: var(--text-secondary);
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .heat-slot.hover-mid {
+      border-radius: 0;
+    }
+
+    .heat-slot.hover-end {
+      border-right-color: var(--text-secondary);
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .heat-slot.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+      transform: translateY(-3px);
+      z-index: 3;
+    }
+
+    .heat-slot.in-span {
+      border-top-color: var(--accent);
+      border-bottom-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+      transform: translateY(-3px);
+      z-index: 3;
+    }
+
+    .heat-slot.span-start {
+      border-left-color: var(--accent);
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .heat-slot.span-mid {
+      border-radius: 0;
+    }
+
+    .heat-slot.span-end {
+      border-right-color: var(--accent);
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .heat-seg-off { background: var(--off-solid); opacity: 0.55; width: 100%; }
+    .heat-seg-stretch { background: var(--stretch-solid); opacity: 0.85; width: 100%; }
+    .heat-seg-core { background: var(--core-solid); width: 100%; }
+
+    .heatmap-axis {
+      min-width: 720px;
+      display: grid;
+      grid-template-columns: repeat(24, 1fr);
+      padding: 0 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .heatmap-axis span {
+      text-align: left;
+      border-left: 1px solid var(--border-color);
+      padding-left: 3px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .range-slider {
+      flex: 1;
+      accent-color: var(--accent);
+      height: 6px;
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       MAIN 2-COLUMN WORKSPACE (Left: Top Windows + Settings, Right: Team Roster)
+       ========================================================================== */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .left-sidebar-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .settings-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 1024px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Top Ranked Windows List */
+    .top-slots-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .top-slot-card {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .top-slot-card:hover {
+      border-color: var(--accent);
+      background: var(--bg-surface-3);
+    }
+
+    .top-slot-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .top-slot-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-slot-time {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .fairness-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--core-bg);
+      color: var(--core-text);
+      border: 1px solid var(--core-border);
+    }
+
+    .mini-bar {
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--bg-surface);
+    }
+
+    .top-slot-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       TEAM ROSTER & TIMEZONE GROUPS
+       ========================================================================== */
+    .roster-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .segmented-control {
+      display: inline-flex;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+
+    .seg-btn {
+      padding: 6px 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-surface-3);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tz-group {
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      overflow: hidden;
+      background: var(--bg-surface-2);
+    }
+
+    .tz-group-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--bg-surface-3);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .tz-group-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+
+    .tz-offset-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+    }
+
+    .tz-local-clock {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .member-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .member-row {
+      display: grid;
+      grid-template-columns: 1.5fr 1.2fr 1.1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-color);
+      transition: background 0.12s ease;
+    }
+
+    .member-row:last-child {
+      border-bottom: none;
+    }
+
+    .member-row:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    @media (max-width: 720px) {
+      .member-row {
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+      }
+      .member-tz-col {
+        grid-column: 1 / -1;
+      }
+    }
+
+    .member-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .member-name {
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .member-name-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .member-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .status-badge.core {
+      background: var(--core-bg);
+      color: var(--core-text);
+      border: 1px solid var(--core-border);
+    }
+
+    .status-badge.stretch {
+      background: var(--stretch-bg);
+      color: var(--stretch-text);
+      border: 1px solid var(--stretch-border);
+    }
+
+    .status-badge.off {
+      background: var(--off-bg);
+      color: var(--off-text);
+      border: 1px solid var(--off-border);
+    }
+
+    .day-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+    }
+
+    .day-badge.weekend {
+      background: var(--weekend-badge-bg);
+      border-color: rgba(168, 85, 247, 0.4);
+      color: var(--weekend-badge-text);
+      font-weight: 600;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* ==========================================================================
+       MODAL DIALOG (Add/Edit Teammate & Global Defaults)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      width: 100%;
+      max-width: 500px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 500px) {
+      .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ==========================================================================
+       TOAST NOTIFICATION (Replaces alert/confirm)
+       ========================================================================== */
+    .toast-container {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 200;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: var(--bg-surface-3);
+      border: 1px solid var(--accent);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      font-size: 13px;
+      font-weight: 500;
+      pointer-events: auto;
+      animation: fadeSlideUp 0.18s ease-out;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       ACTIVE COHORT / SUBSET FILTER BAR & SELECTION CHECKBOXES
+       ========================================================================== */
+    .subset-panel {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .subset-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .subset-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subset-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+    }
+
+    .subset-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill-group-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill-group-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      min-width: 54px;
+    }
+
+    .filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      user-select: none;
+    }
+
+    .filter-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .filter-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .filter-pill.reset-pill {
+      border-style: dashed;
+    }
+
+    .member-row.dimmed {
+      opacity: 0.45;
+    }
+
+    .member-select-chk {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .squad-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      flex-shrink: 0;
+    }
+
+    .group-score-summary {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <!-- Two-tone Earth + Superimposed Clock SVG Logo -->
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Earth Globe (Primary Tone: --accent) -->
+            <circle cx="12.5" cy="13.5" r="9.5" stroke="var(--accent)" stroke-width="1.75" />
+            <ellipse cx="12.5" cy="13.5" rx="4.2" ry="9.5" stroke="var(--accent)" stroke-width="1.4" />
+            <path d="M3.5 10.5H21.5M3.5 16.5H15.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round" />
+            <!-- Superimposed Clock Badge (Secondary Tone: --core-solid) -->
+            <circle cx="20.5" cy="20.5" r="6" fill="var(--bg-surface)" stroke="var(--core-solid)" stroke-width="1.8" />
+            <path d="M20.5 17.4V20.5L22.6 21.8" stroke="var(--core-solid)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">EasyTZ</div>
+          <div class="brand-sub" id="rosterStatsSubtitle">Easy Timezone Sync for Global Teams</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- MEETING PAIN SCALE ACROSS TIMEZONES -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">Meeting Pain Scale Across Timezones</div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+          <label class="checkbox-label" title="Penalize slots where a teammate's local date falls on Saturday or Sunday">
+            <input type="checkbox" id="chkPenalizeWeekends" checked />
+            Penalize Local Weekends (Sat/Sun)
+          </label>
+          <button class="btn btn-primary btn-sm" id="btnCopySummary" title="Copy formatted meeting times across all represented time zones">
+            Copy Meeting Summary
+          </button>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <div class="field-group">
+          <label class="field-label" for="inputTargetDate">Target Meeting Date</label>
+          <input type="date" id="inputTargetDate" class="input" />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="selectRefTz">Your Reference Time Zone</label>
+          <select id="selectRefTz" class="select"></select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Step Time (Arrow Keys &larr; / &rarr;)</label>
+          <div class="stepper-row">
+            <button class="btn" id="btnStepMinus" aria-label="Minus 30 minutes">-30m</button>
+            <input type="text" id="inputSlotDisplay" class="input" readonly />
+            <button class="btn" id="btnStepPlus" aria-label="Plus 30 minutes">+30m</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="selectDuration">Meeting Duration</label>
+          <select id="selectDuration" class="select">
+            <option value="30">30 minutes (1 slot)</option>
+            <option value="60" selected>60 minutes (2 slots)</option>
+            <option value="90">90 minutes (3 slots)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- PROPOSED MEETING PARTICIPANTS (COHORT / SUBSET FILTER BAR) -->
+      <div class="subset-panel" id="subsetPanel">
+        <div class="subset-header">
+          <div class="subset-title">
+            <span>Proposed Meeting Participants</span>
+            <span class="subset-badge" id="activeCohortBadge">20 / 20 Selected</span>
+          </div>
+          <div class="subset-actions">
+            <label class="checkbox-label" title="When enabled, heatmap and Top-5 slots score ONLY the selected participants">
+              <input type="checkbox" id="chkScoreSelectedOnly" checked />
+              Score Selected Only
+            </label>
+            <button type="button" class="btn btn-sm" id="btnSelectAllCohort">Select All</button>
+            <button type="button" class="btn btn-sm" id="btnInvertCohort">Invert</button>
+            <button type="button" class="btn btn-sm" id="btnClearCohort">Clear</button>
+          </div>
+        </div>
+
+        <div class="pill-group-row" id="squadPillsRow"></div>
+      </div>
+
+      <!-- HERO SELECTED TIME & SCORE SUMMARY -->
+      <div class="hero-summary">
+        <div class="selected-time-box">
+          <div class="selected-time-big" id="heroRefTime">--:--</div>
+          <div class="selected-date-sub" id="heroRefDate">Loading date...</div>
+          <div class="selected-date-sub" id="heroUtcTime" style="font-family:var(--font-mono); font-size:11px; margin-top:4px;">UTC: --</div>
+        </div>
+
+        <div class="score-metrics">
+          <div class="metric-pill">
+            <div class="metric-val" id="scoreFairnessPct">--%</div>
+            <div class="metric-lbl" id="scoreCohortLabel">Cohort Fairness</div>
+          </div>
+          <div class="metric-pill core">
+            <div class="metric-val" id="scoreCoreCount">0/0</div>
+            <div class="metric-lbl">Core Hours</div>
+          </div>
+          <div class="metric-pill stretch">
+            <div class="metric-val" id="scoreStretchCount">0/0</div>
+            <div class="metric-lbl">Stretch Hours</div>
+          </div>
+          <div class="metric-pill off">
+            <div class="metric-val" id="scoreOffCount">0/0</div>
+            <div class="metric-lbl">Off-Hours</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 24-HOUR INTERACTIVE HEATMAP BAR -->
+      <div class="heatmap-wrapper">
+        <div class="heatmap-header">
+          <span>Click or drag across the 24-hour availability heatmap (30-min slots in <strong id="heatmapTzLabel">Reference TZ</strong>):</span>
+          <div class="legend">
+            <span class="legend-item"><i class="legend-dot" style="background:var(--core-solid)"></i>Core</span>
+            <span class="legend-item"><i class="legend-dot" style="background:var(--stretch-solid)"></i>Stretch</span>
+            <span class="legend-item"><i class="legend-dot" style="background:var(--off-solid)"></i>Off-Hours</span>
+          </div>
+        </div>
+
+        <div class="heatmap-scroll">
+          <div class="heatmap-track" id="heatmapTrack" role="slider" aria-label="24-hour meeting slot heatmap" tabindex="0"></div>
+          <div class="heatmap-axis" id="heatmapAxis"></div>
+        </div>
+
+        <div class="slider-row">
+          <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">00:00</span>
+          <input type="range" id="rangeSlotSlider" class="range-slider" min="0" max="47" step="1" value="18" />
+          <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">23:30</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN 2-COLUMN WORKSPACE -->
+    <div class="workspace-grid">
+      <!-- LEFT COLUMN: TOP RANKED WINDOWS & SETTINGS -->
+      <div class="left-sidebar-stack">
+        <aside class="card" aria-labelledby="topWindowsHeading">
+          <div class="card-header">
+            <div class="card-title" id="topWindowsHeading">Top 5 Windows on This Date</div>
+          </div>
+          <p style="font-size:12px; color:var(--text-secondary); margin:0 0 12px 0;">
+            Ranked by weighted working-hour overlap across your selected participants for the selected duration. Click a slot to jump to it.
+          </p>
+          <div class="top-slots-list" id="topSlotsList"></div>
+        </aside>
+
+        <aside class="card" aria-labelledby="settingsHeading">
+          <div class="card-header">
+            <div class="card-title" id="settingsHeading">Settings</div>
+          </div>
+          <p style="font-size:12px; color:var(--text-secondary); margin:0 0 12px 0;">
+            Manage default working hours, appearance, or back up and merge your team roster JSON.
+          </p>
+          <div class="settings-actions-grid">
+            <button type="button" class="btn btn-sm" id="btnGlobalHoursModal" title="Configure default working hours">
+              Default Hours
+            </button>
+            <button type="button" class="btn btn-sm" id="btnThemeToggle" title="Toggle Dark / Light Theme">
+              Light Mode
+            </button>
+            <button type="button" class="btn btn-sm" id="btnExportJson" title="Download team roster backup JSON">
+              Backup Team Roster
+            </button>
+            <button type="button" class="btn btn-sm" id="btnImportJson" title="Import or merge team roster JSON file">
+              Import Team Roster
+            </button>
+          </div>
+          <input type="file" id="fileImportInput" accept=".json,application/json" style="display:none" />
+        </aside>
+      </div>
+
+      <!-- RIGHT COLUMN: TEAM ROSTER -->
+      <main class="card">
+        <div class="card-header">
+          <div class="card-title">Distributed Team Roster (<span id="rosterCountBadge">0</span>)</div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <button type="button" class="btn btn-sm" id="btnShowCurrentTime" title="Jump date and time scrubber to the current 30-minute time slot">
+              Show Current Time Slot
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnAddMember">
+              + Add Teammate
+            </button>
+            <!--
+              DEV / TESTING UTILITY BUTTONS (Hidden in production UI; event handlers remain active in JS):
+              To re-enable "Reset Sample" and "Clear All" buttons for testing, uncomment the buttons below.
+              <button class="btn btn-sm" id="btnResetSample">Reset Sample</button>
+              <button class="btn btn-sm btn-danger" id="btnClearRoster">Clear All</button>
+            -->
+          </div>
+        </div>
+
+        <div class="roster-toolbar">
+          <div class="segmented-control" role="tablist">
+            <button class="seg-btn active" id="viewGroupTz" data-view="grouped">Group by Time Zone</button>
+            <button class="seg-btn" id="viewGroupSquad" data-view="squad">Group by Squad</button>
+            <button class="seg-btn" id="viewFlatList" data-view="flat">Flat List (Local Time)</button>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <label class="checkbox-label" title="Hide unselected teammates in the roster below while preserving grouping">
+              <input type="checkbox" id="chkShowSelectedOnly" />
+              Show Selected Only
+            </label>
+            <input type="search" id="inputSearchMember" class="input" style="min-height:32px; padding:4px 10px; font-size:13px;" placeholder="Filter name, squad, city..." />
+            <select id="selectSortFlat" class="select" style="min-height:32px; padding:4px 8px; font-size:12px; display:none;">
+              <option value="localTime">Sort: Local Time</option>
+              <option value="status">Sort: Availability Tier</option>
+              <option value="name">Sort: Name (A–Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="rosterContainer"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT TEAMMATE -->
+  <div class="modal-backdrop" id="memberModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="memberModalHeading">
+      <div class="modal-title">
+        <span id="memberModalHeading">Add Teammate</span>
+        <button class="btn btn-sm" id="btnCloseMemberModal">&times;</button>
+      </div>
+
+      <form id="memberForm" style="display:flex; flex-direction:column; gap:12px;">
+        <input type="hidden" id="editMemberId" />
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="mName">Full Name *</label>
+            <input type="text" id="mName" class="input" required placeholder="e.g., Ananya Sharma" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="mSquad">Squad *</label>
+            <input type="text" id="mSquad" class="input" list="squadDatalist" required placeholder="e.g., Core Platform" />
+            <datalist id="squadDatalist"></datalist>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="mCity">City / Label *</label>
+          <input type="text" id="mCity" class="input" required placeholder="e.g., Bengaluru" />
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="mTzSearch">Search IANA Time Zone</label>
+            <input type="text" id="mTzSearch" class="input" placeholder="Type city or region..." />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="mTzSelect">IANA Time Zone *</label>
+            <select id="mTzSelect" class="select" required></select>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--border-color); padding-top:10px;">
+          <div class="field-label" style="margin-bottom:8px;">Working Hours (24h Local Time)</div>
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label class="field-label" for="mCoreStart">Core Start</label>
+              <input type="time" id="mCoreStart" class="input" value="09:00" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="mCoreEnd">Core End</label>
+              <input type="time" id="mCoreEnd" class="input" value="18:00" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="mStretchStart">Stretch Start (Morning)</label>
+              <input type="time" id="mStretchStart" class="input" value="07:30" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="mStretchEnd">Stretch End (Evening)</label>
+              <input type="time" id="mStretchEnd" class="input" value="21:00" required />
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn" id="btnCancelMemberModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Teammate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GLOBAL WORKING HOURS DEFAULTS -->
+  <div class="modal-backdrop" id="defaultsModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="defaultsModalHeading">
+      <div class="modal-title">
+        <span id="defaultsModalHeading">Global Working Hours Template</span>
+        <button type="button" class="btn btn-sm" id="btnCloseDefaultsModal" aria-label="Close modal">&times;</button>
+      </div>
+      <p style="font-size:12px; color:var(--text-secondary); margin:0;">
+        Set the default working-hour tiers for new teammates, or apply these hours to all existing teammates at once.
+      </p>
+      <div class="form-grid-2">
+        <div class="field-group">
+          <label class="field-label" for="defCoreStart">Default Core Start</label>
+          <input type="time" id="defCoreStart" class="input" value="09:00" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="defCoreEnd">Default Core End</label>
+          <input type="time" id="defCoreEnd" class="input" value="18:00" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="defStretchStart">Default Stretch Start</label>
+          <input type="time" id="defStretchStart" class="input" value="07:30" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="defStretchEnd">Default Stretch End</label>
+          <input type="time" id="defStretchEnd" class="input" value="21:00" />
+        </div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <button type="button" class="btn" id="btnSaveDefaultsOnly">Save as Default for New</button>
+        <button type="button" class="btn btn-primary" id="btnApplyDefaultsAll">Apply to All Teammates</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SMART IMPORT TEAM ROSTER (MERGE VS REPLACE) -->
+  <div class="modal-backdrop" id="importModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="importModalHeading">
+      <div class="modal-title">
+        <span id="importModalHeading">Import Team Roster</span>
+        <button type="button" class="btn btn-sm" id="btnCloseImportModal" aria-label="Close modal">&times;</button>
+      </div>
+      <p id="importModalSummary" style="font-size:13px; color:var(--text-primary); margin:0;">
+        Ready to import teammates from file.
+      </p>
+      <p style="font-size:12px; color:var(--text-secondary); margin:0;">
+        Choose <strong>Merge with Current Roster</strong> to add new teammates and update any matching names/IDs without losing your existing team, or <strong>Replace Entire Roster</strong> to overwrite everything.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:6px;">
+        <button type="button" class="btn" id="btnCancelImportModal">Cancel</button>
+        <button type="button" class="btn" id="btnImportReplace">Replace Entire Roster</button>
+        <button type="button" class="btn btn-primary" id="btnImportMerge">Merge with Current Roster</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * EASYTZ — EASY TIMEZONE SYNC FOR GLOBAL TEAMS
+     * Pure Vanilla JS + Browser Intl API (Zero external dependencies)
+     * ============================================================================
+     */
+
+    const STORAGE_KEY = "easytz_roster_v2";
+    const PREFS_KEY = "easytz_prefs_v2";
+
+    // Comprehensive fallback IANA timezone list if Intl.supportedValuesOf is unavailable
+    const FALLBACK_TIMEZONES = [
+      "Pacific/Honolulu", "America/Anchorage", "America/Los_Angeles", "America/Vancouver",
+      "America/Phoenix", "America/Denver", "America/Chicago", "America/Mexico_City",
+      "America/New_York", "America/Toronto", "America/Bogota", "America/Halifax",
+      "America/Sao_Paulo", "America/Argentina/Buenos_Aires", "Atlantic/Reykjavik",
+      "UTC", "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Berlin",
+      "Europe/Paris", "Europe/Amsterdam", "Europe/Madrid", "Europe/Rome",
+      "Europe/Stockholm", "Europe/Warsaw", "Africa/Lagos", "Africa/Johannesburg",
+      "Africa/Cairo", "Europe/Athens", "Europe/Bucharest", "Europe/Helsinki",
+      "Europe/Istanbul", "Asia/Jerusalem", "Asia/Riyadh", "Africa/Nairobi",
+      "Asia/Dubai", "Asia/Tehran", "Asia/Kabul", "Asia/Karachi", "Asia/Kolkata",
+      "Asia/Colombo", "Asia/Kathmandu", "Asia/Dhaka", "Asia/Yangon",
+      "Asia/Bangkok", "Asia/Jakarta", "Asia/Ho_Chi_Minh", "Asia/Singapore",
+      "Asia/Kuala_Lumpur", "Asia/Manila", "Asia/Hong_Kong", "Asia/Shanghai",
+      "Asia/Taipei", "Australia/Perth", "Asia/Seoul", "Asia/Tokyo",
+      "Australia/Adelaide", "Australia/Darwin", "Australia/Sydney",
+      "Australia/Melbourne", "Australia/Brisbane", "Pacific/Auckland", "Pacific/Fiji",
+      "Asia/Calcutta"
+    ];
+
+    function getAllSupportedTimezones() {
+      try {
+        if (typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function") {
+          const list = Intl.supportedValuesOf("timeZone");
+          if (Array.isArray(list) && list.length > 0) {
+            return list.includes("Asia/Calcutta") ? list : [...list, "Asia/Calcutta"].sort();
+          }
+        }
+      } catch (err) {
+        console.warn("Fallback timezone list used:", err);
+      }
+      return FALLBACK_TIMEZONES;
+    }
+
+    const ALL_TIMEZONES = getAllSupportedTimezones();
+
+    const DEFAULT_TEAM = [
+      { id: "m1",  name: "Aster Vale",   squad: "Aurora",  city: "Auckland",    tz: "Pacific/Auckland",    coreStart: "08:30", coreEnd: "17:00", stretchStart: "07:00", stretchEnd: "19:00" },
+      { id: "m2",  name: "Mira Solace",  squad: "Nimbus",  city: "Pune",        tz: "Asia/Kolkata",        coreStart: "09:30", coreEnd: "18:00", stretchStart: "08:00", stretchEnd: "20:00" },
+      { id: "m3",  name: "Kavi Quill",   squad: "Aurora",  city: "Hyderabad",   tz: "Asia/Kolkata",        coreStart: "09:00", coreEnd: "17:30", stretchStart: "07:30", stretchEnd: "19:30" },
+      { id: "m4",  name: "Talia Wren",   squad: "Compass", city: "Adelaide",    tz: "Australia/Adelaide",  coreStart: "09:00", coreEnd: "17:00", stretchStart: "08:00", stretchEnd: "19:00" },
+      { id: "m5",  name: "Orion Lake",   squad: "Nimbus",  city: "Singapore",   tz: "Asia/Singapore",      coreStart: "10:00", coreEnd: "18:30", stretchStart: "08:30", stretchEnd: "20:00" },
+      { id: "m6",  name: "Elio Finch",   squad: "Quartz",  city: "Tokyo",       tz: "Asia/Tokyo",          coreStart: "09:00", coreEnd: "17:30", stretchStart: "07:30", stretchEnd: "19:00" },
+      { id: "m7",  name: "Nia Harbor",   squad: "Compass", city: "Berlin",      tz: "Europe/Berlin",       coreStart: "09:30", coreEnd: "18:00", stretchStart: "08:00", stretchEnd: "20:00" },
+      { id: "m8",  name: "Soren Tide",   squad: "Orbit",   city: "London",      tz: "Europe/London",       coreStart: "08:30", coreEnd: "17:00", stretchStart: "07:00", stretchEnd: "19:30" },
+      { id: "m9",  name: "Luma Reyes",   squad: "Quartz",  city: "Madrid",      tz: "Europe/Madrid",       coreStart: "10:00", coreEnd: "18:30", stretchStart: "08:30", stretchEnd: "20:00" },
+      { id: "m10", name: "Cato Breeze",  squad: "Orbit",   city: "Dublin",      tz: "Europe/Dublin",       coreStart: "09:00", coreEnd: "17:30", stretchStart: "07:30", stretchEnd: "19:00" },
+      { id: "m11", name: "Iris Meadow",  squad: "Nimbus",  city: "Sao Paulo",   tz: "America/Sao_Paulo",   coreStart: "09:00", coreEnd: "18:00", stretchStart: "07:30", stretchEnd: "20:00" },
+      { id: "m12", name: "Juniper Fox",  squad: "Aurora",  city: "Bogota",      tz: "America/Bogota",      coreStart: "08:30", coreEnd: "17:00", stretchStart: "07:00", stretchEnd: "19:30" },
+      { id: "m13", name: "Pax Marlow",   squad: "Compass", city: "New York",    tz: "America/New_York",    coreStart: "09:30", coreEnd: "18:00", stretchStart: "08:00", stretchEnd: "20:00" },
+      { id: "m14", name: "Zephyr Bloom", squad: "Quartz",  city: "Chicago",     tz: "America/Chicago",     coreStart: "08:00", coreEnd: "16:30", stretchStart: "06:30", stretchEnd: "19:00" },
+      { id: "m15", name: "Lyra Field",   squad: "Orbit",   city: "Denver",      tz: "America/Denver",      coreStart: "09:00", coreEnd: "17:30", stretchStart: "07:30", stretchEnd: "19:30" },
+      { id: "m16", name: "Nova Skye",    squad: "Nimbus",  city: "Los Angeles", tz: "America/Los_Angeles", coreStart: "10:00", coreEnd: "18:30", stretchStart: "08:00", stretchEnd: "20:00" },
+      { id: "m17", name: "Remy Cloud",   squad: "Aurora",  city: "Vancouver",   tz: "America/Vancouver",   coreStart: "08:30", coreEnd: "17:00", stretchStart: "07:00", stretchEnd: "19:00" },
+      { id: "m18", name: "Sage Rook",    squad: "Compass", city: "Toronto",     tz: "America/Toronto",     coreStart: "09:00", coreEnd: "17:30", stretchStart: "07:30", stretchEnd: "19:30" },
+      { id: "m19", name: "Echo Rivers",  squad: "Quartz",  city: "Sydney",      tz: "Australia/Sydney",    coreStart: "09:30", coreEnd: "18:00", stretchStart: "08:00", stretchEnd: "20:00" },
+      { id: "m20", name: "Indigo Wynn",  squad: "Orbit",   city: "Wellington",  tz: "Pacific/Auckland",    coreStart: "08:00", coreEnd: "16:30", stretchStart: "06:30", stretchEnd: "19:00" },
+      { id: "m21", name: "Cleo Hart",    squad: "Nimbus",  city: "Kathmandu",   tz: "Asia/Kathmandu",      coreStart: "09:00", coreEnd: "17:30", stretchStart: "07:30", stretchEnd: "19:30" }
+    ];
+
+    // ============================================================================
+    // APPLICATION STATE
+    // ============================================================================
+    const browserTz = (() => {
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return ALL_TIMEZONES.includes(tz) ? tz : "Asia/Kolkata";
+      } catch {
+        return "Asia/Kolkata";
+      }
+    })();
+
+    function getTomorrowDateStr(tz) {
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(tomorrow);
+      const y = parts.find(p => p.type === "year").value;
+      const m = parts.find(p => p.type === "month").value;
+      const d = parts.find(p => p.type === "day").value;
+      return `${y}-${m}-${d}`;
+    }
+
+    /**
+     * Computes the next upcoming 30-minute boundary (with midnight rollover)
+     * in the given IANA timezone for clean-slate startup.
+     */
+    function getNextSlotDefaults(tz) {
+      const now = new Date();
+      const z = getZonedComponents(now, tz);
+      const nextSlot = Math.ceil(z.totalMinutes / 30);
+      if (nextSlot >= 48) {
+        return {
+          targetDate: getTomorrowDateStr(tz),
+          slotIndex: 0
+        };
+      }
+      return {
+        targetDate: z.dateISO,
+        slotIndex: Math.max(0, nextSlot)
+      };
+    }
+
+    const initialSlotDefaults = getNextSlotDefaults(browserTz);
+
+    let state = {
+      roster: [],
+      selectedMemberIds: null, // null = all members active; Array<string> = explicit subset (session-only)
+      pendingImportList: null, // Temporary parsed teammates awaiting Merge vs Replace choice
+      prefs: {
+        theme: "dark",
+        refTz: browserTz,
+        targetDate: initialSlotDefaults.targetDate,
+        slotIndex: initialSlotDefaults.slotIndex,
+        durationMins: 60,
+        penalizeWeekends: true,
+        scoreSelectedOnly: true,
+        showSelectedOnly: false, // Session-only filter toggle
+        viewMode: "grouped", // "grouped" | "squad" | "flat"
+        flatSort: "localTime",
+        searchQuery: "",
+        defaultHours: {
+          coreStart: "09:00",
+          coreEnd: "18:00",
+          stretchStart: "07:30",
+          stretchEnd: "21:00"
+        }
+      }
+    };
+
+    function getActiveCohortSet() {
+      const validIds = new Set(state.roster.map(m => m.id));
+      if (state.selectedMemberIds === null) {
+        return validIds;
+      }
+      return new Set(state.selectedMemberIds.filter(id => validIds.has(id)));
+    }
+
+    function setActiveCohortIds(idIterable) {
+      const validIds = new Set(state.roster.map(m => m.id));
+      const filtered = Array.from(idIterable).filter(id => validIds.has(id));
+      state.selectedMemberIds = filtered.length === validIds.size ? null : filtered;
+    }
+
+    function normalizeMember(m, idx = 0) {
+      const d = state.prefs.defaultHours;
+      return {
+        id: m.id || "m_" + Date.now() + "_" + idx,
+        name: String(m.name || "Unnamed Teammate").trim(),
+        squad: String(m.squad || "General").trim(),
+        city: String(m.city || "Unknown").trim(),
+        tz: ALL_TIMEZONES.includes(m.tz) ? m.tz : "UTC",
+        coreStart: m.coreStart || d.coreStart,
+        coreEnd: m.coreEnd || d.coreEnd,
+        stretchStart: m.stretchStart || d.stretchStart,
+        stretchEnd: m.stretchEnd || d.stretchEnd
+      };
+    }
+
+    function loadState() {
+      try {
+        const savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+        if (savedPrefs && typeof savedPrefs === "object") {
+          // Strip session-specific fields so every open starts with a clean slate
+          const {
+            savedSelectedIds,
+            targetDate,
+            slotIndex,
+            showSelectedOnly,
+            searchQuery,
+            ...durablePrefs
+          } = savedPrefs;
+          state.prefs = { ...state.prefs, ...durablePrefs };
+          if (!ALL_TIMEZONES.includes(state.prefs.refTz)) {
+            state.prefs.refTz = browserTz;
+          }
+        }
+      } catch (e) {
+        console.warn("Could not load prefs:", e);
+      }
+
+      // Always initialize to today's next upcoming 30-min slot & all team members selected
+      const freshSlot = getNextSlotDefaults(state.prefs.refTz);
+      state.prefs.targetDate = freshSlot.targetDate;
+      state.prefs.slotIndex = freshSlot.slotIndex;
+      state.prefs.showSelectedOnly = false;
+      state.prefs.searchQuery = "";
+      state.selectedMemberIds = null;
+
+      try {
+        const savedRoster = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (Array.isArray(savedRoster) && savedRoster.length > 0) {
+          state.roster = savedRoster.map((m, idx) => normalizeMember(m, idx));
+          return;
+        }
+      } catch (e) {
+        console.warn("Could not load roster:", e);
+      }
+
+      // First visit: populate default team
+      state.roster = JSON.parse(JSON.stringify(DEFAULT_TEAM));
+      saveRoster();
+    }
+
+    function snapToCurrentTime() {
+      const now = new Date();
+      const z = getZonedComponents(now, state.prefs.refTz);
+      const currentSlot = Math.min(47, Math.max(0, Math.floor(z.totalMinutes / 30)));
+      state.prefs.targetDate = z.dateISO;
+      state.prefs.slotIndex = currentSlot;
+      savePrefs();
+      renderAll();
+      const slotH = String(Math.floor((currentSlot * 30) / 60)).padStart(2, "0");
+      const slotM = currentSlot % 2 === 0 ? "00" : "30";
+      showToast(`Jumped to current time: ${slotH}:${slotM} (${z.offsetLabel})`);
+    }
+
+    function openImportChoiceModal(importedList, fileName) {
+      state.pendingImportList = importedList;
+      const existingNames = new Set(state.roster.map(m => m.name.trim().toLowerCase()));
+      const existingIds = new Set(state.roster.map(m => m.id));
+      let overlapCount = 0;
+      for (const item of importedList) {
+        if (existingIds.has(item.id) || existingNames.has(item.name.trim().toLowerCase())) {
+          overlapCount++;
+        }
+      }
+      const newCount = importedList.length - overlapCount;
+      document.getElementById("importModalSummary").innerHTML =
+        `Found <strong>${importedList.length}</strong> ${importedList.length === 1 ? "teammate" : "teammates"} in <code>${escapeHtml(fileName)}</code> ` +
+        `(${newCount} new, ${overlapCount} matching existing).`;
+      document.getElementById("importModalBackdrop").classList.add("open");
+    }
+
+    function closeImportChoiceModal() {
+      state.pendingImportList = null;
+      document.getElementById("importModalBackdrop").classList.remove("open");
+    }
+
+    function applyImportMerge() {
+      const list = state.pendingImportList;
+      if (!Array.isArray(list)) return;
+
+      let added = 0;
+      let updated = 0;
+      const nextRoster = [...state.roster];
+
+      list.forEach((rawItem, idx) => {
+        const normalized = normalizeMember(rawItem, idx);
+        const matchIdx = nextRoster.findIndex(
+          m => m.id === normalized.id || m.name.trim().toLowerCase() === normalized.name.trim().toLowerCase()
+        );
+        if (matchIdx !== -1) {
+          // Preserve existing internal ID if matched by name so cohort selections remain intact
+          nextRoster[matchIdx] = { ...normalized, id: nextRoster[matchIdx].id };
+          updated++;
+        } else {
+          // Ensure unique ID if colliding
+          if (nextRoster.some(m => m.id === normalized.id)) {
+            normalized.id = "m_" + Date.now() + "_" + idx;
+          }
+          nextRoster.push(normalized);
+          if (Array.isArray(state.selectedMemberIds)) {
+            state.selectedMemberIds.push(normalized.id);
+          }
+          added++;
+        }
+      });
+
+      state.roster = nextRoster;
+      saveRoster();
+      savePrefs();
+      closeImportChoiceModal();
+      renderAll();
+      showToast(`Merged roster: +${added} added, ${updated} updated (${state.roster.length} total).`);
+    }
+
+    function applyImportReplace() {
+      const list = state.pendingImportList;
+      if (!Array.isArray(list)) return;
+
+      state.roster = list.map((item, idx) => normalizeMember(item, idx));
+      state.selectedMemberIds = null;
+      saveRoster();
+      savePrefs();
+      closeImportChoiceModal();
+      renderAll();
+      showToast(`Replaced roster with ${state.roster.length} teammates.`);
+    }
+
+    function saveRoster() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.roster));
+      } catch (e) {
+        showToast("Warning: Could not persist roster to localStorage.");
+      }
+    }
+
+    function savePrefs() {
+      try {
+        // Persist only durable settings (exclude transient date, slot, selection, and search state)
+        const {
+          targetDate,
+          slotIndex,
+          showSelectedOnly,
+          searchQuery,
+          ...durablePrefs
+        } = state.prefs;
+        localStorage.setItem(PREFS_KEY, JSON.stringify(durablePrefs));
+      } catch (e) {
+        console.warn("Could not persist prefs:", e);
+      }
+    }
+
+    // ============================================================================
+    // INTL TIMEZONE & DST ENGINE (ZERO EXTERNAL LIBRARIES)
+    // ============================================================================
+
+    /**
+     * Converts "HH:MM" string to minutes from 00:00 (0..1439).
+     */
+    function parseTimeToMinutes(hhmm) {
+      const [h, m] = String(hhmm || "00:00").split(":").map(Number);
+      return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+    }
+
+    /**
+     * Extracts exact local date, 24h time, weekday, and UTC offset in a given IANA timezone.
+     */
+    function getZonedComponents(instant, timeZone) {
+      const dtf = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      });
+
+      const parts = dtf.formatToParts(instant);
+      const map = {};
+      for (const p of parts) {
+        if (p.type !== "literal") map[p.type] = p.value;
+      }
+
+      const year = Number(map.year);
+      const month = Number(map.month);
+      const day = Number(map.day);
+      const hour = Number(map.hour) % 24;
+      const minute = Number(map.minute);
+
+      const dateISO = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const time24 = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const totalMinutes = hour * 60 + minute;
+
+      // Compute exact UTC offset at this instant (accounts for DST & 30/45-min zones)
+      const asUtcMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+      const instantMinuteMs = Math.floor(instant.getTime() / 60000) * 60000;
+      const offsetMinutes = Math.round((asUtcMs - instantMinuteMs) / 60000);
+
+      const sign = offsetMinutes >= 0 ? "+" : "-";
+      const absOff = Math.abs(offsetMinutes);
+      const offH = Math.floor(absOff / 60);
+      const offM = absOff % 60;
+      const offsetLabel = offM === 0 ? `UTC${sign}${offH}` : `UTC${sign}${offH}:${String(offM).padStart(2, "0")}`;
+
+      const weekday = map.weekday || "";
+      const isWeekend = weekday === "Sat" || weekday === "Sun";
+
+      return {
+        year,
+        month,
+        day,
+        dateISO,
+        hour,
+        minute,
+        time24,
+        totalMinutes,
+        weekday,
+        isWeekend,
+        offsetMinutes,
+        offsetLabel
+      };
+    }
+
+    /**
+     * Resolves a target local date ("YYYY-MM-DD") and 30-min slot index (0..47)
+     * in the user's reference timezone into an exact UTC Date instant (DST-safe).
+     */
+    function resolveReferenceInstant(dateISO, slotIndex, refTz) {
+      const [y, m, d] = dateISO.split("-").map(Number);
+      const targetMins = slotIndex * 30;
+      const targetH = Math.floor(targetMins / 60);
+      const targetM = targetMins % 60;
+      const desiredAsUtc = Date.UTC(y, m - 1, d, targetH, targetM, 0, 0);
+
+      let guessMs = desiredAsUtc;
+      let prevDiff = null;
+      for (let iter = 0; iter < 4; iter++) {
+        const z = getZonedComponents(new Date(guessMs), refTz);
+        const actualAsUtc = Date.UTC(z.year, z.month - 1, z.day, z.hour, z.minute, 0, 0);
+        const diffMs = desiredAsUtc - actualAsUtc;
+        if (diffMs === 0) break;
+        // Guard against spring-forward nonexistent local time oscillation
+        if (prevDiff !== null && diffMs === -prevDiff) {
+          guessMs += Math.max(0, diffMs);
+          break;
+        }
+        prevDiff = diffMs;
+        guessMs += diffMs;
+      }
+      return new Date(guessMs);
+    }
+
+    /**
+     * Evaluates a single teammate's local time, day rollover, weekend flag, and worst-case
+     * availability tier across the entire meeting duration (start -> end).
+     */
+    function evaluateMemberAtInstant(member, instant, refDateISO, durationMins = 30) {
+      const zoned = getZonedComponents(instant, member.tz);
+      const coreStart = parseTimeToMinutes(member.coreStart);
+      const coreEnd = parseTimeToMinutes(member.coreEnd);
+      const stretchStart = parseTimeToMinutes(member.stretchStart);
+      const stretchEnd = parseTimeToMinutes(member.stretchEnd);
+
+      const inRange = (val, start, end) =>
+        start <= end ? val >= start && val < end : val >= start || val < end;
+
+      const classifyMins = (mins) => {
+        if (inRange(mins, coreStart, coreEnd)) return "core";
+        if (inRange(mins, stretchStart, stretchEnd)) return "stretch";
+        return "off";
+      };
+
+      // Evaluate each 30-min block in the meeting duration; take the strictest tier so
+      // a 60-min call starting at 17:30 (Core ends 18:00) reflects that the 2nd half is Stretch.
+      const spanSteps = Math.max(1, Math.round(durationMins / 30));
+      const tierSeverity = { core: 0, stretch: 1, off: 2 };
+      let worstTier = "core";
+      let anyWeekend = zoned.isWeekend;
+
+      for (let step = 0; step < spanSteps; step++) {
+        const stepZ = step === 0 ? zoned : getZonedComponents(new Date(instant.getTime() + step * 30 * 60000), member.tz);
+        const stepTier = classifyMins(stepZ.totalMinutes);
+        if (tierSeverity[stepTier] > tierSeverity[worstTier]) {
+          worstTier = stepTier;
+        }
+        if (stepZ.isWeekend) anyWeekend = true;
+      }
+
+      // Compute relative day difference compared to reference date
+      const [ry, rm, rd] = refDateISO.split("-").map(Number);
+      const refUtcDay = Date.UTC(ry, rm - 1, rd);
+      const memUtcDay = Date.UTC(zoned.year, zoned.month - 1, zoned.day);
+      const dayDiff = Math.round((memUtcDay - refUtcDay) / 86400000);
+
+      let dayRelLabel = `Same day (${zoned.weekday})`;
+      if (dayDiff === -1) dayRelLabel = `-1d (${zoned.weekday})`;
+      else if (dayDiff === 1) dayRelLabel = `+1d (${zoned.weekday})`;
+      else if (dayDiff !== 0) dayRelLabel = `${dayDiff > 0 ? "+" : ""}${dayDiff}d (${zoned.weekday})`;
+
+      return {
+        member,
+        zoned,
+        tier: worstTier,
+        isWeekend: anyWeekend,
+        dayDiff,
+        dayRelLabel
+      };
+    }
+
+    /**
+     * Scores a meeting window starting at `instant` for `durationMins` across the active cohort.
+     */
+    function scoreInstant(instant, refDateISO, activeIdSet = null, durationMins = null) {
+      const dur = durationMins || state.prefs.durationMins || 30;
+      const cohortSet = activeIdSet || getActiveCohortSet();
+      const allDetails = state.roster.map(m => evaluateMemberAtInstant(m, instant, refDateISO, dur));
+      const scoredDetails = state.prefs.scoreSelectedOnly
+        ? allDetails.filter(ev => cohortSet.has(ev.member.id))
+        : allDetails;
+
+      const total = scoredDetails.length;
+      if (total === 0) {
+        return { core: 0, stretch: 0, off: 0, weekendCount: 0, fairnessPct: 0, scoredTotal: 0, details: allDetails };
+      }
+
+      let core = 0;
+      let stretch = 0;
+      let off = 0;
+      let weekendCount = 0;
+      let rawPoints = 0;
+
+      for (const ev of scoredDetails) {
+        if (ev.isWeekend) weekendCount++;
+        if (ev.tier === "core") core++;
+        else if (ev.tier === "stretch") stretch++;
+        else off++;
+
+        let pts = ev.tier === "core" ? 1.0 : ev.tier === "stretch" ? 0.5 : 0.0;
+        if (state.prefs.penalizeWeekends && ev.isWeekend) {
+          pts = Math.min(pts, 0.25);
+        }
+        rawPoints += pts;
+      }
+
+      const fairnessPct = Math.round((rawPoints / total) * 100);
+      return { core, stretch, off, weekendCount, fairnessPct, scoredTotal: total, details: allDetails };
+    }
+
+    /**
+     * Computes all 48 slots for the selected targetDate & refTz, plus Top 5 windows.
+     */
+    function computeFullDayAnalysis() {
+      const { targetDate, refTz, durationMins } = state.prefs;
+      const cohortSet = getActiveCohortSet();
+      const slots = [];
+
+      for (let i = 0; i < 48; i++) {
+        const instant = resolveReferenceInstant(targetDate, i, refTz);
+        const score = scoreInstant(instant, targetDate, cohortSet, durationMins);
+        const h = String(Math.floor((i * 30) / 60)).padStart(2, "0");
+        const m = i % 2 === 0 ? "00" : "30";
+        const endTotalMins = i * 30 + durationMins;
+        const endH = String(Math.floor((endTotalMins % 1440) / 60)).padStart(2, "0");
+        const endM = String(endTotalMins % 60).padStart(2, "0");
+
+        slots.push({
+          index: i,
+          label: `${h}:${m}`,
+          endLabel: `${endH}:${endM}`,
+          instant,
+          ...score
+        });
+      }
+
+      const rankedWindows = [...slots]
+        .map(s => ({
+          startIndex: s.index,
+          startLabel: s.label,
+          endLabel: s.endLabel,
+          scoredTotal: s.scoredTotal,
+          avgFairness: s.fairnessPct,
+          avgCore: s.core,
+          avgStretch: s.stretch,
+          avgOff: s.off,
+          avgWeekend: s.weekendCount
+        }))
+        .sort((a, b) => {
+          if (b.avgFairness !== a.avgFairness) return b.avgFairness - a.avgFairness;
+          if (b.avgCore !== a.avgCore) return b.avgCore - a.avgCore;
+          return a.avgOff - b.avgOff;
+        });
+
+      return { slots, topWindows: rankedWindows.slice(0, 5) };
+    }
+
+    // ============================================================================
+    // UI RENDERING
+    // ============================================================================
+    function populateTimezoneSelects() {
+      const refSelect = document.getElementById("selectRefTz");
+      refSelect.innerHTML = "";
+      for (const tz of ALL_TIMEZONES) {
+        const opt = document.createElement("option");
+        opt.value = tz;
+        opt.textContent = tz.replace(/_/g, " ");
+        if (tz === state.prefs.refTz) opt.selected = true;
+        refSelect.appendChild(opt);
+      }
+
+      populateModalTimezoneSelect("");
+    }
+
+    function populateModalTimezoneSelect(filterText, selectedTz = null) {
+      const mSelect = document.getElementById("mTzSelect");
+      const q = filterText.trim().toLowerCase();
+      mSelect.innerHTML = "";
+
+      const filtered = ALL_TIMEZONES.filter(tz =>
+        tz.toLowerCase().includes(q) || tz.replace(/_/g, " ").toLowerCase().includes(q)
+      );
+
+      if (filtered.length === 0) {
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = "No matching time zones";
+        emptyOpt.disabled = true;
+        emptyOpt.selected = true;
+        mSelect.appendChild(emptyOpt);
+        return;
+      }
+
+      for (const tz of filtered) {
+        const opt = document.createElement("option");
+        opt.value = tz;
+        opt.textContent = tz.replace(/_/g, " ");
+        if (selectedTz && tz === selectedTz) opt.selected = true;
+        mSelect.appendChild(opt);
+      }
+    }
+
+    function buildHeatmapAxis() {
+      const axis = document.getElementById("heatmapAxis");
+      axis.innerHTML = "";
+      for (let h = 0; h < 24; h++) {
+        const span = document.createElement("span");
+        span.textContent = String(h).padStart(2, "0");
+        axis.appendChild(span);
+      }
+    }
+
+    function renderAll() {
+      // Sync theme
+      document.documentElement.setAttribute("data-theme", state.prefs.theme);
+      document.getElementById("btnThemeToggle").textContent =
+        state.prefs.theme === "dark" ? "Light Mode" : "Dark Mode";
+
+      // Sync controls
+      document.getElementById("inputTargetDate").value = state.prefs.targetDate;
+      document.getElementById("selectRefTz").value = state.prefs.refTz;
+      document.getElementById("selectDuration").value = String(state.prefs.durationMins);
+      document.getElementById("chkPenalizeWeekends").checked = state.prefs.penalizeWeekends;
+      document.getElementById("chkScoreSelectedOnly").checked = state.prefs.scoreSelectedOnly;
+      document.getElementById("chkShowSelectedOnly").checked = state.prefs.showSelectedOnly;
+      document.getElementById("rangeSlotSlider").value = String(state.prefs.slotIndex);
+      document.getElementById("heatmapTzLabel").textContent = state.prefs.refTz.replace(/_/g, " ");
+
+      // Subtitle stats
+      const uniqueZones = new Set(state.roster.map(m => m.tz));
+      const uniqueSquads = new Set(state.roster.map(m => m.squad || "General"));
+      document.getElementById("rosterStatsSubtitle").textContent =
+        `Easy Timezone Sync for Global Teams · ${state.roster.length} teammates across ${uniqueZones.size} time zones & ${uniqueSquads.size} squads`;
+      document.getElementById("rosterCountBadge").textContent = String(state.roster.length);
+
+      renderSubsetFilterBar();
+
+      const { slots, topWindows } = computeFullDayAnalysis();
+      const activeSlot = slots[state.prefs.slotIndex] || slots[0];
+
+      // Update Hero Summary
+      const refZ = getZonedComponents(activeSlot.instant, state.prefs.refTz);
+      const utcZ = getZonedComponents(activeSlot.instant, "UTC");
+      const endInstant = new Date(activeSlot.instant.getTime() + state.prefs.durationMins * 60000);
+      const refEndZ = getZonedComponents(endInstant, state.prefs.refTz);
+
+      document.getElementById("inputSlotDisplay").value = `${refZ.time24} – ${refEndZ.time24}`;
+      document.getElementById("heroRefTime").textContent = `${refZ.time24} – ${refEndZ.time24} (${refZ.offsetLabel})`;
+      document.getElementById("heroRefDate").textContent =
+        `${refZ.weekday}, ${refZ.dateISO} · ${state.prefs.refTz.replace(/_/g, " ")}`;
+      document.getElementById("heroUtcTime").textContent =
+        `UTC Instant: ${utcZ.dateISO} ${utcZ.time24} UTC`;
+
+      const scoredTotal = activeSlot.scoredTotal;
+      document.getElementById("scoreCohortLabel").textContent =
+        state.prefs.scoreSelectedOnly && scoredTotal < state.roster.length
+          ? `Cohort Fairness (${scoredTotal})`
+          : "Team Fairness";
+      document.getElementById("scoreFairnessPct").textContent = `${activeSlot.fairnessPct}%`;
+      document.getElementById("scoreCoreCount").textContent = `${activeSlot.core}/${scoredTotal}`;
+      document.getElementById("scoreStretchCount").textContent = `${activeSlot.stretch}/${scoredTotal}`;
+      document.getElementById("scoreOffCount").textContent = `${activeSlot.off}/${scoredTotal}`;
+
+      renderHeatmap(slots);
+      renderTopWindows(topWindows);
+      renderRoster(activeSlot.details);
+    }
+
+    function renderSubsetFilterBar() {
+      const cohortSet = getActiveCohortSet();
+      document.getElementById("activeCohortBadge").textContent =
+        `${cohortSet.size} / ${state.roster.length} Selected`;
+
+      const squads = Array.from(new Set(state.roster.map(m => m.squad || "General"))).sort();
+
+      // Update datalist for Add/Edit modal
+      const squadDl = document.getElementById("squadDatalist");
+      if (squadDl) squadDl.innerHTML = squads.map(s => `<option value="${escapeHtml(s)}"></option>`).join("");
+
+      const squadRow = document.getElementById("squadPillsRow");
+      squadRow.innerHTML = `<span class="pill-group-label">Squads:</span>`;
+
+      const allSquadsActive = state.roster.length > 0 && cohortSet.size === state.roster.length;
+      const allSquadBtn = document.createElement("button");
+      allSquadBtn.type = "button";
+      allSquadBtn.className = "filter-pill reset-pill" + (allSquadsActive ? " active" : "");
+      allSquadBtn.textContent = "All Squads";
+      allSquadBtn.addEventListener("click", () => {
+        setActiveCohortIds(state.roster.map(m => m.id));
+        renderAll();
+      });
+      squadRow.appendChild(allSquadBtn);
+
+      squads.forEach(sq => {
+        const membersInSq = state.roster.filter(m => (m.squad || "General") === sq);
+        const selectedInSq = membersInSq.filter(m => cohortSet.has(m.id)).length;
+        const isFullySelected = membersInSq.length > 0 && selectedInSq === membersInSq.length && !allSquadsActive;
+        const isPartiallySelected = selectedInSq > 0 && selectedInSq < membersInSq.length && !allSquadsActive;
+
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "filter-pill" + (isFullySelected || isPartiallySelected ? " active" : "");
+        pill.textContent = `${sq} (${selectedInSq}/${membersInSq.length})`;
+        pill.title = "Click to toggle this squad in the active scrubber cohort";
+
+        pill.addEventListener("click", () => {
+          // If currently all members are selected by default, clicking a squad isolates that squad first
+          if (allSquadsActive) {
+            setActiveCohortIds(membersInSq.map(m => m.id));
+          } else {
+            const next = new Set(cohortSet);
+            if (selectedInSq === membersInSq.length) {
+              membersInSq.forEach(m => next.delete(m.id));
+            } else {
+              membersInSq.forEach(m => next.add(m.id));
+            }
+            setActiveCohortIds(next);
+          }
+          renderAll();
+        });
+        squadRow.appendChild(pill);
+      });
+    }
+
+    function renderHeatmap(slots) {
+      const track = document.getElementById("heatmapTrack");
+      track.innerHTML = "";
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", "47");
+      track.setAttribute("aria-valuenow", String(state.prefs.slotIndex));
+      const activeSlotObj = slots[state.prefs.slotIndex];
+      if (activeSlotObj) {
+        track.setAttribute(
+          "aria-valuetext",
+          `${activeSlotObj.label}–${activeSlotObj.endLabel} (${activeSlotObj.fairnessPct}% fairness)`
+        );
+      }
+
+      const spanSteps = Math.max(1, Math.round((state.prefs.durationMins || 30) / 30));
+      const startIdx = state.prefs.slotIndex;
+      const spannedIndices = new Set();
+      for (let s = 0; s < spanSteps; s++) {
+        spannedIndices.add((startIdx + s) % 48);
+      }
+
+      slots.forEach((slot) => {
+        const total = Math.max(1, slot.scoredTotal);
+        const div = document.createElement("div");
+
+        let spanClasses = "";
+        if (spannedIndices.has(slot.index)) {
+          if (spanSteps === 1) {
+            spanClasses = " active";
+          } else {
+            const endIdx = (startIdx + spanSteps - 1) % 48;
+            spanClasses = " in-span";
+            if (slot.index === startIdx) spanClasses += " span-start";
+            else if (slot.index === endIdx) spanClasses += " span-end";
+            else spanClasses += " span-mid";
+          }
+        }
+
+        div.className = "heat-slot" + spanClasses;
+        div.dataset.index = String(slot.index);
+        div.title = `${slot.label}–${slot.endLabel} (${state.prefs.refTz}) — Fairness: ${slot.fairnessPct}% | Core: ${slot.core}/${slot.scoredTotal}, Stretch: ${slot.stretch}/${slot.scoredTotal}, Off: ${slot.off}/${slot.scoredTotal}`;
+
+        const corePct = slot.scoredTotal === 0 ? 0 : (slot.core / total) * 100;
+        const stretchPct = slot.scoredTotal === 0 ? 0 : (slot.stretch / total) * 100;
+        const offPct = slot.scoredTotal === 0 ? 0 : (slot.off / total) * 100;
+
+        div.innerHTML = `
+          <div class="heat-seg-off" style="height:${offPct}%"></div>
+          <div class="heat-seg-stretch" style="height:${stretchPct}%"></div>
+          <div class="heat-seg-core" style="height:${corePct}%"></div>
+        `;
+
+        div.addEventListener("click", () => {
+          setSlotIndex(slot.index);
+        });
+
+        div.addEventListener("pointerenter", () => {
+          updateHeatmapHoverSpan(slot.index);
+        });
+
+        track.appendChild(div);
+      });
+
+      track.onpointerleave = () => {
+        updateHeatmapHoverSpan(null);
+      };
+    }
+
+    function updateHeatmapHoverSpan(hoverStartIdx) {
+      const track = document.getElementById("heatmapTrack");
+      if (!track) return;
+      const slotEls = track.querySelectorAll(".heat-slot");
+      slotEls.forEach(el => {
+        el.classList.remove("hover-span", "hover-start", "hover-mid", "hover-end");
+      });
+
+      if (hoverStartIdx === null || hoverStartIdx === undefined) return;
+      const spanSteps = Math.max(1, Math.round((state.prefs.durationMins || 30) / 30));
+      if (spanSteps <= 1) return;
+
+      const endIdx = (hoverStartIdx + spanSteps - 1) % 48;
+      for (let s = 0; s < spanSteps; s++) {
+        const idx = (hoverStartIdx + s) % 48;
+        const el = slotEls[idx];
+        if (!el) continue;
+        el.classList.add("hover-span");
+        if (idx === hoverStartIdx) el.classList.add("hover-start");
+        else if (idx === endIdx) el.classList.add("hover-end");
+        else el.classList.add("hover-mid");
+      }
+    }
+
+    function renderTopWindows(topWindows) {
+      const container = document.getElementById("topSlotsList");
+      container.innerHTML = "";
+
+      if (state.roster.length === 0) {
+        container.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">Add teammates to compute top windows.</div>`;
+        return;
+      }
+
+      if (topWindows[0] && topWindows[0].scoredTotal === 0) {
+        container.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">Select at least one teammate or squad above to rank meeting windows.</div>`;
+        return;
+      }
+
+      topWindows.forEach((win, idx) => {
+        const total = Math.max(1, win.scoredTotal);
+        const card = document.createElement("div");
+        card.className = "top-slot-card" + (win.startIndex === state.prefs.slotIndex ? " active" : "");
+
+        const coreW = (win.avgCore / total) * 100;
+        const stretchW = (win.avgStretch / total) * 100;
+        const offW = (win.avgOff / total) * 100;
+
+        card.innerHTML = `
+          <div class="top-slot-head">
+            <span class="top-slot-time">#${idx + 1} &middot; ${win.startLabel} – ${win.endLabel}</span>
+            <span class="fairness-badge">${win.avgFairness}% Score</span>
+          </div>
+          <div class="mini-bar">
+            <div style="width:${coreW}%; background:var(--core-solid)"></div>
+            <div style="width:${stretchW}%; background:var(--stretch-solid)"></div>
+            <div style="width:${offW}%; background:var(--off-solid)"></div>
+          </div>
+          <div class="top-slot-meta">
+            <span>Core: <strong>${win.avgCore}</strong> &middot; Stretch: <strong>${win.avgStretch}</strong> &middot; Off: <strong>${win.avgOff}</strong></span>
+            ${win.avgWeekend > 0 ? `<span style="color:var(--weekend-badge-text)">${win.avgWeekend} wknd</span>` : ""}
+          </div>
+        `;
+
+        card.addEventListener("click", () => {
+          setSlotIndex(win.startIndex);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function renderRoster(evaluatedDetails) {
+      const container = document.getElementById("rosterContainer");
+      container.innerHTML = "";
+      const cohortSet = getActiveCohortSet();
+
+      const q = state.prefs.searchQuery.trim().toLowerCase();
+      const filtered = evaluatedDetails.filter(ev => {
+        if (state.prefs.showSelectedOnly && !cohortSet.has(ev.member.id)) {
+          return false;
+        }
+        if (!q) return true;
+        const m = ev.member;
+        return (
+          m.name.toLowerCase().includes(q) ||
+          (m.squad && m.squad.toLowerCase().includes(q)) ||
+          m.city.toLowerCase().includes(q) ||
+          m.tz.toLowerCase().includes(q) ||
+          ev.zoned.offsetLabel.toLowerCase().includes(q)
+        );
+      });
+
+      if (filtered.length === 0) {
+        const emptyMsg = state.prefs.showSelectedOnly && cohortSet.size === 0
+          ? `No participants are currently selected. Click <strong>Select All</strong> above or uncheck <strong>Show Selected Only</strong>.`
+          : `No teammates match the current filter. Clear the search box, uncheck <strong>Show Selected Only</strong>, or click <strong>+ Add Teammate</strong>.`;
+        container.innerHTML = `
+          <div style="padding:28px; text-align:center; color:var(--text-secondary); background:var(--bg-surface-2); border-radius:var(--radius-md); border:1px dashed var(--border-color);">
+            ${emptyMsg}
+          </div>
+        `;
+        return;
+      }
+
+      // Toggle UI buttons
+      document.getElementById("viewGroupTz").classList.toggle("active", state.prefs.viewMode === "grouped");
+      document.getElementById("viewGroupSquad").classList.toggle("active", state.prefs.viewMode === "squad");
+      document.getElementById("viewFlatList").classList.toggle("active", state.prefs.viewMode === "flat");
+      document.getElementById("selectSortFlat").style.display = state.prefs.viewMode === "flat" ? "inline-block" : "none";
+      document.getElementById("selectSortFlat").value = state.prefs.flatSort;
+
+      if (state.prefs.viewMode === "grouped") {
+        // Group by IANA Timezone sorted west-to-east (ascending UTC offset)
+        const groupsMap = new Map();
+        for (const ev of filtered) {
+          const key = ev.member.tz;
+          if (!groupsMap.has(key)) {
+            groupsMap.set(key, {
+              tz: key,
+              zoned: ev.zoned,
+              isWeekend: ev.isWeekend,
+              dayRelLabel: ev.dayRelLabel,
+              items: []
+            });
+          }
+          groupsMap.get(key).items.push(ev);
+        }
+
+        const groups = Array.from(groupsMap.values()).sort(
+          (a, b) => a.zoned.offsetMinutes - b.zoned.offsetMinutes
+        );
+
+        for (const grp of groups) {
+          const groupEl = document.createElement("div");
+          groupEl.className = "tz-group";
+          const cities = Array.from(new Set(grp.items.map(i => i.member.city))).join(", ");
+
+          groupEl.innerHTML = `
+            <div class="tz-group-header">
+              <div class="tz-group-title">
+                <span>${grp.tz.replace(/_/g, " ")}</span>
+                <span class="tz-offset-pill">${grp.zoned.offsetLabel}</span>
+                <span style="font-size:12px; font-weight:400; color:var(--text-secondary);">(${cities} &middot; ${grp.items.length} ${grp.items.length === 1 ? "person" : "people"})</span>
+              </div>
+              <div class="tz-local-clock">
+                <span>${grp.zoned.time24}</span>
+                <span class="day-badge ${grp.isWeekend ? "weekend" : ""}">${grp.dayRelLabel}</span>
+              </div>
+            </div>
+            <div class="member-list"></div>
+          `;
+
+          const listEl = groupEl.querySelector(".member-list");
+          for (const ev of grp.items) {
+            listEl.appendChild(createMemberRowElement(ev, false, cohortSet));
+          }
+          container.appendChild(groupEl);
+        }
+      } else if (state.prefs.viewMode === "squad") {
+        const groupsMap = new Map();
+
+        for (const ev of filtered) {
+          const key = ev.member.squad || "General";
+          if (!groupsMap.has(key)) {
+            groupsMap.set(key, { label: key, items: [] });
+          }
+          groupsMap.get(key).items.push(ev);
+        }
+
+        const groups = Array.from(groupsMap.values()).sort((a, b) => a.label.localeCompare(b.label));
+
+        for (const grp of groups) {
+          grp.items.sort((a, b) => a.zoned.offsetMinutes - b.zoned.offsetMinutes);
+          const coreCnt = grp.items.filter(i => i.tier === "core").length;
+          const stretchCnt = grp.items.filter(i => i.tier === "stretch").length;
+          const selectedCnt = grp.items.filter(i => cohortSet.has(i.member.id)).length;
+
+          const groupEl = document.createElement("div");
+          groupEl.className = "tz-group";
+
+          groupEl.innerHTML = `
+            <div class="tz-group-header">
+              <div class="tz-group-title">
+                <span>${escapeHtml(grp.label)}</span>
+                <span class="tz-offset-pill">${grp.items.length} ${grp.items.length === 1 ? "member" : "members"}</span>
+                <button type="button" class="btn btn-sm" data-group-toggle="1" style="min-height:24px; padding:2px 8px; font-size:11px;">
+                  ${selectedCnt === grp.items.length ? "Deselect Group" : "Select Only Group"}
+                </button>
+              </div>
+              <div class="group-score-summary">
+                <span style="color:var(--core-text)">Core: ${coreCnt}</span>
+                <span>&middot;</span>
+                <span style="color:var(--stretch-text)">Stretch: ${stretchCnt}</span>
+                <span>&middot;</span>
+                <span>Active: ${coreCnt + stretchCnt}/${grp.items.length}</span>
+              </div>
+            </div>
+            <div class="member-list"></div>
+          `;
+
+          groupEl.querySelector('[data-group-toggle="1"]').addEventListener("click", () => {
+            if (selectedCnt === grp.items.length && cohortSet.size > grp.items.length) {
+              setActiveCohortIds(grp.items.map(i => i.member.id));
+            } else if (selectedCnt === grp.items.length) {
+              const next = new Set(cohortSet);
+              grp.items.forEach(i => next.delete(i.member.id));
+              setActiveCohortIds(next);
+            } else {
+              setActiveCohortIds(grp.items.map(i => i.member.id));
+            }
+            renderAll();
+          });
+
+          const listEl = groupEl.querySelector(".member-list");
+          for (const ev of grp.items) {
+            listEl.appendChild(createMemberRowElement(ev, true, cohortSet));
+          }
+          container.appendChild(groupEl);
+        }
+      } else {
+        // Flat Roster List (Sorted by Local Time / Status / Name)
+        const tierRank = { core: 0, stretch: 1, off: 2 };
+        const sorted = [...filtered].sort((a, b) => {
+          if (state.prefs.flatSort === "status") {
+            if (tierRank[a.tier] !== tierRank[b.tier]) return tierRank[a.tier] - tierRank[b.tier];
+            return a.zoned.totalMinutes - b.zoned.totalMinutes;
+          }
+          if (state.prefs.flatSort === "name") {
+            return a.member.name.localeCompare(b.member.name);
+          }
+          if (a.zoned.totalMinutes !== b.zoned.totalMinutes) {
+            return a.zoned.totalMinutes - b.zoned.totalMinutes;
+          }
+          return a.zoned.offsetMinutes - b.zoned.offsetMinutes;
+        });
+
+        const wrap = document.createElement("div");
+        wrap.className = "tz-group";
+        const listEl = document.createElement("div");
+        listEl.className = "member-list";
+        for (const ev of sorted) {
+          listEl.appendChild(createMemberRowElement(ev, true, cohortSet));
+        }
+        wrap.appendChild(listEl);
+        container.appendChild(wrap);
+      }
+    }
+
+    function createMemberRowElement(ev, showTzColumn, cohortSet) {
+      const { member, zoned, tier, isWeekend, dayRelLabel } = ev;
+      const isSelected = cohortSet.has(member.id);
+      const row = document.createElement("div");
+      row.className = "member-row" + (!isSelected && state.prefs.scoreSelectedOnly ? " dimmed" : "");
+
+      const initials = member.name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(s => s[0] || "")
+        .join("")
+        .toUpperCase();
+
+      const tierLabel = tier === "core" ? "Core" : tier === "stretch" ? "Stretch" : "Off-Hours";
+
+      row.innerHTML = `
+        <div class="member-info">
+          <input type="checkbox" class="member-select-chk" ${isSelected ? "checked" : ""} title="Include ${escapeHtml(member.name)} in active scrubber cohort" />
+          <div class="avatar">${initials}</div>
+          <div style="min-width:0; flex:1;">
+            <div class="member-name" title="${escapeHtml(member.name)}">
+              <span class="member-name-text">${escapeHtml(member.name)}</span>
+              <span class="squad-tag">${escapeHtml(member.squad || "General")}</span>
+            </div>
+            <div class="member-meta">${escapeHtml(member.city)}</div>
+          </div>
+        </div>
+
+        <div class="member-tz-col" style="font-size:12px; color:var(--text-secondary);">
+          ${showTzColumn
+            ? `<div style="font-family:var(--font-mono); font-weight:700; color:var(--text-primary);">${zoned.time24} <span class="tz-offset-pill">${zoned.offsetLabel}</span></div>
+               <div>${member.tz.replace(/_/g, " ")} &middot; <span class="day-badge ${isWeekend ? "weekend" : ""}">${dayRelLabel}</span></div>`
+            : `<div>Core: <span style="font-family:var(--font-mono)">${member.coreStart}–${member.coreEnd}</span></div>
+               <div style="font-size:11px; color:var(--text-muted)">Stretch: ${member.stretchStart}–${member.stretchEnd}</div>`
+          }
+        </div>
+
+        <div>
+          <span class="status-badge ${tier}">${tierLabel}</span>
+          ${isWeekend && !showTzColumn ? `<span class="day-badge weekend" style="margin-left:4px;">Wknd</span>` : ""}
+        </div>
+
+        <div class="row-actions">
+          <button class="btn btn-sm" data-action="edit" title="Edit teammate">Edit</button>
+          <button class="btn btn-sm btn-danger" data-action="delete" title="Remove teammate">&times;</button>
+        </div>
+      `;
+
+      row.querySelector(".member-select-chk").addEventListener("change", (e) => {
+        const next = new Set(getActiveCohortSet());
+        if (e.target.checked) next.add(member.id);
+        else next.delete(member.id);
+        setActiveCohortIds(next);
+        renderAll();
+      });
+
+      row.querySelector('[data-action="edit"]').addEventListener("click", () => openEditMemberModal(member));
+      row.querySelector('[data-action="delete"]').addEventListener("click", () => {
+        state.roster = state.roster.filter(item => item.id !== member.id);
+        if (Array.isArray(state.selectedMemberIds)) {
+          state.selectedMemberIds = state.selectedMemberIds.filter(id => id !== member.id);
+        }
+        saveRoster();
+        savePrefs();
+        renderAll();
+        showToast(`Removed ${member.name} from roster.`);
+      });
+
+      return row;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // ============================================================================
+    // INTERACTION HANDLERS
+    // ============================================================================
+    function setSlotIndex(idx) {
+      const clamped = ((idx % 48) + 48) % 48;
+      state.prefs.slotIndex = clamped;
+      savePrefs();
+      renderAll();
+    }
+
+    function openAddMemberModal() {
+      document.getElementById("memberModalHeading").textContent = "Add Teammate";
+      document.getElementById("editMemberId").value = "";
+      document.getElementById("mName").value = "";
+      document.getElementById("mSquad").value = "Core Platform";
+      document.getElementById("mCity").value = "";
+      document.getElementById("mTzSearch").value = "";
+      populateModalTimezoneSelect("", state.prefs.refTz);
+
+      const d = state.prefs.defaultHours;
+      document.getElementById("mCoreStart").value = d.coreStart;
+      document.getElementById("mCoreEnd").value = d.coreEnd;
+      document.getElementById("mStretchStart").value = d.stretchStart;
+      document.getElementById("mStretchEnd").value = d.stretchEnd;
+
+      document.getElementById("memberModalBackdrop").classList.add("open");
+      document.getElementById("mName").focus();
+    }
+
+    function openEditMemberModal(member) {
+      document.getElementById("memberModalHeading").textContent = "Edit Teammate";
+      document.getElementById("editMemberId").value = member.id;
+      document.getElementById("mName").value = member.name;
+      document.getElementById("mSquad").value = member.squad || "General";
+      document.getElementById("mCity").value = member.city;
+      document.getElementById("mTzSearch").value = "";
+      populateModalTimezoneSelect("", member.tz);
+
+      document.getElementById("mCoreStart").value = member.coreStart;
+      document.getElementById("mCoreEnd").value = member.coreEnd;
+      document.getElementById("mStretchStart").value = member.stretchStart;
+      document.getElementById("mStretchEnd").value = member.stretchEnd;
+
+      document.getElementById("memberModalBackdrop").classList.add("open");
+    }
+
+    function closeMemberModal() {
+      document.getElementById("memberModalBackdrop").classList.remove("open");
+    }
+
+    function copyMeetingSummaryToClipboard() {
+      const { targetDate, refTz, slotIndex, durationMins } = state.prefs;
+      const startInstant = resolveReferenceInstant(targetDate, slotIndex, refTz);
+      const endInstant = new Date(startInstant.getTime() + durationMins * 60000);
+      const refStart = getZonedComponents(startInstant, refTz);
+      const refEnd = getZonedComponents(endInstant, refTz);
+      const cohortSet = getActiveCohortSet();
+      const score = scoreInstant(startInstant, targetDate, cohortSet);
+
+      const activeDetails = state.prefs.scoreSelectedOnly
+        ? score.details.filter(ev => cohortSet.has(ev.member.id))
+        : score.details;
+
+      // Group represented time zones sorted west-to-east
+      const tzMap = new Map();
+      for (const ev of activeDetails) {
+        if (!tzMap.has(ev.member.tz)) {
+          const endZ = getZonedComponents(endInstant, ev.member.tz);
+          tzMap.set(ev.member.tz, {
+            tz: ev.member.tz,
+            startZ: ev.zoned,
+            endZ,
+            dayRelLabel: ev.dayRelLabel,
+            names: []
+          });
+        }
+        tzMap.get(ev.member.tz).names.push(ev.member.name.split(" ")[0]);
+      }
+
+      const sortedZones = Array.from(tzMap.values()).sort(
+        (a, b) => a.startZ.offsetMinutes - b.startZ.offsetMinutes
+      );
+
+      const cohortTag = state.prefs.scoreSelectedOnly && activeDetails.length < state.roster.length
+        ? ` [Subset: ${activeDetails.length}/${state.roster.length}]`
+        : "";
+
+      const lines = [
+        `Proposed Team Sync${cohortTag} — ${refStart.weekday}, ${refStart.dateISO} (${durationMins} mins)`,
+        `Reference: ${refStart.time24}–${refEnd.time24} ${refTz} (${refStart.offsetLabel}) | Fairness Score: ${score.fairnessPct}% (${score.core}/${score.scoredTotal} Core)`,
+        `------------------------------------------------------------`
+      ];
+
+      for (const z of sortedZones) {
+        lines.push(
+          `• ${z.startZ.time24}–${z.endZ.time24} (${z.startZ.offsetLabel}) — ${z.tz.replace(/_/g, " ")} [${z.dayRelLabel}] (${z.names.join(", ")})`
+        );
+      }
+
+      const summaryText = lines.join("\n");
+
+      const fallbackCopy = () => {
+        const ta = document.createElement("textarea");
+        ta.value = summaryText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast("Meeting summary copied to clipboard!");
+        } catch (err) {
+          showToast("Unable to copy automatically.");
+        }
+        document.body.removeChild(ta);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(summaryText)
+          .then(() => showToast("Meeting summary copied to clipboard!"))
+          .catch(fallbackCopy);
+      } else {
+        fallbackCopy();
+      }
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      el.className = "toast";
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.2s ease";
+        setTimeout(() => el.remove(), 220);
+      }, 2800);
+    }
+
+    // ============================================================================
+    // EVENT LISTENERS & INITIALIZATION
+    // ============================================================================
+    function bindEvents() {
+      // Theme toggle
+      document.getElementById("btnThemeToggle").addEventListener("click", () => {
+        state.prefs.theme = state.prefs.theme === "dark" ? "light" : "dark";
+        savePrefs();
+        renderAll();
+      });
+
+      // Date, Ref TZ, Duration, Weekend checkbox
+      document.getElementById("inputTargetDate").addEventListener("change", (e) => {
+        if (e.target.value) {
+          state.prefs.targetDate = e.target.value;
+          savePrefs();
+          renderAll();
+        }
+      });
+
+      document.getElementById("selectRefTz").addEventListener("change", (e) => {
+        state.prefs.refTz = e.target.value;
+        savePrefs();
+        renderAll();
+      });
+
+      document.getElementById("selectDuration").addEventListener("change", (e) => {
+        state.prefs.durationMins = parseInt(e.target.value, 10) || 60;
+        savePrefs();
+        renderAll();
+      });
+
+      document.getElementById("chkPenalizeWeekends").addEventListener("change", (e) => {
+        state.prefs.penalizeWeekends = e.target.checked;
+        savePrefs();
+        renderAll();
+      });
+
+      document.getElementById("chkScoreSelectedOnly").addEventListener("change", (e) => {
+        state.prefs.scoreSelectedOnly = e.target.checked;
+        savePrefs();
+        renderAll();
+      });
+
+      document.getElementById("chkShowSelectedOnly").addEventListener("change", (e) => {
+        state.prefs.showSelectedOnly = e.target.checked;
+        renderAll();
+      });
+
+      // Cohort bulk actions
+      document.getElementById("btnSelectAllCohort").addEventListener("click", () => {
+        setActiveCohortIds(state.roster.map(m => m.id));
+        renderAll();
+      });
+
+      document.getElementById("btnClearCohort").addEventListener("click", () => {
+        setActiveCohortIds([]);
+        renderAll();
+      });
+
+      document.getElementById("btnInvertCohort").addEventListener("click", () => {
+        const current = getActiveCohortSet();
+        const inverted = state.roster.filter(m => !current.has(m.id)).map(m => m.id);
+        setActiveCohortIds(inverted);
+        renderAll();
+      });
+
+      // Slot stepping & slider
+      document.getElementById("btnStepMinus").addEventListener("click", () => setSlotIndex(state.prefs.slotIndex - 1));
+      document.getElementById("btnStepPlus").addEventListener("click", () => setSlotIndex(state.prefs.slotIndex + 1));
+      document.getElementById("rangeSlotSlider").addEventListener("input", (e) => {
+        setSlotIndex(parseInt(e.target.value, 10));
+      });
+
+      // Pointer drag scrubbing across heatmap track
+      const track = document.getElementById("heatmapTrack");
+      let isDraggingHeatmap = false;
+      function scrubFromPointer(clientX) {
+        const rect = track.getBoundingClientRect();
+        const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
+        const idx = Math.floor((relX / rect.width) * 48);
+        if (idx !== state.prefs.slotIndex) {
+          setSlotIndex(idx);
+        }
+      }
+      track.addEventListener("pointerdown", (e) => {
+        isDraggingHeatmap = true;
+        scrubFromPointer(e.clientX);
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (isDraggingHeatmap) scrubFromPointer(e.clientX);
+      });
+      window.addEventListener("pointerup", () => {
+        isDraggingHeatmap = false;
+      });
+
+      // Keyboard Left/Right arrow scrubbing when not typing inside an input
+      window.addEventListener("keydown", (e) => {
+        const tag = document.activeElement ? document.activeElement.tagName : "";
+        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setSlotIndex(state.prefs.slotIndex - 1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          setSlotIndex(state.prefs.slotIndex + 1);
+        }
+      });
+
+      // Roster view toggle, search & sort
+      document.getElementById("viewGroupTz").addEventListener("click", () => {
+        state.prefs.viewMode = "grouped";
+        savePrefs();
+        renderAll();
+      });
+      document.getElementById("viewGroupSquad").addEventListener("click", () => {
+        state.prefs.viewMode = "squad";
+        savePrefs();
+        renderAll();
+      });
+      document.getElementById("viewFlatList").addEventListener("click", () => {
+        state.prefs.viewMode = "flat";
+        savePrefs();
+        renderAll();
+      });
+      document.getElementById("inputSearchMember").addEventListener("input", (e) => {
+        state.prefs.searchQuery = e.target.value;
+        renderAll();
+      });
+      document.getElementById("selectSortFlat").addEventListener("change", (e) => {
+        state.prefs.flatSort = e.target.value;
+        savePrefs();
+        renderAll();
+      });
+
+      // Sample reset & clear roster (two-click confirmation pattern without confirm())
+      // Note: These buttons are commented out in the HTML header by default.
+      // Uncomment #btnResetSample and #btnClearRoster in the HTML card-header to re-enable them.
+      let clearArmed = false;
+      const btnClear = document.getElementById("btnClearRoster");
+      if (btnClear) {
+        btnClear.addEventListener("click", () => {
+          if (!clearArmed) {
+            clearArmed = true;
+            btnClear.textContent = "Click again to confirm clear";
+            setTimeout(() => {
+              clearArmed = false;
+              btnClear.textContent = "Clear All";
+            }, 3000);
+            return;
+          }
+          clearArmed = false;
+          btnClear.textContent = "Clear All";
+          state.roster = [];
+          state.selectedMemberIds = null;
+          saveRoster();
+          savePrefs();
+          renderAll();
+          showToast("Roster cleared.");
+        });
+      }
+
+      const btnResetSample = document.getElementById("btnResetSample");
+      if (btnResetSample) {
+        btnResetSample.addEventListener("click", () => {
+          state.roster = JSON.parse(JSON.stringify(DEFAULT_TEAM));
+          state.selectedMemberIds = null;
+          saveRoster();
+          savePrefs();
+          renderAll();
+          showToast("Restored default team roster.");
+        });
+      }
+
+      // Snap to current time
+      document.getElementById("btnShowCurrentTime").addEventListener("click", snapToCurrentTime);
+
+      // Copy summary
+      document.getElementById("btnCopySummary").addEventListener("click", copyMeetingSummaryToClipboard);
+
+      // Backup / Import Team Roster JSON
+      document.getElementById("btnExportJson").addEventListener("click", () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          roster: state.roster,
+          defaultHours: state.prefs.defaultHours
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `easytz-team-backup-${state.prefs.targetDate}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("Downloaded team roster backup.");
+      });
+
+      const fileInput = document.getElementById("fileImportInput");
+      document.getElementById("btnImportJson").addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            const importedList = Array.isArray(parsed) ? parsed : parsed.roster;
+            if (!Array.isArray(importedList) || importedList.length === 0) {
+              throw new Error("Empty or invalid roster array");
+            }
+            if (state.roster.length === 0) {
+              state.pendingImportList = importedList;
+              applyImportReplace();
+            } else {
+              openImportChoiceModal(importedList, file.name);
+            }
+          } catch (err) {
+            showToast("Failed to import JSON: invalid or empty roster file.");
+          }
+          fileInput.value = "";
+        };
+        reader.readAsText(file);
+      });
+
+      // Smart Import Modal listeners
+      const importBackdrop = document.getElementById("importModalBackdrop");
+      document.getElementById("btnCloseImportModal").addEventListener("click", closeImportChoiceModal);
+      document.getElementById("btnCancelImportModal").addEventListener("click", closeImportChoiceModal);
+      document.getElementById("btnImportMerge").addEventListener("click", applyImportMerge);
+      document.getElementById("btnImportReplace").addEventListener("click", applyImportReplace);
+      importBackdrop.addEventListener("click", (e) => {
+        if (e.target === importBackdrop) closeImportChoiceModal();
+      });
+
+      // Add/Edit Member Modal
+      document.getElementById("btnAddMember").addEventListener("click", openAddMemberModal);
+      document.getElementById("btnCloseMemberModal").addEventListener("click", closeMemberModal);
+      document.getElementById("btnCancelMemberModal").addEventListener("click", closeMemberModal);
+      document.getElementById("mTzSearch").addEventListener("input", (e) => {
+        const currentTz = document.getElementById("mTzSelect").value;
+        populateModalTimezoneSelect(e.target.value, currentTz);
+      });
+
+      document.getElementById("memberForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editMemberId").value;
+        const entry = {
+          id: id || "m_" + Date.now(),
+          name: document.getElementById("mName").value.trim(),
+          squad: document.getElementById("mSquad").value.trim() || "General",
+          city: document.getElementById("mCity").value.trim(),
+          tz: document.getElementById("mTzSelect").value,
+          coreStart: document.getElementById("mCoreStart").value,
+          coreEnd: document.getElementById("mCoreEnd").value,
+          stretchStart: document.getElementById("mStretchStart").value,
+          stretchEnd: document.getElementById("mStretchEnd").value
+        };
+
+        if (id) {
+          const idx = state.roster.findIndex(m => m.id === id);
+          if (idx !== -1) state.roster[idx] = entry;
+          showToast(`Updated ${entry.name}.`);
+        } else {
+          state.roster.push(entry);
+          if (Array.isArray(state.selectedMemberIds)) {
+            state.selectedMemberIds.push(entry.id);
+          }
+          showToast(`Added ${entry.name} (${entry.squad}).`);
+        }
+
+        saveRoster();
+        savePrefs();
+        closeMemberModal();
+        renderAll();
+      });
+
+      // Global Working Hours Defaults Modal
+      const defaultsBackdrop = document.getElementById("defaultsModalBackdrop");
+      document.getElementById("btnGlobalHoursModal").addEventListener("click", () => {
+        const d = state.prefs.defaultHours;
+        document.getElementById("defCoreStart").value = d.coreStart;
+        document.getElementById("defCoreEnd").value = d.coreEnd;
+        document.getElementById("defStretchStart").value = d.stretchStart;
+        document.getElementById("defStretchEnd").value = d.stretchEnd;
+        document.getElementById("btnApplyDefaultsAll").textContent =
+          `Apply to All ${state.roster.length} Teammates`;
+        defaultsBackdrop.classList.add("open");
+      });
+      document.getElementById("btnCloseDefaultsModal").addEventListener("click", () => {
+        defaultsBackdrop.classList.remove("open");
+      });
+      defaultsBackdrop.addEventListener("click", (e) => {
+        if (e.target === defaultsBackdrop) defaultsBackdrop.classList.remove("open");
+      });
+      document.getElementById("memberModalBackdrop").addEventListener("click", (e) => {
+        if (e.target === document.getElementById("memberModalBackdrop")) closeMemberModal();
+      });
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeMemberModal();
+          closeImportChoiceModal();
+          defaultsBackdrop.classList.remove("open");
+        }
+      });
+      document.getElementById("btnSaveDefaultsOnly").addEventListener("click", () => {
+        state.prefs.defaultHours = {
+          coreStart: document.getElementById("defCoreStart").value,
+          coreEnd: document.getElementById("defCoreEnd").value,
+          stretchStart: document.getElementById("defStretchStart").value,
+          stretchEnd: document.getElementById("defStretchEnd").value
+        };
+        savePrefs();
+        defaultsBackdrop.classList.remove("open");
+        showToast("Saved default working hours for future teammates.");
+      });
+      document.getElementById("btnApplyDefaultsAll").addEventListener("click", () => {
+        const newHours = {
+          coreStart: document.getElementById("defCoreStart").value,
+          coreEnd: document.getElementById("defCoreEnd").value,
+          stretchStart: document.getElementById("defStretchStart").value,
+          stretchEnd: document.getElementById("defStretchEnd").value
+        };
+        state.prefs.defaultHours = newHours;
+        state.roster = state.roster.map(m => ({ ...m, ...newHours }));
+        savePrefs();
+        saveRoster();
+        defaultsBackdrop.classList.remove("open");
+        renderAll();
+        showToast("Applied working hours to all teammates.");
+      });
+    }
+
+    // Boot application
+    window.addEventListener("DOMContentLoaded", () => {
+      loadState();
+      populateTimezoneSelects();
+      buildHeatmapAxis();
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
