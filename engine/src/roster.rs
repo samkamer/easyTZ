@@ -1,0 +1,711 @@
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::marker::PhantomData;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
+
+const ROSTER_VERSION: u32 = 1;
+static LEGACY_ID_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+fn default_squad() -> String {
+    "General".into()
+}
+
+fn default_city() -> String {
+    "_".into()
+}
+
+fn legacy_id(ids: &mut HashSet<String>) -> String {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    loop {
+        let sequence = LEGACY_ID_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let candidate = format!("legacy-{stamp:x}-{sequence:x}");
+        if ids.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_squad")]
+    pub squad: String,
+    #[serde(default = "default_city")]
+    pub city: String,
+    pub tz: String,
+    #[serde(flatten)]
+    pub hours: Hours,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Hours {
+    pub core_start: String,
+    pub core_end: String,
+    pub stretch_start: String,
+    pub stretch_end: String,
+}
+
+impl Default for Hours {
+    fn default() -> Self {
+        Self {
+            core_start: "09:00".into(),
+            core_end: "18:00".into(),
+            stretch_start: "07:30".into(),
+            stretch_end: "21:00".into(),
+        }
+    }
+}
+
+impl Member {
+    pub fn validate(&self) -> Result<(), String> {
+        validate_text("id", &self.id, true)?;
+        validate_text("name", &self.name, true)?;
+        validate_text("squad", &self.squad, true)?;
+        validate_text("city", &self.city, false)?;
+        validate_text("tz", &self.tz, true)?;
+        crate::zone(&self.tz).map_err(|_| format!("Unsupported time zone {:?}", self.tz))?;
+        self.hours.validate()
+    }
+
+    pub fn city_label(&self) -> String {
+        let city = self.city.trim();
+        if city.is_empty() || city == "_" || city.eq_ignore_ascii_case("none") {
+            self.tz
+                .rsplit('/')
+                .next()
+                .unwrap_or(&self.tz)
+                .replace('_', " ")
+        } else {
+            city.into()
+        }
+    }
+}
+
+impl Hours {
+    pub fn validate(&self) -> Result<(), String> {
+        let time =
+            |field, value: &str| parse_minutes(value).map_err(|err| format!("{field}: {err}"));
+        if time("coreStart", &self.core_start)? == time("coreEnd", &self.core_end)? {
+            return Err("coreStart and coreEnd must differ".into());
+        }
+        if time("stretchStart", &self.stretch_start)? == time("stretchEnd", &self.stretch_end)? {
+            return Err("stretchStart and stretchEnd must differ".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn parse_minutes(input: &str) -> Result<u16, String> {
+    if let &[
+        a @ b'0'..=b'9',
+        b @ b'0'..=b'9',
+        b':',
+        c @ b'0'..=b'9',
+        d @ b'0'..=b'9',
+    ] = input.as_bytes()
+    {
+        let hours = (a - b'0') * 10 + (b - b'0');
+        let minutes = (c - b'0') * 10 + (d - b'0');
+        if hours < 24 && minutes < 60 {
+            return Ok(u16::from(hours) * 60 + u16::from(minutes));
+        }
+    }
+    Err(format!(
+        "Expected a time in HH:MM (00:00–23:59), got {input:?}"
+    ))
+}
+
+fn validate_text(field: &str, value: &str, required: bool) -> Result<(), String> {
+    if value.chars().any(char::is_control) {
+        return Err(format!("{field} must not contain control characters"));
+    }
+    if required && value.trim().is_empty() {
+        return Err(format!("{field} must not be blank"));
+    }
+    Ok(())
+}
+
+pub fn validate_roster(members: &[Member]) -> Result<(), String> {
+    let mut ids = HashSet::with_capacity(members.len());
+    for (index, member) in members.iter().enumerate() {
+        member
+            .validate()
+            .map_err(|err| format!("Roster record {}: {err}", index + 1))?;
+        if !ids.insert(member.id.as_str()) {
+            return Err(format!(
+                "Roster record {}: duplicate ID {:?}",
+                index + 1,
+                member.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+pub struct Import {
+    pub roster: Vec<Member>,
+    pub default_hours: Option<Hours>,
+    pub notes: Vec<String>,
+}
+
+#[derive(Default)]
+enum Field<T> {
+    #[default]
+    Missing,
+    Present(T),
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Field<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        T::deserialize(deserializer).map(Self::Present)
+    }
+}
+
+impl Field<String> {
+    fn or_note(
+        self,
+        field: &str,
+        fallback: impl FnOnce() -> String,
+        notes: &mut Vec<String>,
+    ) -> String {
+        match self {
+            Self::Present(value) => value,
+            Self::Missing => {
+                let value = fallback();
+                notes.push(format!("{field} → {value:?}"));
+                value
+            }
+        }
+    }
+}
+
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor<T>(PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
+            type Value = Object<T>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+
+        deserializer.deserialize_map(ObjectVisitor(PhantomData))
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ImportMember {
+    id: Field<String>,
+    name: Field<String>,
+    squad: Field<String>,
+    city: Field<String>,
+    tz: Field<String>,
+    core_start: Field<String>,
+    core_end: Field<String>,
+    stretch_start: Field<String>,
+    stretch_end: Field<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportFile {
+    #[serde(default)]
+    version: Field<u32>,
+    roster: Vec<Object<ImportMember>>,
+    #[serde(default)]
+    default_hours: Field<Object<Hours>>,
+}
+
+pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
+    defaults
+        .validate()
+        .map_err(|err| format!("Local default hours: {err}"))?;
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let json_error = |err| format!("Invalid roster JSON: {err}");
+    let (rows, default_hours) = match bytes.iter().find(|byte| !byte.is_ascii_whitespace()) {
+        Some(b'[') => (
+            serde_json::from_slice::<Vec<Object<ImportMember>>>(bytes).map_err(json_error)?,
+            None,
+        ),
+        Some(b'{') => {
+            let Object(file): Object<ImportFile> =
+                serde_json::from_slice(bytes).map_err(json_error)?;
+            if let Field::Present(version) = file.version {
+                if version != ROSTER_VERSION {
+                    return Err(format!("Unsupported roster version {version}"));
+                }
+            }
+            let default_hours = match file.default_hours {
+                Field::Present(Object(hours)) => {
+                    hours
+                        .validate()
+                        .map_err(|err| format!("defaultHours: {err}"))?;
+                    Some(hours)
+                }
+                Field::Missing => None,
+            };
+            (file.roster, default_hours)
+        }
+        _ => {
+            return Err(
+                "Expected a JSON roster array or an object containing a roster array".into(),
+            );
+        }
+    };
+
+    let mut ids = HashSet::with_capacity(rows.len());
+    for Object(row) in &rows {
+        if let Field::Present(id) = &row.id {
+            ids.insert(id.trim().to_owned());
+        }
+    }
+    let mut roster = Vec::with_capacity(rows.len());
+    let mut notes = Vec::new();
+    for (index, Object(row)) in rows.into_iter().enumerate() {
+        let mut missing = Vec::new();
+        let tz = match row.tz {
+            Field::Present(value) => value.trim().to_owned(),
+            Field::Missing => {
+                return Err(format!(
+                    "Roster record {}: missing required time zone (tz). Provide a valid IANA time zone; EasyTZ does not substitute UTC.",
+                    index + 1
+                ));
+            }
+        };
+        let name = row
+            .name
+            .or_note("name", || "Unnamed Teammate".into(), &mut missing)
+            .trim()
+            .to_owned();
+        let id = row
+            .id
+            .or_note("id", || legacy_id(&mut ids), &mut missing)
+            .trim()
+            .to_owned();
+        let squad = row
+            .squad
+            .or_note("squad", default_squad, &mut missing)
+            .trim()
+            .to_owned();
+        let city = row
+            .city
+            .or_note("city", default_city, &mut missing)
+            .trim()
+            .to_owned();
+        roster.push(Member {
+            id,
+            name,
+            squad,
+            city,
+            tz,
+            hours: Hours {
+                core_start: row.core_start.or_note(
+                    "coreStart",
+                    || defaults.core_start.clone(),
+                    &mut missing,
+                ),
+                core_end: row.core_end.or_note(
+                    "coreEnd",
+                    || defaults.core_end.clone(),
+                    &mut missing,
+                ),
+                stretch_start: row.stretch_start.or_note(
+                    "stretchStart",
+                    || defaults.stretch_start.clone(),
+                    &mut missing,
+                ),
+                stretch_end: row.stretch_end.or_note(
+                    "stretchEnd",
+                    || defaults.stretch_end.clone(),
+                    &mut missing,
+                ),
+            },
+        });
+        if !missing.is_empty() {
+            notes.push(format!(
+                "Roster record {}: proposed defaults for missing fields: {}",
+                index + 1,
+                missing.join(", ")
+            ));
+        }
+    }
+    validate_roster(&roster)?;
+    if default_hours.is_some() {
+        notes.push("This file contains default hours. Restore them only if you choose to import that setting.".into());
+    }
+    Ok(Import {
+        roster,
+        default_hours,
+        notes,
+    })
+}
+
+pub fn export_roster(members: &[Member], defaults: &Hours) -> Result<Vec<u8>, String> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Export<'a> {
+        version: u32,
+        roster: &'a [Member],
+        default_hours: &'a Hours,
+    }
+
+    validate_roster(members)?;
+    defaults
+        .validate()
+        .map_err(|err| format!("defaultHours: {err}"))?;
+    serde_json::to_vec_pretty(&Export {
+        version: ROSTER_VERSION,
+        roster: members,
+        default_hours: defaults,
+    })
+    .map_err(|err| format!("Could not serialize roster: {err}"))
+}
+
+#[derive(Debug)]
+pub struct Merge {
+    pub roster: Vec<Member>,
+    pub added: Vec<String>,
+    pub updated: usize,
+}
+
+fn normalized_name(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+fn merge_conflict(message: String) -> String {
+    format!("{message}. Correct the import file or use Replace to replace the entire roster.")
+}
+
+pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, String> {
+    validate_roster(current).map_err(|err| format!("Current roster: {err}"))?;
+    validate_roster(incoming).map_err(|err| format!("Imported roster: {err}"))?;
+
+    let mut ids = HashMap::with_capacity(current.len());
+    let mut exact_names = HashMap::<_, Vec<_>>::new();
+    let mut normalized_names = HashMap::<_, Vec<_>>::new();
+    for (index, member) in current.iter().enumerate() {
+        ids.insert(member.id.as_str(), index);
+        exact_names
+            .entry(member.name.as_str())
+            .or_default()
+            .push(index);
+        normalized_names
+            .entry(normalized_name(&member.name))
+            .or_default()
+            .push(index);
+    }
+
+    let mut roster = current.to_vec();
+    let mut added = Vec::new();
+    let mut added_names = HashSet::new();
+    let mut matched = HashSet::new();
+    for member in incoming {
+        let normalized = normalized_name(&member.name);
+        let id_match = ids.get(member.id.as_str()).copied();
+        if let Some(index) = id_match {
+            if normalized != normalized_name(&current[index].name) {
+                return Err(merge_conflict(format!(
+                    "ID {:?} belongs to {:?}, not {:?}",
+                    member.id, current[index].name, member.name
+                )));
+            }
+        }
+
+        let target =
+            if let Some(index) = id_match.filter(|&index| current[index].name == member.name) {
+                Some(index)
+            } else {
+                let candidates = exact_names
+                    .get(member.name.as_str())
+                    .or_else(|| normalized_names.get(&normalized))
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                match candidates {
+                    [] => None,
+                    [index] if id_match.is_none() || id_match == Some(*index) => Some(*index),
+                    [_] => {
+                        return Err(merge_conflict(format!(
+                            "ID {:?} and name {:?} match different teammates",
+                            member.id, member.name
+                        )));
+                    }
+                    _ => {
+                        return Err(merge_conflict(format!(
+                            "Name {:?} is ambiguous in the current roster",
+                            member.name
+                        )));
+                    }
+                }
+            };
+
+        let trimmed = Member {
+            id: member.id.trim().to_owned(),
+            name: member.name.trim().to_owned(),
+            squad: member.squad.trim().to_owned(),
+            city: member.city.trim().to_owned(),
+            tz: member.tz.trim().to_owned(),
+            hours: member.hours.clone(),
+        };
+        if let Some(index) = target {
+            if !matched.insert(index) {
+                return Err(merge_conflict(format!(
+                    "Multiple import records target {:?} (ID {:?})",
+                    current[index].name, current[index].id
+                )));
+            }
+            roster[index] = Member {
+                id: current[index].id.clone(),
+                ..trimmed
+            };
+        } else {
+            if !added_names.insert(normalized) {
+                return Err(merge_conflict(format!(
+                    "Multiple new import records share the name {:?}",
+                    trimmed.name
+                )));
+            }
+            added.push(trimmed.id.clone());
+            roster.push(trimmed);
+        }
+    }
+    Ok(Merge {
+        roster,
+        added,
+        updated: matched.len(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn member(id: &str, name: &str) -> Member {
+        Member {
+            id: id.into(),
+            name: name.into(),
+            squad: "Design".into(),
+            city: "_".into(),
+            tz: "America/New_York".into(),
+            hours: Hours::default(),
+        }
+    }
+
+    #[test]
+    fn times_are_strict_and_overnight_is_valid() {
+        assert_eq!(parse_minutes("00:00"), Ok(0));
+        assert_eq!(parse_minutes("23:59"), Ok(1439));
+        for time in [
+            "9:00",
+            "09:0",
+            "24:00",
+            "12:60",
+            "09:00 ",
+            " 09:00",
+            "０９:００",
+            "09:00\0",
+        ] {
+            assert!(parse_minutes(time).is_err(), "{time:?}");
+        }
+        let mut hours = Hours {
+            core_start: "23:00".into(),
+            core_end: "01:00".into(),
+            ..Hours::default()
+        };
+        assert!(hours.validate().is_ok());
+        hours.core_end = hours.core_start.clone();
+        assert!(hours.validate().is_err());
+        hours = Hours::default();
+        hours.stretch_end = hours.stretch_start.clone();
+        assert!(hours.validate().is_err());
+    }
+
+    #[test]
+    fn city_labels_fall_back_without_changing_the_record() {
+        for city in ["", "_", " NoNe ", "  "] {
+            let mut row = member("id", "Ada");
+            row.city = city.into();
+            assert_eq!(row.city_label(), "New York");
+            assert_eq!(row.city, city);
+        }
+        let mut row = member("id", "Ada");
+        row.city = "  Brooklyn ".into();
+        assert_eq!(row.city_label(), "Brooklyn");
+    }
+
+    #[test]
+    fn rc02_and_native_shapes_round_trip() {
+        let hours = Hours::default();
+        let mut ada = member("id", "Ada");
+        ada.tz = "Asia/Calcutta".into();
+        let roster = vec![ada];
+        let raw = serde_json::to_vec(&roster).unwrap();
+        let decoded = parse_import(&raw, &hours).unwrap();
+        assert_eq!(decoded.roster, roster);
+        assert!(decoded.default_hours.is_none());
+        assert!(decoded.notes.is_empty());
+        let rc02 =
+            serde_json::to_vec(&json!({"exportedAt": "2026-01-01T00:00:00Z", "roster": roster}))
+                .unwrap();
+        assert_eq!(parse_import(&rc02, &hours).unwrap().roster, roster);
+
+        for members in [&roster[..], &[]] {
+            let payload = export_roster(members, &hours).unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+            assert_eq!(json["version"], 1);
+            assert_eq!(json["defaultHours"]["stretchStart"], "07:30");
+            if !members.is_empty() {
+                assert_eq!(json["roster"][0]["coreEnd"], "18:00");
+                assert!(json["roster"][0].get("hours").is_none());
+            }
+            let decoded = parse_import(&payload, &hours).unwrap();
+            assert_eq!(decoded.roster, members);
+            assert_eq!(decoded.default_hours.as_ref(), Some(&hours));
+            assert!(!decoded.notes.is_empty());
+        }
+        assert!(parse_import(b"[]", &hours).unwrap().roster.is_empty());
+    }
+
+    #[test]
+    fn missing_fields_are_explicit_and_do_not_override_supplied_values() {
+        let hours = Hours {
+            core_start: "08:30".into(),
+            ..Hours::default()
+        };
+        let imported = parse_import(
+            br#"[{"name":"Ada","tz":"Europe/London","coreEnd":"17:00"},{"id":"legacy-ada","name":"Kim","tz":"UTC","city":""}]"#,
+            &hours,
+        )
+        .unwrap();
+        let ada = &imported.roster[0];
+        assert_ne!(ada.id, imported.roster[1].id);
+        assert_eq!(ada.tz, "Europe/London");
+        assert_eq!(ada.squad, "General");
+        assert_eq!(ada.hours.core_start, "08:30");
+        assert_eq!(ada.hours.core_end, "17:00");
+        assert_eq!(imported.roster[1].city, "");
+        assert!(imported.notes[0].contains("coreStart"));
+        assert!(!imported.notes[0].contains("coreEnd"));
+        assert!(!imported.notes[1].contains("city"));
+        let missing_tz = parse_import(br#"[{"name":"Ada"}]"#, &hours).unwrap_err();
+        assert!(missing_tz.contains("time zone"));
+    }
+
+    #[test]
+    fn utf8_bom_import_succeeds() {
+        let hours = Hours::default();
+        let mut bytes = b"\xEF\xBB\xBF".to_vec();
+        bytes.extend_from_slice(br#"[{"id":"m1","name":"Ada","tz":"UTC"}]"#);
+        let imported = parse_import(&bytes, &hours).unwrap();
+        assert_eq!(imported.roster.len(), 1);
+        assert_eq!(imported.roster[0].name, "Ada");
+    }
+
+    #[test]
+    fn generated_ids_do_not_disambiguate_names_across_imports() {
+        let raw = br#"[{"name":"Ada","tz":"UTC"},{"name":"Ada","tz":"UTC"}]"#;
+        let hours = Hours::default();
+        let current = parse_import(raw, &hours).unwrap().roster;
+        let incoming = parse_import(raw, &hours).unwrap().roster;
+        assert!(
+            plan_merge(&current, &incoming)
+                .unwrap_err()
+                .contains("ambiguous")
+        );
+    }
+
+    #[test]
+    fn invalid_imports_and_exports_are_rejected() {
+        let hours = Hours::default();
+        for input in [
+            r#"[null]"#,
+            r#"[[]]"#,
+            r#"[{"name":null,"tz":"UTC"}]"#,
+            r#"[{"name":123,"tz":"UTC"}]"#,
+            r#"[{"name":"","tz":"UTC"}]"#,
+            r#"[{"id":" ","tz":"UTC"}]"#,
+            r#"[{"id":"dup","tz":"UTC"},{"id":"dup","tz":"UTC"}]"#,
+            r#"[{"id":"one","id":"two","tz":"UTC"}]"#,
+            r#"[{"name":"Ada"}]"#,
+            r#"[{"tz":"Invalid/Zone"}]"#,
+            r#"[{"tz":""}]"#,
+            r#"[{"city":"Here\u0000","tz":"UTC"}]"#,
+            r#"[{"squad":"Design\nOps","tz":"UTC"}]"#,
+            r#"[{"coreStart":"9:00","tz":"UTC"}]"#,
+            r#"[{"coreStart":"18:00","tz":"UTC"}]"#,
+            r#"{"roster":null}"#,
+            r#"{"roster":[],"defaultHours":null}"#,
+            r#"{"roster":[],"defaultHours":["09:00","18:00","07:30","21:00"]}"#,
+            r#"{"roster":[],"defaultHours":{"coreStart":"09:00"}}"#,
+            r#"{"roster":[],"version":200}"#,
+        ] {
+            assert!(parse_import(input.as_bytes(), &hours).is_err(), "{input}");
+        }
+        let mut bad = member("id", "Ada");
+        bad.name.push('\0');
+        assert!(export_roster(&[bad], &hours).is_err());
+    }
+
+    #[test]
+    fn merge_prefers_exact_names_and_preserves_matching_ids() {
+        let current = [member("1", "Ada"), member("2", "ADA"), member("3", "Grace")];
+        let incoming = [
+            member("fresh", "Ada"),
+            member("different", " grace "),
+            member("new", "Lin"),
+        ];
+        let merged = plan_merge(&current, &incoming).unwrap();
+        assert_eq!(merged.added, ["new"]);
+        assert_eq!(merged.updated, 2);
+        assert_eq!(
+            merged
+                .roster
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            ["1", "2", "3", "new"]
+        );
+        assert_eq!(merged.roster[2].name, "grace");
+        assert_eq!(current[2].name, "Grace");
+    }
+
+    #[test]
+    fn merge_rejects_conflicting_ids_ambiguous_names_and_repeated_targets() {
+        let current = [member("1", "Ada"), member("2", "ADA"), member("3", "Grace")];
+        for incoming in [
+            vec![member("1", "Grace")],
+            vec![member("1", "ADA")],
+            vec![member("x", "ada")],
+            vec![member("1", "ada")],
+            vec![member("3", "Grace"), member("x", "grace")],
+            vec![member("n1", "Lin"), member("n2", "lin")],
+        ] {
+            let err = plan_merge(&current, &incoming).unwrap_err();
+            assert!(err.contains("Correct the import file"));
+            assert!(err.contains("Replace"));
+        }
+        let duplicates = [member("1", "Ada"), member("2", "Ada")];
+        assert!(plan_merge(&duplicates, &[member("x", "Ada")]).is_err());
+        assert!(plan_merge(&duplicates, &[member("2", "Ada")]).is_ok());
+    }
+}

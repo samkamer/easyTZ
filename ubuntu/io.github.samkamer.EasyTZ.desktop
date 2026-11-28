@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=EasyTZ
+GenericName=Time Zone Meeting Planner
+Comment=Find fair meeting times for teams across time zones
+Exec=easytz
+Icon=io.github.samkamer.EasyTZ
+Categories=Office;Calendar;
+Keywords=timezone;meeting;scheduling;team;
+Terminal=false
+StartupNotify=true

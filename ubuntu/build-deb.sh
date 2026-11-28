@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd -- "$root"
+
+app_id=io.github.samkamer.EasyTZ
+version=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c '
+import json, sys
+print(next(pkg["version"] for pkg in json.load(sys.stdin)["packages"] if pkg["name"] == "easytz"))
+')
+arch=$(dpkg --print-architecture)
+host=$(rustc -vV | awk '$1 == "host:" {print $2}')
+maintainer=${DEB_MAINTAINER:-EasyTZ Maintainers <easytz@example.invalid>}
+
+cargo build --locked --release --package easytz --target "$host" --target-dir "$root/target"
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+pkg=$work/debian/easytz
+install -Dm755 "target/$host/release/easytz" "$pkg/usr/bin/easytz"
+install -Dm644 "ubuntu/$app_id.desktop" "$pkg/usr/share/applications/$app_id.desktop"
+install -Dm644 "ubuntu/$app_id.svg" "$pkg/usr/share/icons/hicolor/scalable/apps/$app_id.svg"
+
+mkdir -p "$work/debian" "$pkg/DEBIAN" target/deb
+cat > "$work/debian/control" <<EOF
+Source: easytz
+Section: utils
+Priority: optional
+Maintainer: $maintainer
+
+Package: easytz
+Architecture: any
+Description: Time zone meeting planner for distributed teams
+EOF
+shlibs=$(cd -- "$work" && dpkg-shlibdeps -O -edebian/easytz/usr/bin/easytz)
+shlibs=${shlibs#shlibs:Depends=}
+size=$(du -sk "$pkg/usr" | cut -f1)
+cat > "$pkg/DEBIAN/control" <<EOF
+Package: easytz
+Version: $version
+Architecture: $arch
+Section: utils
+Priority: optional
+Maintainer: $maintainer
+Installed-Size: $size
+Depends: $shlibs, hicolor-icon-theme
+Recommends: tzdata
+Suggests: gnome-shell-ubuntu-extensions | gnome-shell-extension-appindicator
+Description: Time zone meeting planner for distributed teams
+ EasyTZ ranks meeting windows by working-hour fit and shows the impact on
+ individual teammates and squads. It works offline and provides a quick view
+ on desktops with StatusNotifierItem support.
+EOF
+
+dpkg-deb --root-owner-group --build "$pkg" "target/deb/easytz_${version}_${arch}.deb"

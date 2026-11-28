@@ -1,0 +1,14 @@
+[package]
+name = "easytz"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+easytz-engine = { path = "../engine" }
+adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ksni = { version = "0.3", features = ["blocking"] }
+jiff = "0.2"

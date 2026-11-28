@@ -1,0 +1,331 @@
+use std::{
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use easytz_engine::{Hours, Member, validate_roster, zone};
+use serde::{Deserialize, Serialize};
+
+const APP_ID: &str = "io.github.samkamer.EasyTZ";
+const DATA_FILE: &str = "data.json";
+static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Data {
+    pub roster: Vec<Member>,
+    pub prefs: Prefs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub reference: String,
+    pub duration: u16,
+    pub penalize_weekend: bool,
+    pub default_hours: Hours,
+    pub theme: String,
+    pub indicator: bool,
+    pub background: bool,
+    pub roster_view: String,
+    pub flat_sort: String,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        let system = jiff::tz::TimeZone::system();
+        let reference = system
+            .iana_name()
+            .filter(|name| zone(name).is_ok())
+            .unwrap_or("UTC")
+            .to_owned();
+        Self {
+            reference,
+            duration: 60,
+            penalize_weekend: true,
+            default_hours: Hours::default(),
+            theme: "system".to_owned(),
+            indicator: true,
+            background: false,
+            roster_view: "zone".to_owned(),
+            flat_sort: "local_time".to_owned(),
+        }
+    }
+}
+
+pub struct Loaded {
+    pub data: Data,
+    pub warning: Option<String>,
+}
+
+pub fn load() -> Result<Loaded, String> {
+    load_from(&data_file()?)
+}
+
+pub fn save(data: &Data) -> Result<(), String> {
+    save_to(data, &data_file()?)
+}
+
+fn data_file() -> Result<PathBuf, String> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .map(|home| home.join(".local").join("share"))
+        })
+        .ok_or_else(|| "Neither XDG_DATA_HOME nor HOME is set to an absolute path".to_owned())?;
+    Ok(base.join(APP_ID).join(DATA_FILE))
+}
+
+fn load_from(path: &Path) -> Result<Loaded, String> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Loaded {
+                data: Data::default(),
+                warning: None,
+            });
+        }
+        Err(error) => return Err(format!("Cannot read saved EasyTZ data: {error}")),
+    };
+    let mut data: Data = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Saved EasyTZ data is unreadable: {error}"))?;
+    let mut warning = None;
+    if let Err(error) = zone(&data.prefs.reference) {
+        warning = Some(format!(
+            "Saved reference zone {:?} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone.",
+            data.prefs.reference
+        ));
+        data.prefs.reference = "UTC".to_owned();
+    }
+    validate(&data).map_err(|error| format!("Saved EasyTZ data is invalid: {error}"))?;
+    Ok(Loaded { data, warning })
+}
+
+fn save_to(data: &Data, path: &Path) -> Result<(), String> {
+    validate(data)?;
+    let bytes = serde_json::to_vec_pretty(data)
+        .map_err(|error| format!("Cannot serialize EasyTZ data: {error}"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "EasyTZ storage path has no parent directory".to_owned())?;
+    create_private_dir(parent)?;
+    let (temp_path, mut temp_file) = create_temp_file(parent)?;
+    let result = write_and_replace(&mut temp_file, &bytes, &temp_path, path, parent);
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
+}
+
+fn validate(data: &Data) -> Result<(), String> {
+    validate_roster(&data.roster)?;
+    zone(&data.prefs.reference)
+        .map(|_| ())
+        .map_err(|error| format!("Invalid reference time zone: {error}"))?;
+    if !matches!(data.prefs.duration, 30 | 60 | 90) {
+        return Err("Meeting duration must be 30, 60, or 90 minutes".to_owned());
+    }
+    data.prefs
+        .default_hours
+        .validate()
+        .map_err(|error| format!("Invalid default hours: {error}"))?;
+    if !matches!(data.prefs.theme.as_str(), "system" | "light" | "dark") {
+        return Err("Theme must be system, light, or dark".to_owned());
+    }
+    if !matches!(data.prefs.roster_view.as_str(), "zone" | "squad" | "flat") {
+        return Err("Roster view must be zone, squad, or flat".to_owned());
+    }
+    if !matches!(
+        data.prefs.flat_sort.as_str(),
+        "local_time" | "tier" | "squad" | "name"
+    ) {
+        return Err("Flat sort must be local_time, tier, squad, or name".to_owned());
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn create_private_dir(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+        .map_err(|error| format!("Cannot create EasyTZ storage directory: {error}"))?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+        .map_err(|error| format!("Cannot secure EasyTZ storage directory: {error}"))
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(path: &Path) -> Result<(), String> {
+    fs::create_dir_all(path)
+        .map_err(|error| format!("Cannot create EasyTZ storage directory: {error}"))
+}
+
+fn create_temp_file(parent: &Path) -> Result<(PathBuf, File), String> {
+    for _ in 0..100 {
+        let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let path = parent.join(format!(".{DATA_FILE}.{}.{}.tmp", std::process::id(), id));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("Cannot create temporary EasyTZ data: {error}")),
+        }
+    }
+    Err("Cannot allocate a temporary EasyTZ storage file".to_owned())
+}
+
+fn write_and_replace(
+    file: &mut File,
+    bytes: &[u8],
+    temp_path: &Path,
+    destination: &Path,
+    parent: &Path,
+) -> Result<(), String> {
+    file.write_all(bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|error| format!("Cannot write EasyTZ data: {error}"))?;
+    fs::rename(temp_path, destination)
+        .map_err(|error| format!("Cannot replace EasyTZ data atomically: {error}"))?;
+    File::open(parent)
+        .and_then(|directory| directory.sync_all())
+        .map_err(|error| {
+            format!("EasyTZ data was saved but its directory could not be synced: {error}")
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_dir(name: &str) -> PathBuf {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "easytz-storage-test-{name}-{}-{unique}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn missing_file_returns_defaults() {
+        let directory = test_dir("missing");
+        let loaded = load_from(&directory.join("data.json")).unwrap();
+        let data = loaded.data;
+        assert!(loaded.warning.is_none());
+        assert!(data.roster.is_empty());
+        assert_eq!(data.prefs.duration, 60);
+        assert!(data.prefs.penalize_weekend);
+        assert!(data.prefs.indicator);
+        assert!(!data.prefs.background);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn intentionally_empty_roster_round_trips() {
+        let directory = test_dir("empty");
+        let path = directory.join("nested").join("data.json");
+        let data = Data::default();
+        save_to(&data, &path).unwrap();
+        let loaded = load_from(&path).unwrap();
+        assert!(loaded.warning.is_none());
+        assert!(loaded.data.roster.is_empty());
+        assert_eq!(loaded.data, data);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn unsupported_reference_zone_warns_and_preserves_roster() {
+        let directory = test_dir("bad-ref");
+        let path = directory.join("data.json");
+        let mut data = Data::default();
+        data.prefs.reference = "Not/A_Zone".to_owned();
+        fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
+        let loaded = load_from(&path).unwrap();
+        assert_eq!(loaded.data.prefs.reference, "UTC");
+        assert!(loaded.warning.is_some());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn rejected_save_preserves_existing_bytes() {
+        let directory = test_dir("preserve");
+        let path = directory.join("data.json");
+        save_to(&Data::default(), &path).unwrap();
+        let original = fs::read(&path).unwrap();
+        let mut invalid = Data::default();
+        invalid.prefs.reference = "Not/A_Zone".to_owned();
+        assert!(save_to(&invalid, &path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn malformed_data_is_an_error_and_does_not_replace_existing_data() {
+        let directory = test_dir("malformed");
+        let path = directory.join("data.json");
+        let data = Data::default();
+        save_to(&data, &path).unwrap();
+        let original = fs::read(&path).unwrap();
+        fs::write(&path, b"{not json").unwrap();
+        assert!(load_from(&path).is_err());
+        fs::write(&path, &original).unwrap();
+        assert!(load_from(&path).is_ok());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn invalid_data_is_rejected_before_creating_storage() {
+        let directory = test_dir("invalid");
+        let path = directory.join("new").join("data.json");
+        let mut data = Data::default();
+        data.prefs.duration = 45;
+        assert!(save_to(&data, &path).is_err());
+        assert!(!path.exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saved_file_and_directory_are_private() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = test_dir("permissions");
+        let path = directory.join("private").join("data.json");
+        save_to(&Data::default(), &path).unwrap();
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            fs::metadata(path.parent().unwrap())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
+}
