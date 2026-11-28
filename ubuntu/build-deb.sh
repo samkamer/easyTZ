@@ -11,7 +11,7 @@ print(next(pkg["version"] for pkg in json.load(sys.stdin)["packages"] if pkg["na
 ')
 arch=$(dpkg --print-architecture)
 host=$(rustc -vV | awk '$1 == "host:" {print $2}')
-maintainer=${DEB_MAINTAINER:-EasyTZ Maintainers <easytz@example.invalid>}
+maintainer=${DEB_MAINTAINER:-Samir Kamerkar <samir.kamerkar@gmail.com>}
 
 cargo build --locked --release --package easytz --target "$host" --target-dir "$root/target"
 
