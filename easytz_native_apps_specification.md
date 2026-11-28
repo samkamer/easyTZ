@@ -5,7 +5,7 @@
 
 ## 1. Purpose
 
-EasyTZ helps an organizer find a meeting time for squads and people across time zones. Its distinguishing feature is not just converting time or coloring a timeline: it ranks meeting windows and makes their impact on **each squad** clear, with names, local meeting times, and explicit Core, Stretch, or Off-Hours classifications for the people within each squad.
+EasyTZ helps an organizer find a meeting time for squads and people across time zones. Its distinguishing feature is not just converting time or coloring a timeline: it ranks meeting windows and makes their impact on **each squad** clear, with names, local meeting times, and explicit Working, Stretch, or Off-Hours classifications for the people within each squad.
 
 The new apps should retain RC02's useful workflows while correcting its time-boundary and data-import limitations. This document is the proposed specification for the new applications; the existing specification remains the reference for the web build.
 
@@ -46,7 +46,7 @@ Searching, grouping, and hiding roster rows must not silently change the partici
 
 ### 4.1 Teammate record
 
-Each teammate has a stable unique ID, display name, squad, optional city/label, IANA time-zone identifier, and local Core and Stretch start/end times. The hours are recurring daily windows, not calendar bookings. UI labels and examples must not imply that Off-Hours means the person is asleep.
+Each teammate has a stable unique ID, display name, squad, optional city/label, IANA time-zone identifier, and local Working and Stretch start/end times. The hours are recurring daily windows, not calendar bookings. UI labels and examples must not imply that Off-Hours means the person is asleep.
 
 The app must support adding, editing, deleting, searching, and grouping teammates by time zone or squad, and a flat list. A deletion requires confirmation or an undo path. Global default hours apply to new people; applying them to existing people requires an explicit confirmation showing its scope.
 
@@ -88,22 +88,22 @@ A normal day has 48 nominal starts; a transition can yield fewer or more actual 
 
 For each scored person, classify the **entire meeting interval** in that person's local time:
 
-- **Core:** every part of the meeting falls within Core hours.
-- **Stretch:** at least some part falls outside Core, but every part falls within Core or Stretch.
-- **Off-Hours:** any part falls outside both Core and Stretch.
+- **Working:** every part of the meeting falls within Working hours.
+- **Stretch:** at least some part falls outside Working, but every part falls within Working or Stretch.
+- **Off-Hours:** any part falls outside both Working and Stretch.
 
-Core takes precedence where the ranges overlap. Ranges include their start and exclude their end; ranges crossing midnight are supported. Equal start and end are invalid input, not an implicit 24-hour window. Evaluate boundaries throughout the interval rather than sampling only half-hour starts. This includes non-half-hour work boundaries, local midnight, and time-zone transitions.
+Working takes precedence where the ranges overlap. Ranges include their start and exclude their end; ranges crossing midnight are supported. Equal start and end are invalid input, not an implicit 24-hour window. Evaluate boundaries throughout the interval rather than sampling only half-hour starts. This includes non-half-hour work boundaries, local midnight, and time-zone transitions.
 
-An attendee has a weekend impact if any nonzero part of the interval occurs on a local Saturday or Sunday. A meeting ending exactly at local midnight does not include the following day. Show the weekend impact separately from the Core/Stretch/Off-Hours tier.
+An attendee has a weekend impact if any nonzero part of the interval occurs on a local Saturday or Sunday. A meeting ending exactly at local midnight does not include the following day. Show the weekend impact separately from the Working/Stretch/Off-Hours tier.
 
 ### 5.4 Fairness score and ranking
 
-Each attendee contributes 1 point for Core, 0.5 for Stretch, or 0 for Off-Hours. Each scored person has equal weight, regardless of squad size; squads are not weighted equally as groups. If the weekend penalty is enabled and the meeting touches that attendee's local weekend, cap their contribution at 0.25. The displayed score is the attendee average multiplied by 100 and rounded to the nearest whole percent; a half percentage point rounds up. Tier counts remain based on working-hour classification, not the weekend cap.
+Each attendee contributes 1 point for Working, 0.5 for Stretch, or 0 for Off-Hours. Each scored person has equal weight, regardless of squad size; squads are not weighted equally as groups. If the weekend penalty is enabled and the meeting touches that attendee's local weekend, cap their contribution at 0.25. The displayed score is the attendee average multiplied by 100 and rounded to the nearest whole percent; a half percentage point rounds up. Tier counts remain based on working-hour classification, not the weekend cap.
 
 As in RC02, rank eligible actual starts by:
 
 1. Rounded fairness percentage, descending.
-2. Number of attendees in Core, descending.
+2. Number of attendees in Working, descending.
 3. Number of attendees in Off-Hours, ascending.
 4. Actual start instant, earliest first, for deterministic ordering.
 
@@ -111,7 +111,7 @@ Display up to five ranked windows; overlapping alternatives are allowed. On the 
 
 ### 5.5 Squad-wise impact
 
-Squad impact is the primary breakdown for a selected or ranked meeting window. For each squad represented in the scored cohort, show its name, scored attendee count, Core/Stretch/Off-Hours counts, number affected by a local weekend, and squad fairness percentage. Calculate the squad percentage using the same per-person contributions and rounding rule as the overall score, but divide by the number of scored people in that squad. Only scored people contribute; searching or hiding a member does not change the result. A squad with no scored people has no score and must not appear as `0%`.
+Squad impact is the primary breakdown for a selected or ranked meeting window. For each squad represented in the scored cohort, show its name, scored attendee count, Working/Stretch/Off-Hours counts, number affected by a local weekend, and squad fairness percentage. Calculate the squad percentage using the same per-person contributions and rounding rule as the overall score, but divide by the number of scored people in that squad. Only scored people contribute; searching or hiding a member does not change the result. A squad with no scored people has no score and must not appear as `0%`.
 
 Allow each squad to be expanded to reveal all its scored attendees by name, local time, explicit tier, and weekend impact. Show squad impact alongside the overall result so an acceptable team average cannot hide a heavily affected squad. As in RC02, the overall score weights each attendee equally; it is not an average of the squad percentages, and no additional squad-level penalty changes the ranking. Full-interval evaluation and DST corrections can still produce different results from RC02 at those boundaries.
 
@@ -119,11 +119,13 @@ Allow each squad to be expanded to reveal all its scored attendees by name, loca
 
 The timeline, ranked windows, selected meeting summary, squad breakdown, named impact list, and exported summary must derive from the same candidate, duration, settings, and scored participants. Changing a setting recomputes all dependent views. Show the UTC instant for the selected start, along with the reference-zone date, time, and offset.
 
+Whenever an offset is displayed as a signed difference from the selected reference time zone, prefix the label with `ref time `, including zero differences and offset ranges. This applies consistently to current-time statuses, ranked and selected meeting views, roster rows, quick views, and copied or shared summaries; absolute UTC offsets remain explicitly labeled as UTC offsets.
+
 ## 6. User Experience
 
 ### 6.1 Common requirements
 
-- Each ranked window shows reference start/end, overall score, Core/Stretch/Off-Hours counts, and a clear weekend indicator when applicable. Its squad-wise breakdown must be directly accessible without changing the selected window.
+- Each ranked window shows reference start/end, overall score, Working/Stretch/Off-Hours counts, and a clear weekend indicator when applicable. Its squad-wise breakdown must be directly accessible without changing the selected window.
 - The primary impact view groups scored people by squad and shows each squad's score and tier counts. Identify the most affected squads using their unrounded average contribution, lowest first; break ties by squad name. Weekend counts remain visible even when the weekend penalty is disabled.
 - Expanding a squad shows each scored person's **full name**, local start/end, explicit impact tier, and weekend indicator. Within the squad, sort by the attendee's score contribution, lowest first; break ties by worst tier first, then full name and stable ID. When the penalty is disabled, weekend indicators remain visible but do not change this ordering. Do not rely on color alone.
 - Copy/share a plain-text summary containing the reference date, start and end, zone and applicable offsets, duration, overall score, squad names and scores, and each scored person's full name, local date/time, and impact grouped by squad. Include weekend indicators and end dates or offsets where needed to avoid ambiguity. Report whether the copy or share operation succeeded or failed.
@@ -140,7 +142,7 @@ Use an installable desktop application with keyboard-friendly controls, resizabl
 
 Provide an optional panel/status-bar indicator that opens a compact, accessible quick view without requiring the main window to be visible. The proposed initial contents are:
 
-- Squads and their members' names, current local times and dates, and current Core/Stretch/Off-Hours status. Label these as **current-time** statuses, not as the full-duration impact of a proposed meeting.
+- Squads and their members' names, current local times and dates, and current Working/Stretch/Off-Hours status. Label these as **current-time** statuses, not as the full-duration impact of a proposed meeting.
 - The current planning session's scored cohort, reference date and zone, duration, and upcoming ranked windows with overall scores and squad impact; label historical or empty results clearly. Selecting a window opens the full app on that same candidate and shows its squad and member breakdown.
 - An action to open the main window and an action to quit. Refresh the display as time advances and when roster, settings, or session selection change. Use the same roster, time-zone rules, and scheduling engine as the main app.
 
@@ -181,16 +183,16 @@ Separate the scheduling and data-validation logic from presentation and platform
 
 The Ubuntu implementation is acceptable only after automated engine tests and Ubuntu workflow tests cover the applicable scenarios below. Apply the same engine and workflow requirements to Android and iOS as each is delivered; mobile availability is not a prerequisite for the Ubuntu release.
 
-1. **Squad and named impact:** Each scored squad shows its selected member count, tier counts, weekend count, and score; expanding it shows every scored attendee by name with local start/end and the correct written tier. Hidden or filtered roster rows do not disappear from scoring. With the weekend penalty disabled, a squad containing one Core and one Off-Hours attendee scores 50%, a second squad with one Core attendee scores 100%, and the overall three-person score is 67%. Deselecting one person updates only the applicable squad and overall calculations.
-2. **Boundary precision:** For a 30-minute meeting from 17:30 to 18:00 where Core ends at 17:45 and Stretch continues to 19:00, the attendee is Stretch, not Core. A meeting ending exactly at 17:45 does not include time after the Core boundary.
-3. **Local weekend:** For a Core window of 23:00–01:00, a 30-minute meeting from Friday 23:45 to Saturday 00:15 contributes 0.25 with the weekend penalty enabled and 1.0 when disabled. One ending exactly Saturday 00:00 has no weekend penalty.
-4. **DST gap and fold:** In `America/New_York`, 02:00 on 2026-03-08 is unavailable; 01:30 on 2026-11-01 offers both UTC-04:00 and UTC-05:00 occurrences, representing different instants. A 60-minute meeting starting at 01:30 before the spring jump ends at 03:30 local time, with the changed offset shown. A 60-minute meeting from the first 01:30 during the fall fold ends at the second 01:30; if Core and Stretch are both 01:00–01:45, it is Off-Hours because part of the elapsed interval falls outside those windows.
+1. **Squad and named impact:** Each scored squad shows its selected member count, tier counts, weekend count, and score; expanding it shows every scored attendee by name with local start/end and the correct written tier. Hidden or filtered roster rows do not disappear from scoring. With the weekend penalty disabled, a squad containing one Working and one Off-Hours attendee scores 50%, a second squad with one Working attendee scores 100%, and the overall three-person score is 67%. Deselecting one person updates only the applicable squad and overall calculations.
+2. **Boundary precision:** For a 30-minute meeting from 17:30 to 18:00 where Working ends at 17:45 and Stretch continues to 19:00, the attendee is Stretch, not Working. A meeting ending exactly at 17:45 does not include time after the Working boundary.
+3. **Local weekend:** For a Working window of 23:00–01:00, a 30-minute meeting from Friday 23:45 to Saturday 00:15 contributes 0.25 with the weekend penalty enabled and 1.0 when disabled. One ending exactly Saturday 00:00 has no weekend penalty.
+4. **DST gap and fold:** In `America/New_York`, 02:00 on 2026-03-08 is unavailable; 01:30 on 2026-11-01 offers both UTC-04:00 and UTC-05:00 occurrences, representing different instants. A 60-minute meeting starting at 01:30 before the spring jump ends at 03:30 local time, with the changed offset shown. A 60-minute meeting from the first 01:30 during the fall fold ends at the second 01:30; if Working and Stretch are both 01:00–01:45, it is Off-Hours because part of the elapsed interval falls outside those windows.
 5. **Other zones:** Verify `Asia/Kathmandu` quarter-hour offsets, `Asia/Calcutta` alias imports, overnight working windows, and date changes across multiple zones.
 6. **Upcoming selection:** A start at 10:00 is not recommended at 10:00:01; exact-boundary and midnight cases, including DST transitions, follow the rules above. At the first 01:45 on New York's fall-back day, the next start is the second 01:00. A past-date analysis is visibly historical.
 7. **Data:** Import both supported RC02 shapes and round-trip the native export object; test invalid zones, malformed times, empty rosters, duplicate IDs, ambiguous names, merge/replace cancellation, and app restart. Failed imports never partially change the roster. Test and document RC02's empty-roster and zone-allowlist limitations.
 8. **Platform workflow:** On every supported platform, create or import a roster offline, select participants, inspect rankings and per-person impact, then copy or share the same proposal. Verify file access, accessibility, and small-screen or resizable-window behavior.
 9. **Cross-platform parity:** Identical inputs and the same time-zone data version yield identical instants, impact tiers, weekend flags, scores, and ordering on every supported platform.
-10. **Score and rank:** Eight attendees with one Core and seven Off-Hours, without weekend penalties, display 13%. For 100 attendees with the weekend penalty enabled, compare window A (two Core, 98 Off-Hours: 2 points) with window B (one Core, two weekday Stretch, one weekend Stretch, 96 Off-Hours: 2.25 points). Both display 2%, so A ranks first because it has more Core attendees. Exercise the remaining ranking tie-breakers.
+10. **Score and rank:** Eight attendees with one Working and seven Off-Hours, without weekend penalties, display 13%. For 100 attendees with the weekend penalty enabled, compare window A (two Working, 98 Off-Hours: 2 points) with window B (one Working, two weekday Stretch, one weekend Stretch, 96 Off-Hours: 2.25 points). Both display 2%, so A ranks first because it has more Working attendees. Exercise the remaining ranking tie-breakers.
 11. **Ubuntu quick view:** On supported desktops, the indicator displays current named times by squad, refreshes at relevant boundaries and on edits, and distinguishes current statuses from meeting-duration impact. Opening a ranked candidate in the main window preserves the candidate and cohort. Verify opt-in background behavior and that an unavailable indicator leaves the full app usable.
 
 ## 10. Open Decisions
@@ -210,3 +212,13 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
 3. **Ubuntu MVP and release:** Implement roster management, squad and participant selection, ranked windows with squad and named impacts, timeline, local persistence, sharing, and the supported status-bar quick view. Test accessibility, packaging, upgrades, backups, and DST scenarios.
 4. **Android and iOS apps:** Adapt the squad-first workflows for touch, test file transfer and sharing, and verify parity with Ubuntu using the same engine rules and time-zone data.
 5. **Later improvements:** Plan calendar integration or automatic sync separately if desired.
+
+## 12. Future Feature: Schedule Meeting in Google Calendar
+
+Implement after the five Ubuntu UX tweaks. Add a **Schedule meeting** action to the selected meeting summary. It opens an editable Google Calendar event in the default browser; Google handles sign-in or account selection. EasyTZ does not collect Google credentials, create an event, or send invitations in the browser-first flow. The organizer reviews the event and saves it in Google Calendar.
+
+- Prefill a suggested editable title and the exact start and end instants from the selected window. Preserve elapsed duration across DST changes, repeated local times, and midnight even when the browser calendar uses a different time zone.
+- Add an optional email field to roster records; existing records and RC02 imports without email still work. Prefill guests using validated, deduplicated email addresses from the selected meeting participants only. Never infer an address from a name. Show which participants lack valid email addresses and allow the organizer to continue and add them manually.
+- Before opening the browser, show what will be sent to Google. Do not send working hours, fairness scores, or the full roster. If guest addresses are passed in an event URL, explicitly disclose that they may be retained in browser history. Backups that include email addresses must identify them as personal data.
+- Verify that browser prefilling works both with and without an existing Google session. If Google does not retain the event details through sign-in or does not reliably prefill guests, offer to reopen the draft after sign-in and provide an explicit **Copy guest emails** fallback. A future OAuth-based Calendar API integration is a separate decision if reliable guest prefilling is required beyond what the browser flow supports.
+- Disable the action for unavailable slots and empty participant selections. Report browser-launch failure without claiming that an event was created. Test a DST fold, a midnight crossover, missing and duplicate emails, and cancellation without opening the browser.

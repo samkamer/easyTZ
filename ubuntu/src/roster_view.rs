@@ -8,11 +8,11 @@ use std::{
 
 use adw::prelude::*;
 use easytz_engine::{
-    Hours, Import, Member, export_roster, local_time_text, offset_minutes, offset_text,
-    parse_import, plan_merge, validate_roster, zone, zone_names,
+    Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
+    plan_merge, validate_roster, zone, zone_names,
 };
 use gtk::{gio, glib};
-use jiff::Timestamp;
+use jiff::{Timestamp, tz::TimeZone};
 
 use crate::storage::{Data, Prefs};
 
@@ -335,6 +335,7 @@ impl RosterController {
             label.set_wrap(true);
             self.rows.append(&label);
         } else {
+            let reference = zone(&data.prefs.reference).ok();
             visible.sort_by(|left, right| {
                 let lo = zone(&left.tz)
                     .map(|tz| offset_minutes(&tz, instant))
@@ -400,14 +401,15 @@ impl RosterController {
                 header_row.append(&toggle_btn);
                 self.rows.append(&header_row);
                 for member in members {
-                    self.rows.append(&self.member_row(&member, true));
+                    self.rows
+                        .append(&self.member_row(&member, reference.as_ref()));
                 }
             }
         }
         *self.focus_member_id.borrow_mut() = None;
     }
 
-    fn member_row(self: &Rc<Self>, member: &Member, show_tz_clock: bool) -> gtk::Widget {
+    fn member_row(self: &Rc<Self>, member: &Member, reference: Option<&TimeZone>) -> gtk::Widget {
         let check = gtk::CheckButton::with_label(&member.name);
         check.set_active(self.selected.borrow().contains(&member.id));
         check.set_hexpand(true);
@@ -434,21 +436,12 @@ impl RosterController {
                 controller.change_selection(selected, "Scored cohort updated");
             }
         });
-        let clock_prefix = if show_tz_clock {
-            match zone(&member.tz) {
-                Ok(tz) => format!(
-                    "{} ({}) · ",
-                    local_time_text(&tz, self.instant),
-                    offset_text(&tz, self.instant)
-                ),
-                Err(_) => String::new(),
-            }
-        } else {
-            String::new()
-        };
+        let clock_prefix = reference
+            .and_then(|reference| current_status_relative(member, self.instant, reference).ok())
+            .map_or_else(String::new, |(clock, _)| format!("{clock} · "));
         let details = gtk::Label::builder()
             .label(format!(
-                "{clock_prefix}{} · {} · {} · Core {}–{} · Stretch {}–{}",
+                "{clock_prefix}{} · {} · {} · Working {}–{} · Stretch {}–{}",
                 member.squad,
                 member.city_label(),
                 member.tz,
@@ -659,8 +652,8 @@ fn show_member_editor(
         .selected(selected_zone)
         .enable_search(true)
         .build();
-    let core_start = preference_input("Core start (HH:MM)", &member.hours.core_start);
-    let core_end = preference_input("Core end (HH:MM)", &member.hours.core_end);
+    let core_start = preference_input("Working start (HH:MM)", &member.hours.core_start);
+    let core_end = preference_input("Working end (HH:MM)", &member.hours.core_end);
     let stretch_start = preference_input("Stretch start (HH:MM)", &member.hours.stretch_start);
     let stretch_end = preference_input("Stretch end (HH:MM)", &member.hours.stretch_end);
 
@@ -674,7 +667,7 @@ fn show_member_editor(
 
     let hours_group = adw::PreferencesGroup::builder()
         .title("Working hours (24h local time)")
-        .description("Core and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep.")
+        .description("Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep.")
         .build();
     hours_group.add(&core_start);
     hours_group.add(&core_end);
@@ -748,7 +741,10 @@ fn show_member_editor(
                 },
             };
             if let Err(error) = candidate.validate() {
-                let message = format!("Correct this teammate before saving: {error}");
+                let message = format!(
+                    "Correct this teammate before saving: {}",
+                    hours_validation_label(&error)
+                );
                 status.add_css_class("error");
                 status.set_label(&message);
                 status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
@@ -892,7 +888,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     restore.set_sensitive(import.default_hours.is_some());
     if let Some(hours) = &import.default_hours {
         restore.set_tooltip_text(Some(&format!(
-            "Core {}–{}; Stretch {}–{}",
+            "Working {}–{}; Stretch {}–{}",
             hours.core_start, hours.core_end, hours.stretch_start, hours.stretch_end
         )));
     } else {
@@ -1232,8 +1228,11 @@ pub fn show_settings(
         .description("Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation.")
         .build();
     page.add(&hours_group);
-    let core_start = preference_input("Core start (HH:MM)", &data.prefs.default_hours.core_start);
-    let core_end = preference_input("Core end (HH:MM)", &data.prefs.default_hours.core_end);
+    let core_start = preference_input(
+        "Working start (HH:MM)",
+        &data.prefs.default_hours.core_start,
+    );
+    let core_end = preference_input("Working end (HH:MM)", &data.prefs.default_hours.core_end);
     let stretch_start = preference_input(
         "Stretch start (HH:MM)",
         &data.prefs.default_hours.stretch_start,
@@ -1428,7 +1427,10 @@ pub fn show_settings(
             let hours = preference_hours(&entries);
             if let Err(error) = hours.validate() {
                 controller.set_status(
-                    &format!("Correct default hours before saving: {error}"),
+                    &format!(
+                        "Correct default hours before saving: {}",
+                        hours_validation_label(&error)
+                    ),
                     true,
                 );
                 return;
@@ -1453,7 +1455,7 @@ pub fn show_settings(
             let hours = preference_hours(&entries);
             if let Err(error) = hours.validate() {
                 controller.set_status(
-                    &format!("Correct hours before applying them: {error}"),
+                    &format!("Correct hours before applying them: {}", hours_validation_label(&error)),
                     true,
                 );
                 return;
@@ -1462,7 +1464,7 @@ pub fn show_settings(
             confirm(
                 &dialog,
                 "Apply hours to every teammate?",
-                &format!("Overwrite Core and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone."),
+                &format!("Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone."),
                 &format!("Apply to all {count}"),
                 true,
                 move || {
@@ -1519,6 +1521,21 @@ impl SettingsController {
             }
         }
     }
+}
+
+fn hours_validation_label(error: &str) -> String {
+    if error == "coreStart and coreEnd must differ" {
+        return "Working start and Working end must differ".to_owned();
+    }
+    for (field, label) in [
+        ("coreStart: ", "Working start: "),
+        ("coreEnd: ", "Working end: "),
+    ] {
+        if let Some(detail) = error.strip_prefix(field) {
+            return format!("{label}{detail}");
+        }
+    }
+    error.to_owned()
 }
 
 fn preference_input(title: &str, value: &str) -> adw::EntryRow {
@@ -1597,4 +1614,26 @@ fn set_margins(widget: &impl IsA<gtk::Widget>, margin: i32) {
     widget.set_margin_bottom(margin);
     widget.set_margin_start(margin);
     widget.set_margin_end(margin);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hours_validation_label;
+
+    #[test]
+    fn working_hour_errors_use_display_labels() {
+        assert_eq!(
+            hours_validation_label("coreStart: invalid"),
+            "Working start: invalid"
+        );
+        assert_eq!(
+            hours_validation_label("coreEnd: invalid"),
+            "Working end: invalid"
+        );
+        assert_eq!(
+            hours_validation_label("coreStart and coreEnd must differ"),
+            "Working start and Working end must differ"
+        );
+        assert_eq!(hours_validation_label("name: coreStart"), "name: coreStart");
+    }
 }

@@ -1,0 +1,45 @@
+# EasyTZ
+
+EasyTZ is an offline, local-first meeting planner for distributed teams. It ranks 30, 60, and 90 minute windows by working-hour fit across squads and named teammates rather than showing only city clocks.
+
+## Ubuntu desktop app
+
+### Install
+
+Download the `.deb` package from [GitHub Releases](https://github.com/samkamer/easyTZ/releases) and install it:
+
+```bash
+sudo apt install ./easytz_0.1.2_amd64.deb
+```
+
+Launch **EasyTZ** from the application grid or run `easytz` from a terminal.
+
+### Uninstall
+
+```bash
+sudo apt remove easytz
+```
+
+Local roster data and preferences live in `~/.local/share/io.github.samkamer.EasyTZ/data.json` and are left intact on uninstall.
+
+### Ubuntu support notes
+
+- **Ubuntu 26.04 (amd64):** Tested on GNOME Wayland.
+- **Ubuntu 24.04 (amd64):** Version 0.1.1 installed in an isolated Noble container and launched under Xvfb with Ubuntu's GTK 4.14.5 and libadwaita 1.5.0. Version 0.1.2 and a full 24.04 GNOME/Wayland session have not been verified.
+- **Status-bar quick view:** Uses `StatusNotifierItem`. On Ubuntu GNOME, top-bar icons require `gnome-shell-ubuntu-extensions` (included on standard Ubuntu desktop) or an AppIndicator extension. If unavailable, the in-app **Quick view** button provides the same view.
+
+### Build from source
+
+Requires Rust (`>= 1.85`) and development headers for GTK 4 and libadwaita (`libgtk-4-dev`, `libadwaita-1-dev`):
+
+```bash
+cargo test --workspace
+./ubuntu/build-deb.sh
+```
+
+## Project layout
+
+- `engine/` — Shared Rust scheduling engine (`easytz-engine`), IANA rules via bundled `jiff-tzdb`, and RC02-compatible JSON import/export.
+- `ubuntu/` — Native GTK4 / libadwaita desktop app and Debian packaging script.
+- `easytz_native_apps_specification.md` — Product and technical specification for Ubuntu and planned mobile apps.
+- `easytz_easy_timezone_sync_for_global_teams vRC02.html` — Original single-file web version.

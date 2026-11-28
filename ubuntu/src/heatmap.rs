@@ -173,7 +173,7 @@ impl Heatmap {
                         ""
                     };
                     format!(
-                        "{prefix}{} — {score}% · Core {}/{total}, Stretch {}/{total}, Off-Hours {}/{total}{}",
+                        "{prefix}{} — {score}% · Working {}/{total}, Stretch {}/{total}, Off-Hours {}/{total}{}",
                         bar.local_range,
                         bar.core,
                         bar.stretch,

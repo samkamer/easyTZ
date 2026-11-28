@@ -98,7 +98,7 @@ pub enum Tier {
 impl fmt::Display for Tier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Tier::Core => "Core",
+            Tier::Core => "Working",
             Tier::Stretch => "Stretch",
             Tier::Off => "Off-Hours",
         })
@@ -264,8 +264,7 @@ fn date_label(dt: DateTime) -> String {
     format!("{} {}", weekday_short(dt.weekday()), dt.date())
 }
 
-fn offset_label(tz: &TimeZone, instant: Timestamp) -> String {
-    let offset = tz.to_offset(instant).seconds();
+fn format_offset(offset: i32) -> String {
     let sign = if offset < 0 { '-' } else { '+' };
     let seconds = offset.unsigned_abs();
     let hour = seconds / 3600;
@@ -275,6 +274,29 @@ fn offset_label(tz: &TimeZone, instant: Timestamp) -> String {
         format!("{sign}{hour:02}:{minute:02}")
     } else {
         format!("{sign}{hour:02}:{minute:02}:{second:02}")
+    }
+}
+
+fn offset_label(tz: &TimeZone, instant: Timestamp) -> String {
+    format_offset(tz.to_offset(instant).seconds())
+}
+
+fn relative_offset(tz: &TimeZone, reference: &TimeZone, instant: Timestamp) -> String {
+    format_offset(tz.to_offset(instant).seconds() - reference.to_offset(instant).seconds())
+}
+
+fn relative_offset_range(
+    tz: &TimeZone,
+    reference: &TimeZone,
+    start: Timestamp,
+    end: Timestamp,
+) -> String {
+    let start_off = relative_offset(tz, reference, start);
+    let end_off = relative_offset(tz, reference, end);
+    if start_off == end_off {
+        format!("ref time {start_off}")
+    } else {
+        format!("ref time {start_off} → {end_off}")
     }
 }
 
@@ -296,30 +318,38 @@ pub fn utc_label(instant: Timestamp) -> String {
     format!("{} {} UTC", date_label(dt), clock_label(dt))
 }
 
+fn minute_label(dt: DateTime) -> String {
+    format!("{:02}:{:02}", dt.hour(), dt.minute())
+}
+
+fn weekday_time(dt: DateTime) -> String {
+    format!("{} {}", weekday_short(dt.weekday()), minute_label(dt))
+}
+
+fn range_end(start: DateTime, end: DateTime) -> String {
+    if start.weekday() == end.weekday() {
+        minute_label(end)
+    } else {
+        weekday_time(end)
+    }
+}
+
 pub fn hero_time_range(tz: &TimeZone, start: Timestamp, end: Timestamp) -> (String, String) {
     let start_dt = tz.to_datetime(start);
     let end_dt = tz.to_datetime(end);
-    let start_off = offset_text(tz, start);
-    let end_off = offset_text(tz, end);
-    let time_str = if start_off == end_off {
-        format!(
-            "{} – {} ({start_off})",
-            clock_label(start_dt),
-            clock_label(end_dt)
-        )
+    let separator = if start_dt.weekday() == end_dt.weekday() {
+        "–"
     } else {
+        " – "
+    };
+    (
         format!(
-            "{} ({start_off}) – {} ({end_off})",
-            clock_label(start_dt),
-            clock_label(end_dt)
-        )
-    };
-    let date_str = if start_dt.date() == end_dt.date() {
-        date_label(start_dt)
-    } else {
-        format!("{} → {}", date_label(start_dt), date_label(end_dt))
-    };
-    (time_str, date_str)
+            "{}{separator}{}",
+            weekday_time(start_dt),
+            range_end(start_dt, end_dt)
+        ),
+        "ref time +00:00".to_owned(),
+    )
 }
 
 fn local_label(tz: &TimeZone, instant: Timestamp) -> String {
@@ -328,53 +358,33 @@ fn local_label(tz: &TimeZone, instant: Timestamp) -> String {
         "{} {} {}",
         date_label(dt),
         clock_label(dt),
-        offset_label(tz, instant)
+        offset_text(tz, instant)
     )
 }
 
-fn local_range(tz: &TimeZone, start: Timestamp, end: Timestamp) -> String {
+fn local_range(tz: &TimeZone, reference: &TimeZone, start: Timestamp, end: Timestamp) -> String {
     let start_dt = tz.to_datetime(start);
     let end_dt = tz.to_datetime(end);
-    let start_off = offset_label(tz, start);
-    let end_off = offset_label(tz, end);
-    if start_dt.date() == end_dt.date() {
-        if start_off == end_off {
-            format!(
-                "{} {}–{} {}",
-                date_label(start_dt),
-                clock_label(start_dt),
-                clock_label(end_dt),
-                start_off
-            )
-        } else {
-            format!(
-                "{} {} {} – {} {}",
-                date_label(start_dt),
-                clock_label(start_dt),
-                start_off,
-                clock_label(end_dt),
-                end_off
-            )
-        }
-    } else if start_off == end_off {
-        format!(
-            "{} {} – {} {} {}",
-            date_label(start_dt),
-            clock_label(start_dt),
-            date_label(end_dt),
-            clock_label(end_dt),
-            end_off
-        )
+    let start_off = relative_offset(tz, reference, start);
+    let end_off = relative_offset(tz, reference, end);
+    let start_text = weekday_time(start_dt);
+    let end_text = range_end(start_dt, end_dt);
+    if start_off != end_off {
+        format!("{start_text} ref time {start_off} – {end_text} ref time {end_off}")
+    } else if start_dt.weekday() == end_dt.weekday() {
+        format!("{start_text}–{end_text} ref time {start_off}")
     } else {
-        format!(
-            "{} {} {} – {} {} {}",
-            date_label(start_dt),
-            clock_label(start_dt),
-            start_off,
-            date_label(end_dt),
-            clock_label(end_dt),
-            end_off
-        )
+        format!("{start_text} – {end_text} ref time {start_off}")
+    }
+}
+
+fn date_range(tz: &TimeZone, start: Timestamp, end: Timestamp) -> String {
+    let start = tz.to_datetime(start).date();
+    let end = tz.to_datetime(end).date();
+    if start == end {
+        start.to_string()
+    } else {
+        format!("{start} → {end}")
     }
 }
 
@@ -459,9 +469,9 @@ pub fn analyze(
                         city: item.member.city_label(),
                         tz: item.member.tz.clone(),
                         offset_minutes: offset_minutes(&item.tz, start),
-                        offset_label: offset_text(&item.tz, start),
+                        offset_label: relative_offset_range(&item.tz, reference, start, end),
                         local_minutes: start_dt.hour() as u16 * 60 + start_dt.minute() as u16,
-                        local_range: local_range(&item.tz, start, end),
+                        local_range: local_range(&item.tz, reference, start, end),
                         tier,
                         weekend,
                     },
@@ -503,7 +513,7 @@ pub fn analyze(
                 meeting: Some(Meeting {
                     start,
                     end,
-                    local_range: local_range(reference, start, end),
+                    local_range: local_range(reference, reference, start, end),
                     totals,
                     squads,
                 }),
@@ -574,16 +584,43 @@ pub fn current_status(member: &Member, now: Timestamp) -> Result<(String, Tier),
     Ok((local_label(&tz, now), windows.tier(tz.to_datetime(now))))
 }
 
+pub fn current_status_relative(
+    member: &Member,
+    now: Timestamp,
+    reference: &TimeZone,
+) -> Result<(String, Tier), String> {
+    let tz = zone(&member.tz)?;
+    let windows = Windows::parse(&member.hours)?;
+    let dt = tz.to_datetime(now);
+    Ok((
+        format!(
+            "{} ref time {}",
+            weekday_time(dt),
+            relative_offset(&tz, reference, now)
+        ),
+        windows.tier(dt),
+    ))
+}
+
 pub fn summary(meeting: &Meeting, reference_name: &str, duration: u16) -> String {
     let score = |totals: &Totals| {
         totals
             .score()
             .map_or_else(|| "Unscored".to_owned(), |score| format!("{score}%"))
     };
+    let reference_date = zone(reference_name)
+        .map(|tz| {
+            format!(
+                "\nReference date: {}",
+                date_range(&tz, meeting.start, meeting.end)
+            )
+        })
+        .unwrap_or_default();
     let mut text = format!(
-        "{} ({reference_name}), {duration} minutes\nUTC start: {}\nOverall: {} (Core {}, Stretch {}, Off-Hours {}, Weekend {})",
+        "{} ({reference_name}), {duration} minutes{reference_date}\nUTC start: {}\nUTC end: {}\nOverall: {} (Working {}, Stretch {}, Off-Hours {}, Weekend {})",
         meeting.local_range,
         utc_label(meeting.start),
+        utc_label(meeting.end),
         score(&meeting.totals),
         meeting.totals.core,
         meeting.totals.stretch,
@@ -592,7 +629,7 @@ pub fn summary(meeting: &Meeting, reference_name: &str, duration: u16) -> String
     );
     for squad in &meeting.squads {
         text.push_str(&format!(
-            "\n\n{}: {} ({} people; Core {}, Stretch {}, Off-Hours {}, Weekend {})",
+            "\n\n{}: {} ({} people; Working {}, Stretch {}, Off-Hours {}, Weekend {})",
             squad.name,
             score(&squad.totals),
             squad.totals.count(),
@@ -602,10 +639,14 @@ pub fn summary(meeting: &Meeting, reference_name: &str, duration: u16) -> String
             squad.totals.weekend
         ));
         for person in &squad.members {
+            let dates = zone(&person.tz)
+                .map(|tz| format!(" ({})", date_range(&tz, meeting.start, meeting.end)))
+                .unwrap_or_default();
             text.push_str(&format!(
-                "\n- {}: {} — {}{}",
+                "\n- {}: {}{} — {}{}",
                 person.name,
                 person.local_range,
+                dates,
                 person.tier,
                 if person.weekend { " (weekend)" } else { "" }
             ));
@@ -666,6 +707,13 @@ mod tests {
         assert!(current_status(&m, timestamp("2026-01-01T00:00:00Z")).is_err());
         m.hours.core_end = "9:30".into();
         assert!(current_status(&m, timestamp("2026-01-01T00:00:00Z")).is_err());
+        assert!(
+            current_status_relative(&m, timestamp("2026-01-01T00:00:00Z"), &TimeZone::UTC).is_err()
+        );
+        m.tz = "Not/A_Zone".into();
+        assert!(
+            current_status_relative(&m, timestamp("2026-01-01T00:00:00Z"), &TimeZone::UTC).is_err()
+        );
     }
 
     #[test]
@@ -703,8 +751,7 @@ mod tests {
             ("08:00", "19:00"),
         );
         let (label, tier) = current_status(&m, timestamp("2026-11-27T12:00:01Z")).unwrap();
-        assert!(label.contains("17:45:01"));
-        assert!(label.contains("+05:45"));
+        assert_eq!(label, "Fri 2026-11-27 17:45:01 UTC+05:45");
         assert_eq!(tier, Tier::Stretch);
     }
 
@@ -763,9 +810,9 @@ mod tests {
         let first = slot(&spring, "01:30");
         assert_eq!(first.start, timestamp("2026-03-08T06:30:00Z"));
         assert_eq!(first.end, timestamp("2026-03-08T07:30:00Z"));
-        assert!(first.local_range.contains("03:30 -04:00"));
-        assert!(first.local_range.contains("01:30 -05:00"));
-        assert!(first.local_range.contains("Sun 2026-03-08"));
+        assert_eq!(first.local_range, "Sun 01:30–03:30 ref time +00:00");
+        assert_eq!(first.squads[0].members[0].local_range, first.local_range);
+        assert_eq!(first.totals.score(), Some(0));
         let m = member(
             "A",
             "S",
@@ -787,8 +834,103 @@ mod tests {
         assert_eq!(early.start, timestamp("2026-11-01T05:30:00Z"));
         assert_eq!(late.start, timestamp("2026-11-01T06:30:00Z"));
         assert_eq!(early.squads[0].members[0].tier, Tier::Off);
-        assert!(early.local_range.contains("01:30 -05:00"));
+        assert_eq!(early.local_range, "Sun 01:30–01:30 ref time +00:00");
         assert_eq!(fall.slots.len(), 50);
+    }
+
+    #[test]
+    fn southern_dst_transitions_in_overnight_windows() {
+        for (name, start, transition, end, before, after, tier) in [
+            (
+                "Australia/Sydney",
+                "2026-10-03T15:55:00Z",
+                "2026-10-03T16:00:00Z",
+                "2026-10-03T16:15:00Z",
+                "+10:00",
+                "+11:00",
+                Tier::Stretch,
+            ),
+            (
+                "Australia/Sydney",
+                "2026-04-04T15:55:00Z",
+                "2026-04-04T16:00:00Z",
+                "2026-04-04T16:15:00Z",
+                "+11:00",
+                "+10:00",
+                Tier::Core,
+            ),
+            (
+                "America/Sao_Paulo",
+                "2018-11-04T02:55:00Z",
+                "2018-11-04T03:00:00Z",
+                "2018-11-04T03:15:00Z",
+                "-03:00",
+                "-02:00",
+                Tier::Core,
+            ),
+        ] {
+            let tz = zone(name).unwrap();
+            let m = member("A", "S", name, ("23:00", "03:00"), ("22:00", "04:00"));
+            let windows = Windows::parse(&m.hours).unwrap();
+            let start = timestamp(start);
+            let transition = timestamp(transition);
+            assert_eq!(offset_label(&tz, start), before, "{name}");
+            assert_eq!(offset_label(&tz, transition), after, "{name}");
+            assert_eq!(
+                windows.impact(&tz, start, transition).unwrap(),
+                (Tier::Core, true),
+                "{name}"
+            );
+            assert_eq!(
+                windows.impact(&tz, start, timestamp(end)).unwrap(),
+                (tier, true),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn quarter_hour_midnight_weekend_cap_ranking() {
+        let utc = zone("UTC").unwrap();
+        let m = member(
+            "A",
+            "S",
+            "Asia/Kathmandu",
+            ("00:15", "00:45"),
+            ("23:45", "00:45"),
+        );
+        let windows = Windows::parse(&m.hours).unwrap();
+        let kathmandu = zone(&m.tz).unwrap();
+        assert_eq!(
+            windows
+                .impact(
+                    &kathmandu,
+                    timestamp("2026-11-27T18:00:00Z"),
+                    timestamp("2026-11-27T18:15:00Z"),
+                )
+                .unwrap(),
+            (Tier::Stretch, false)
+        );
+        let day = analyze(
+            date(2026, 11, 27),
+            &utc,
+            30,
+            &[m],
+            true,
+            timestamp("2026-11-27T00:00:00Z"),
+        )
+        .unwrap();
+        let early = slot(&day, "18:00");
+        let late = slot(&day, "18:30");
+        assert_eq!(early.squads[0].members[0].tier, Tier::Stretch);
+        assert_eq!(late.squads[0].members[0].tier, Tier::Core);
+        assert_eq!((early.totals.weekend, late.totals.weekend), (1, 1));
+        assert_eq!(
+            (early.totals.score(), late.totals.score()),
+            (Some(25), Some(25))
+        );
+        assert_eq!(day.slots[day.ranked[0]].label, "18:30");
+        assert_eq!(day.slots[day.ranked[1]].label, "18:00");
     }
 
     #[test]
@@ -812,17 +954,237 @@ mod tests {
         assert!(!s_1030.is_past && !s_1030.is_now);
         assert_eq!(
             s_1000.meeting.as_ref().unwrap().local_range,
-            "Fri 2026-11-27 10:00–11:00 +00:00"
+            "Fri 10:00–11:00 ref time +00:00"
         );
         assert_eq!(
             s_2330.meeting.as_ref().unwrap().local_range,
-            "Fri 2026-11-27 23:30 – Sat 2026-11-28 00:30 +00:00"
+            "Fri 23:30 – Sat 00:30 ref time +00:00"
         );
         assert_eq!(utc_label(now), "Fri 2026-11-27 10:15 UTC");
         assert_eq!(offset_minutes(&zone("Asia/Kathmandu").unwrap(), now), 345);
         assert_eq!(
             offset_text(&zone("Asia/Kathmandu").unwrap(), now),
             "UTC+05:45"
+        );
+    }
+
+    #[test]
+    fn relative_ranges_status_and_summary() {
+        let ny = zone("America/New_York").unwrap();
+        let kathmandu = zone("Asia/Kathmandu").unwrap();
+        let members = [
+            member(
+                "Kathmandu",
+                "S",
+                "Asia/Kathmandu",
+                ("09:00", "17:00"),
+                ("08:00", "18:00"),
+            ),
+            member(
+                "New York",
+                "S",
+                "America/New_York",
+                ("09:00", "17:00"),
+                ("08:00", "18:00"),
+            ),
+        ];
+        let now = timestamp("2026-11-27T15:00:01Z");
+        let day = analyze(date(2026, 11, 27), &ny, 60, &members, false, now).unwrap();
+        let meeting = slot(&day, "10:00");
+        assert_eq!(meeting.local_range, "Fri 10:00–11:00 ref time +00:00");
+        assert_eq!(meeting.start, timestamp("2026-11-27T15:00:00Z"));
+        assert_eq!(meeting.end, timestamp("2026-11-27T16:00:00Z"));
+        let people = &meeting.squads[0].members;
+        let ktm = people.iter().find(|p| p.name == "Kathmandu").unwrap();
+        assert_eq!(ktm.local_range, "Fri 20:45–21:45 ref time +10:45");
+        assert_eq!(ktm.offset_label, "ref time +10:45");
+        assert_eq!(ktm.offset_minutes, 345);
+        let new_york = people.iter().find(|p| p.name == "New York").unwrap();
+        assert_eq!(new_york.offset_label, "ref time +00:00");
+        assert_eq!(new_york.offset_minutes, -300);
+        assert_eq!(
+            current_status_relative(&members[0], now, &ny).unwrap(),
+            ("Fri 20:45 ref time +10:45".into(), Tier::Off)
+        );
+        assert_eq!(
+            current_status_relative(&members[1], now, &kathmandu).unwrap(),
+            ("Fri 10:00 ref time -10:45".into(), Tier::Core)
+        );
+        assert_eq!(
+            hero_time_range(&ny, meeting.start, meeting.end),
+            ("Fri 10:00–11:00".into(), "ref time +00:00".into())
+        );
+        let text = summary(meeting, "America/New_York", 60);
+        assert!(text.contains("Reference date: 2026-11-27"));
+        assert!(text.contains("UTC start: Fri 2026-11-27 15:00 UTC"));
+        assert!(text.contains("UTC end: Fri 2026-11-27 16:00 UTC"));
+        assert!(text.contains("Fri 20:45–21:45 ref time +10:45 (2026-11-27)"));
+        assert!(text.contains("Overall: 50% (Working 1, Stretch 0, Off-Hours 1, Weekend 0)"));
+        assert!(text.contains("S: 50% (2 people; Working 1, Stretch 0, Off-Hours 1, Weekend 0)"));
+        assert!(text.contains("New York: Fri 10:00–11:00 ref time +00:00 (2026-11-27) — Working"));
+
+        let participant_midnight = slot(&day, "13:00");
+        let ktm = participant_midnight.squads[0]
+            .members
+            .iter()
+            .find(|p| p.name == "Kathmandu")
+            .unwrap();
+        assert_eq!(ktm.local_range, "Fri 23:45 – Sat 00:45 ref time +10:45");
+        assert!(
+            summary(participant_midnight, "America/New_York", 60)
+                .contains("Fri 23:45 – Sat 00:45 ref time +10:45 (2026-11-27 → 2026-11-28)")
+        );
+        let reverse = analyze(date(2026, 11, 27), &kathmandu, 60, &members, false, now).unwrap();
+        let new_york = slot(&reverse, "20:30").squads[0]
+            .members
+            .iter()
+            .find(|p| p.name == "New York")
+            .unwrap();
+        assert_eq!(new_york.local_range, "Fri 09:45–10:45 ref time -10:45");
+        assert_eq!(new_york.offset_label, "ref time -10:45");
+
+        let midnight = slot(&day, "23:30");
+        assert_eq!(
+            midnight.local_range,
+            "Fri 23:30 – Sat 00:30 ref time +00:00"
+        );
+        assert_eq!(
+            hero_time_range(&ny, midnight.start, midnight.end),
+            ("Fri 23:30 – Sat 00:30".into(), "ref time +00:00".into())
+        );
+        let text = summary(midnight, "America/New_York", 60);
+        assert!(text.contains("Reference date: 2026-11-27 → 2026-11-28"));
+        assert!(text.contains("UTC start: Sat 2026-11-28 04:30 UTC"));
+        assert!(text.contains("UTC end: Sat 2026-11-28 05:30 UTC"));
+    }
+
+    #[test]
+    fn relative_offsets_follow_both_zones_across_dst() {
+        let ny = zone("America/New_York").unwrap();
+        let kathmandu = zone("Asia/Kathmandu").unwrap();
+        let utc = zone("UTC").unwrap();
+        let ktm_member = member(
+            "K",
+            "S",
+            "Asia/Kathmandu",
+            ("09:00", "17:00"),
+            ("08:00", "18:00"),
+        );
+        let ny_member = member(
+            "N",
+            "S",
+            "America/New_York",
+            ("01:00", "04:00"),
+            ("01:00", "04:00"),
+        );
+        let now = timestamp("2026-01-01T00:00:00Z");
+        let spring = analyze(
+            date(2026, 3, 8),
+            &ny,
+            60,
+            &[ktm_member.clone(), ny_member.clone()],
+            false,
+            now,
+        )
+        .unwrap();
+        let meeting = slot(&spring, "01:30");
+        let ktm = meeting.squads[0]
+            .members
+            .iter()
+            .find(|p| p.name == "K")
+            .unwrap();
+        assert_eq!(
+            ktm.local_range,
+            "Sun 12:15 ref time +10:45 – 13:15 ref time +09:45"
+        );
+        assert_eq!(ktm.offset_label, "ref time +10:45 → +09:45");
+        assert!(
+            summary(meeting, "America/New_York", 60)
+                .contains("Sun 12:15 ref time +10:45 – 13:15 ref time +09:45")
+        );
+        assert_eq!(ktm.offset_minutes, 345);
+        assert_eq!(
+            current_status_relative(&ktm_member, meeting.start, &ny)
+                .unwrap()
+                .0,
+            "Sun 12:15 ref time +10:45"
+        );
+        assert_eq!(
+            current_status_relative(&ktm_member, meeting.end, &ny)
+                .unwrap()
+                .0,
+            "Sun 13:15 ref time +09:45"
+        );
+        let own = meeting.squads[0]
+            .members
+            .iter()
+            .find(|p| p.name == "N")
+            .unwrap();
+        assert_eq!(own.offset_label, "ref time +00:00");
+        assert_eq!(own.local_range, "Sun 01:30–03:30 ref time +00:00");
+
+        let spring_utc = analyze(
+            date(2026, 3, 8),
+            &utc,
+            60,
+            std::slice::from_ref(&ny_member),
+            false,
+            now,
+        )
+        .unwrap();
+        let person = &slot(&spring_utc, "06:30").squads[0].members[0];
+        assert_eq!(
+            person.local_range,
+            "Sun 01:30 ref time -05:00 – 03:30 ref time -04:00"
+        );
+        assert_eq!(person.offset_label, "ref time -05:00 → -04:00");
+        let end_transition = analyze(
+            date(2026, 3, 8),
+            &utc,
+            30,
+            std::slice::from_ref(&ny_member),
+            false,
+            now,
+        )
+        .unwrap();
+        let person = &slot(&end_transition, "06:30").squads[0].members[0];
+        assert_eq!(
+            person.local_range,
+            "Sun 01:30 ref time -05:00 – 03:00 ref time -04:00"
+        );
+        assert_eq!(person.offset_label, "ref time -05:00 → -04:00");
+        let detroit = member(
+            "D",
+            "S",
+            "America/Detroit",
+            ("01:00", "04:00"),
+            ("01:00", "04:00"),
+        );
+        let simultaneous = analyze(date(2026, 3, 8), &ny, 60, &[detroit], false, now).unwrap();
+        assert_eq!(
+            slot(&simultaneous, "01:30").squads[0].members[0].offset_label,
+            "ref time +00:00"
+        );
+        let fall = analyze(date(2026, 11, 1), &ny, 60, &[ktm_member], false, now).unwrap();
+        let early = slot(&fall, "01:30 -04:00");
+        let person = &early.squads[0].members[0];
+        assert_eq!(
+            person.local_range,
+            "Sun 11:15 ref time +09:45 – 12:15 ref time +10:45"
+        );
+        assert_eq!(person.offset_label, "ref time +09:45 → +10:45");
+        let text = summary(early, "America/New_York", 60);
+        assert!(text.contains("UTC start: Sun 2026-11-01 05:30 UTC"));
+        assert!(text.contains("UTC end: Sun 2026-11-01 06:30 UTC"));
+
+        let same = analyze(date(2026, 3, 8), &ny, 60, &[ny_member], false, now).unwrap();
+        assert_eq!(
+            slot(&same, "01:30").squads[0].members[0].offset_label,
+            "ref time +00:00"
+        );
+        assert_eq!(
+            relative_offset(&ny, &kathmandu, timestamp("2026-03-08T07:00:00Z")),
+            "-09:45"
         );
     }
 
@@ -841,6 +1203,14 @@ mod tests {
         let transition = timestamp("1972-01-07T00:44:30Z");
         let end = timestamp("1972-01-07T00:45:00Z");
         assert_eq!(offset_label(&monrovia, start), "-00:44:30");
+        assert_eq!(
+            relative_offset(&monrovia, &zone("Asia/Kathmandu").unwrap(), start),
+            "-06:14:30"
+        );
+        assert_eq!(
+            relative_offset_range(&monrovia, &TimeZone::UTC, start, end),
+            "ref time -00:44:30 → +00:00"
+        );
         assert_eq!(
             windows.impact(&monrovia, start, transition).unwrap().0,
             Tier::Core
@@ -1007,6 +1377,7 @@ mod tests {
         assert_eq!(meeting.squads[1].totals.score(), Some(100));
         assert_eq!(meeting.squads[0].members[0].name, "Off A");
         let text = summary(meeting, "UTC", 30);
+        assert_eq!(Tier::Core.to_string(), "Working");
         for part in [
             "2026-11-27",
             "10:00",
@@ -1016,6 +1387,7 @@ mod tests {
             "67%",
             "50%",
             "Off A",
+            "Working 2",
             "Off-Hours",
         ] {
             assert!(text.contains(part), "missing {part}: {text}");

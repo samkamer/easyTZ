@@ -20,12 +20,23 @@ pub struct Snapshot {
 pub struct Window {
     pub start: Timestamp,
     pub title: String,
-    pub details: Vec<String>,
 }
 
 pub struct Squad {
     pub name: String,
+    pub working: usize,
+    pub stretch: usize,
+    pub off_hours: usize,
     pub members: Vec<String>,
+}
+
+impl Squad {
+    pub fn label(&self) -> String {
+        format!(
+            "{} · Working {} · Stretch {} · Off-Hours {}",
+            self.name, self.working, self.stretch, self.off_hours
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,7 +134,7 @@ impl Tray for Indicator {
                 snapshot
                     .squads
                     .iter()
-                    .map(|squad| submenu(&squad.name, squad.members.iter().map(note).collect())),
+                    .map(|squad| submenu(&squad.label(), squad.members.iter().map(note).collect())),
             );
         }
         let windows = if snapshot.meetings.is_empty() {
@@ -132,11 +143,7 @@ impl Tray for Indicator {
             snapshot
                 .meetings
                 .iter()
-                .map(|window| {
-                    let mut items = vec![button("Open this window", Action::Select(window.start))];
-                    items.extend(window.details.iter().map(note));
-                    submenu(&window.title, items)
-                })
+                .map(|window| button(&window.title, Action::Select(window.start)))
                 .collect()
         };
         vec![
@@ -162,9 +169,9 @@ impl Tray for Indicator {
     }
 }
 
-fn button(label: &str, action: Action) -> MenuItem<Indicator> {
+fn button(label: impl AsRef<str>, action: Action) -> MenuItem<Indicator> {
     StandardItem {
-        label: label.to_owned(),
+        label: label.as_ref().replace('_', "__"),
         activate: Box::new(move |tray: &mut Indicator| tray.send(action)),
         ..Default::default()
     }
@@ -215,6 +222,7 @@ mod tests {
     fn menu_shows_current_and_historical_details_and_dispatches_actions() {
         let (sender, events) = mpsc::channel();
         let start = "2026-11-01T06:30:00Z".parse().unwrap();
+        let direct_start = "2026-11-01T07:00:00Z".parse().unwrap();
         let mut tray = Indicator {
             sender,
             snapshot: Snapshot {
@@ -222,31 +230,47 @@ mod tests {
                 historical: true,
                 squads: vec![Squad {
                     name: "Squad_A".to_owned(),
-                    members: vec!["Member_A · 09:00 · Core".to_owned()],
+                    working: 1,
+                    stretch: 2,
+                    off_hours: 3,
+                    members: vec!["Member_A · 09:00 · Working".to_owned()],
                 }],
-                meetings: vec![Window {
-                    start,
-                    title: "01:30 −05:00 · 100%".to_owned(),
-                    details: vec!["Squad_A · 100%".to_owned()],
-                }],
+                meetings: vec![
+                    Window {
+                        start,
+                        title: "01:30 −05:00 · 100%".to_owned(),
+                    },
+                    Window {
+                        start: direct_start,
+                        title: "02:00 −05:00 · 75%".to_owned(),
+                    },
+                ],
             },
         };
         let menu = tray.menu();
         assert!(!menu_item(&menu, "2026-11-01 · America/New__York · 60 min").enabled);
         let current_menu = children(&menu, "Current squad times");
         assert!(!menu_item(current_menu, "Current-time statuses (not meeting duration)").enabled);
-        let current = children(current_menu, "Squad__A");
-        assert!(!menu_item(current, "Member__A · 09:00 · Core").enabled);
-        let meeting = children(
-            children(&menu, "Historical meeting windows"),
-            "01:30 −05:00 · 100%",
+        let current = children(
+            current_menu,
+            "Squad__A · Working 1 · Stretch 2 · Off-Hours 3",
         );
-        assert!(!menu_item(meeting, "Squad__A · 100%").enabled);
+        assert!(!menu_item(current, "Member__A · 09:00 · Working").enabled);
+        let meetings_menu = children(&menu, "Historical meeting windows");
+        assert!(
+            meetings_menu
+                .iter()
+                .all(|item| matches!(item, MenuItem::Standard(_)))
+        );
         for (item, action) in [
             (menu_item(&menu, "Open EasyTZ"), Action::Open),
             (
-                menu_item(meeting, "Open this window"),
+                menu_item(meetings_menu, "01:30 −05:00 · 100%"),
                 Action::Select(start),
+            ),
+            (
+                menu_item(meetings_menu, "02:00 −05:00 · 75%"),
+                Action::Select(direct_start),
             ),
             (menu_item(&menu, "Quit EasyTZ"), Action::Quit),
         ] {
