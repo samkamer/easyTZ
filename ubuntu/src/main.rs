@@ -1,3 +1,4 @@
+mod calendar;
 mod heatmap;
 mod roster_view;
 mod storage;
@@ -142,7 +143,6 @@ struct Widgets {
     date_error: gtk::Label,
     reference_dropdown: gtk::DropDown,
     duration: gtk::DropDown,
-    weekend: gtk::CheckButton,
     heatmap: heatmap::Heatmap,
     timeline: gtk::DropDown,
     timeline_previous: gtk::Button,
@@ -299,7 +299,6 @@ impl App {
 
         let quick_button = gtk::Button::with_label("Quick view");
         quick_button.set_tooltip_text(Some("Current squad times and ranked meeting windows"));
-        header.pack_end(&quick_button);
         let settings_button = gtk::Button::from_icon_name("emblem-system-symbolic");
         settings_button.set_tooltip_text(Some("Preferences"));
         settings_button.update_property(&[gtk::accessible::Property::Label("Preferences")]);
@@ -346,10 +345,6 @@ impl App {
 
         let duration = gtk::DropDown::from_strings(&["30 minutes", "60 minutes", "90 minutes"]);
         duration.set_tooltip_text(Some("Elapsed meeting duration"));
-        let weekend = gtk::CheckButton::with_label("Penalize local weekends");
-        weekend.set_tooltip_text(Some(
-            "Cap contributions for meetings touching Saturday or Sunday",
-        ));
 
         let app_weak_slot: Rc<RefCell<Weak<App>>> = Rc::new(RefCell::new(Weak::new()));
         let heatmap = heatmap::Heatmap::new({
@@ -398,7 +393,6 @@ impl App {
             date_error,
             reference_dropdown,
             duration,
-            weekend,
             heatmap,
             timeline,
             timeline_previous,
@@ -451,8 +445,8 @@ impl App {
         top_title.set_hexpand(true);
         top_title.add_css_class("title-4");
         top_header.append(&top_title);
-        self.widgets.weekend.set_valign(gtk::Align::Center);
-        top_header.append(&self.widgets.weekend);
+        quick_button.set_valign(gtk::Align::Center);
+        top_header.append(quick_button);
         top_card.append(&top_header);
 
         let controls = gtk::Grid::new();
@@ -584,7 +578,6 @@ impl App {
                 breakpoint.add_setter(position, "row", Some(&(index / columns).to_value()));
             }
             if columns == 1 {
-                breakpoint.add_setter(quick_button, "can-shrink", Some(&true.to_value()));
                 stack_at(&breakpoint, &top_header);
                 stack_at(&breakpoint, &participant_buttons);
                 manage_button.set_halign(gtk::Align::Start);
@@ -696,17 +689,6 @@ impl App {
                     refresh(app);
                 });
             });
-        let weak = Rc::downgrade(self);
-        self.widgets.weekend.connect_toggled(move |check| {
-            upgrade(&weak, |app| {
-                if app.updating.get() {
-                    return;
-                }
-                app.state.borrow_mut().data.prefs.penalize_weekend = check.is_active();
-                persist(app);
-                refresh(app);
-            });
-        });
         let weak = Rc::downgrade(self);
         self.widgets
             .timeline
@@ -1061,9 +1043,6 @@ fn render(app: &Rc<App>) {
             _ => 0,
         });
     app.widgets
-        .weekend
-        .set_active(state.data.prefs.penalize_weekend);
-    app.widgets
         .selection_actions
         .set_sensitive(!state.data.roster.is_empty());
     app.widgets
@@ -1361,6 +1340,55 @@ fn fold_start_label(slot: &easytz_engine::Slot) -> Option<String> {
         .map(|(_, offset)| format!("Start UTC{offset} (repeated time)"))
 }
 
+fn selected_action_meeting(state: &Planner) -> Option<&easytz_engine::Meeting> {
+    state
+        .data
+        .roster
+        .iter()
+        .any(|member| state.selected.contains(&member.id))
+        .then(|| selected_impact_meeting(state))
+        .flatten()
+}
+
+fn copy_summary(app: &Rc<App>) {
+    let text = {
+        let state = app.state.borrow();
+        selected_action_meeting(&state).map(|meeting| {
+            summary(
+                meeting,
+                &state.data.prefs.reference,
+                state.data.prefs.duration,
+            )
+        })
+    };
+    match (text, gdk::Display::default()) {
+        (Some(text), Some(display)) => {
+            display.clipboard().set_text(&text);
+            toast(app, "Meeting summary copied to the clipboard");
+        }
+        (None, _) => toast(app, "Select an available meeting before copying"),
+        (_, None) => toast(app, "Copy failed: no display clipboard is available"),
+    }
+}
+
+fn schedule_meeting(app: &Rc<App>) {
+    let state = app.state.borrow();
+    let Some(meeting) = selected_action_meeting(&state) else {
+        return;
+    };
+    calendar::show(
+        &app.widgets.window,
+        meeting,
+        &state.reference,
+        &state.data.prefs.reference,
+        state
+            .data
+            .roster
+            .iter()
+            .filter(|member| state.selected.contains(&member.id)),
+    );
+}
+
 fn render_summary(app: &Rc<App>, state: &Planner) {
     let group = adw::PreferencesGroup::new();
     group.set_title("Selected meeting");
@@ -1371,28 +1399,30 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
             .as_ref()
             .and_then(|analysis| analysis.slots.get(index))
     });
+    let actions = horizontal_box(8);
+    actions.set_valign(gtk::Align::Center);
+    app.widgets
+        .workspace
+        .bind_property("orientation", &actions, "orientation")
+        .sync_create()
+        .build();
+    let enabled = selected_action_meeting(state).is_some();
+    let copy = gtk::Button::with_label("Copy summary");
+    copy.add_css_class("suggested-action");
+    copy.set_sensitive(enabled);
+    let weak = Rc::downgrade(app);
+    copy.connect_clicked(move |_| upgrade(&weak, copy_summary));
+    actions.append(&copy);
+    let schedule = gtk::Button::with_label("Schedule meeting");
+    schedule.set_sensitive(enabled);
+    schedule.set_tooltip_text(Some("Review a draft to open in Google Calendar"));
+    let weak = Rc::downgrade(app);
+    schedule.connect_clicked(move |_| upgrade(&weak, schedule_meeting));
+    actions.append(&schedule);
+    group.set_header_suffix(Some(&actions));
     match selected {
         Some(slot) => {
             if let Some(meeting) = &slot.meeting {
-                let copy = gtk::Button::with_label("Copy summary");
-                copy.add_css_class("suggested-action");
-                let text = summary(
-                    meeting,
-                    &state.data.prefs.reference,
-                    state.data.prefs.duration,
-                );
-                let weak = Rc::downgrade(app);
-                let copied_text = text.clone();
-                copy.connect_clicked(move |_| {
-                    upgrade(&weak, |app| match gdk::Display::default() {
-                        Some(display) => {
-                            display.clipboard().set_text(&copied_text);
-                            toast(app, "Meeting summary copied to the clipboard");
-                        }
-                        None => toast(app, "Copy failed: no display clipboard is available"),
-                    });
-                });
-                group.set_header_suffix(Some(&copy));
                 let (hero_time_text, relative_offset) =
                     hero_time_range(&state.reference, meeting.start, meeting.end);
                 let hero_box = gtk::Box::new(gtk::Orientation::Horizontal, 14);
@@ -1484,11 +1514,6 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                         "{} attendee(s) impacted by local weekend",
                         meeting.totals.weekend
                     ));
-                    wknd.set_subtitle(if state.data.prefs.penalize_weekend {
-                        "Weekend fairness cap (0.25) is active."
-                    } else {
-                        "Weekend penalty is off; indicator shown for visibility."
-                    });
                     group.add(&wknd);
                 }
                 if state
@@ -2692,35 +2717,7 @@ fn show_quick_view(app: &Rc<App>) {
 fn install_actions(app: &Rc<App>) {
     let copy = gio::SimpleAction::new("copy-summary", None);
     let weak = Rc::downgrade(app);
-    copy.connect_activate(move |_, _| {
-        upgrade(&weak, |app| {
-            let text = {
-                let state = app.state.borrow();
-                state.selected_slot.and_then(|index| {
-                    state
-                        .analysis
-                        .as_ref()
-                        .and_then(|analysis| analysis.slots.get(index))
-                        .and_then(|slot| slot.meeting.as_ref())
-                        .map(|meeting| {
-                            summary(
-                                meeting,
-                                &state.data.prefs.reference,
-                                state.data.prefs.duration,
-                            )
-                        })
-                })
-            };
-            match (text, gdk::Display::default()) {
-                (Some(text), Some(display)) => {
-                    display.clipboard().set_text(&text);
-                    toast(app, "Meeting summary copied to the clipboard");
-                }
-                (None, _) => toast(app, "Select an available meeting before copying"),
-                (_, None) => toast(app, "Copy failed: no display clipboard is available"),
-            }
-        });
-    });
+    copy.connect_activate(move |_, _| upgrade(&weak, copy_summary));
     app.application.add_action(&copy);
     app.application
         .set_accels_for_action("app.copy-summary", &["<Control><Shift>c"]);
@@ -2780,6 +2777,255 @@ mod tests {
     use super::*;
 
     #[test]
+    fn meeting_actions_require_a_real_selected_member_and_available_start() {
+        let date: Date = "2026-03-08".parse().unwrap();
+        let now: Timestamp = "2026-03-08T14:00:00Z".parse().unwrap();
+        let reference = zone("America/New_York").unwrap();
+        let mut data = Data::default();
+        data.roster.push(Member {
+            id: "alice".into(),
+            name: "Alice".into(),
+            squad: "Design".into(),
+            city: "New York".into(),
+            tz: "America/New_York".into(),
+            email: None,
+            hours: Default::default(),
+        });
+        let analysis = analyze(date, &reference, 30, &data.roster, true, now).unwrap();
+        let valid = analysis
+            .slots
+            .iter()
+            .position(|slot| slot.meeting.is_some())
+            .unwrap();
+        let gap = analysis
+            .slots
+            .iter()
+            .position(|slot| slot.label == "02:00")
+            .unwrap();
+        let mut state = Planner {
+            data,
+            selected: ["alice".to_owned()].into_iter().collect(),
+            date,
+            reference,
+            reference_zones: Vec::new(),
+            selected_slot: Some(valid),
+            selected_start: None,
+            analysis: Some(analysis),
+            analysis_error: None,
+            storage_error: None,
+            startup_warning: None,
+            save_error: None,
+            quick: None,
+            last_published_minute: i64::MIN,
+            last_analyzed_today: date,
+            collapsed_impact_groups: BTreeSet::new(),
+        };
+        assert!(selected_action_meeting(&state).is_some());
+        for slot in [None, Some(gap), Some(usize::MAX)] {
+            state.selected_slot = slot;
+            assert!(selected_action_meeting(&state).is_none());
+        }
+        state.selected_slot = Some(valid);
+        state.selected.clear();
+        assert!(selected_action_meeting(&state).is_none());
+        state.selected.insert("missing".into());
+        assert!(selected_action_meeting(&state).is_none());
+        state.selected.insert("alice".into());
+        assert!(selected_action_meeting(&state).is_some());
+        state.analysis = None;
+        assert!(selected_action_meeting(&state).is_none());
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn planner_header_actions_follow_selection_and_breakpoints() {
+        fn descendants(widget: &gtk::Widget) -> Vec<gtk::Widget> {
+            let mut widgets = Vec::new();
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                widgets.extend(descendants(&widget));
+                widgets.push(widget);
+            }
+            widgets
+        }
+
+        adw::init().unwrap();
+        let application = adw::Application::builder()
+            .application_id(APP_ID)
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(gio::Cancellable::NONE).unwrap();
+        let mut data = Data::default();
+        data.prefs.indicator = false;
+        data.prefs.penalize_weekend = true;
+        data.prefs.reference = "America/New_York".into();
+        data.roster.push(Member {
+            id: "alice".into(),
+            name: "Alice".into(),
+            squad: "Design".into(),
+            city: "New York".into(),
+            tz: "America/New_York".into(),
+            email: None,
+            hours: Default::default(),
+        });
+        let app = App::with_data(
+            application,
+            Ok(Loaded {
+                data,
+                warning: None,
+            }),
+        )
+        .unwrap();
+        install_actions(&app);
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = "2026-03-08".parse().unwrap();
+            state.selected_slot = None;
+            state.selected_start = None;
+        }
+        refresh(&app);
+        app.widgets.window.set_default_size(MIN_WINDOW_WIDTH, 650);
+        app.widgets.window.present();
+        settle_layout();
+
+        let all = descendants(app.widgets.window.upcast_ref());
+        let quick = all
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Button>())
+            .find(|button| {
+                button.label().as_deref() == Some("Quick view")
+                    && button
+                        .parent()
+                        .is_some_and(|parent| parent.is::<gtk::Box>())
+            })
+            .unwrap();
+        assert!(quick.ancestor(adw::HeaderBar::static_type()).is_none());
+        let title_row = quick.parent().and_downcast::<gtk::Box>().unwrap();
+        let title = title_row
+            .first_child()
+            .and_downcast::<gtk::Label>()
+            .unwrap();
+        assert_eq!(title.text(), "Meeting Pain Scale Across Timezones");
+        assert_eq!(title_row.orientation(), gtk::Orientation::Vertical);
+        assert!(!all.iter().any(|widget| {
+            widget
+                .downcast_ref::<gtk::CheckButton>()
+                .is_some_and(|check| check.label().as_deref() == Some("Penalize local weekends"))
+        }));
+        assert!(app.state.borrow().data.prefs.penalize_weekend);
+        let accels = app.application.accels_for_action("app.quick-view");
+        assert_eq!(accels.len(), 1);
+        let accel = accels[0].to_ascii_lowercase();
+        assert!(accel.contains("shift") && accel.contains('q'));
+        assert!(accel.contains("control") || accel.contains("primary"));
+        let close_quick = || {
+            settle_layout();
+            let quick_window = gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|item| item.downcast::<gtk::Window>().ok())
+                .find(|window| window.title().as_deref() == Some("EasyTZ Quick View"))
+                .unwrap();
+            quick_window.close();
+        };
+        quick.emit_clicked();
+        close_quick();
+        app.widgets
+            .indicator_banner
+            .emit_by_name::<()>("button-clicked", &[]);
+        close_quick();
+        gio::prelude::ActionGroupExt::activate_action(&app.application, "quick-view", None);
+        close_quick();
+
+        let actions = || {
+            let group = app.widgets.summary_host.first_child().unwrap();
+            let suffix = group
+                .property::<Option<gtk::Widget>>("header-suffix")
+                .unwrap();
+            suffix.downcast::<gtk::Box>().unwrap()
+        };
+        let buttons = || {
+            let actions = actions();
+            let copy = actions.first_child().and_downcast::<gtk::Button>().unwrap();
+            let schedule = copy.next_sibling().and_downcast::<gtk::Button>().unwrap();
+            assert_eq!(copy.label().as_deref(), Some("Copy summary"));
+            assert_eq!(schedule.label().as_deref(), Some("Schedule meeting"));
+            assert!(schedule.next_sibling().is_none());
+            assert!(
+                app.widgets
+                    .summary_host
+                    .first_child()
+                    .unwrap()
+                    .next_sibling()
+                    .is_none()
+            );
+            (copy, schedule)
+        };
+        let (copy, schedule) = buttons();
+        assert!(copy.is_sensitive() && schedule.is_sensitive());
+        assert_eq!(actions().orientation(), gtk::Orientation::Vertical);
+        let scrolled = app
+            .widgets
+            .timeline
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>()
+            .unwrap();
+        let horizontal = scrolled.hadjustment();
+        assert!(horizontal.upper() <= horizontal.page_size());
+        assert_eq!(app.widgets.window.width(), MIN_WINDOW_WIDTH);
+
+        let (gap, valid) = {
+            let state = app.state.borrow();
+            let slots = &state.analysis.as_ref().unwrap().slots;
+            (
+                slots.iter().position(|slot| slot.label == "02:00").unwrap(),
+                slots
+                    .iter()
+                    .position(|slot| slot.meeting.is_some())
+                    .unwrap(),
+            )
+        };
+        select_slot(&app, gap);
+        let (copy, schedule) = buttons();
+        assert!(!copy.is_sensitive() && !schedule.is_sensitive());
+        select_slot(&app, valid);
+        let (copy, schedule) = buttons();
+        assert!(copy.is_sensitive() && schedule.is_sensitive());
+        for index in [None, Some(usize::MAX)] {
+            app.state.borrow_mut().selected_slot = index;
+            app.updating.set(true);
+            render(&app);
+            app.updating.set(false);
+            let (copy, schedule) = buttons();
+            assert!(!copy.is_sensitive() && !schedule.is_sensitive());
+        }
+        select_slot(&app, valid);
+        clear_selection(&app);
+        let (copy, schedule) = buttons();
+        assert!(!copy.is_sensitive() && !schedule.is_sensitive());
+        select_all(&app);
+        {
+            let mut state = app.state.borrow_mut();
+            state.selected = ["missing".to_owned()].into_iter().collect();
+        }
+        app.updating.set(true);
+        render(&app);
+        app.updating.set(false);
+        let (copy, schedule) = buttons();
+        assert!(!copy.is_sensitive() && !schedule.is_sensitive());
+        select_all(&app);
+        app.widgets.window.set_visible(false);
+        app.widgets.window.set_default_size(1240, 650);
+        app.widgets.window.present();
+        settle_layout();
+        assert_eq!(title_row.orientation(), gtk::Orientation::Horizontal);
+        assert_eq!(actions().orientation(), gtk::Orientation::Horizontal);
+        let (copy, schedule) = buttons();
+        assert!(copy.is_sensitive() && schedule.is_sensitive());
+        app.widgets.window.close();
+    }
+
+    #[test]
     #[ignore = "requires a graphical GTK session"]
     fn impact_checkboxes_keep_the_full_roster_available() {
         fn descendants(widget: &gtk::Widget) -> Vec<gtk::Widget> {
@@ -2810,6 +3056,7 @@ mod tests {
                 squad: squad.into(),
                 city: "New York".into(),
                 tz: "America/New_York".into(),
+                email: None,
                 hours: Default::default(),
             })
             .collect();
@@ -2890,6 +3137,7 @@ mod tests {
             squad: "Team".into(),
             city: "Kathmandu".into(),
             tz: "Asia/Kathmandu".into(),
+            email: None,
             hours: Default::default(),
         };
         let mut data = Data::default();
@@ -2927,7 +3175,7 @@ mod tests {
         assert!(snapshot.heading.contains("offsets relative to reference"));
         assert_eq!(
             snapshot.squads[0].label(),
-            "Team · Working 1 · Stretch 0 · Off-Hours 0"
+            "Team · Working 0 · Stretch 0 · Off-Hours 1"
         );
         assert!(snapshot.squads[0].members[0].contains("Sun 10:45 ref time +09:45"));
         assert!(snapshot.meetings[0].title.contains("Start UTC-04:00"));
@@ -2962,6 +3210,7 @@ mod tests {
             squad: squad.into(),
             city: String::new(),
             tz: tz.into(),
+            email: None,
             hours: Default::default(),
         };
         let mut data = Data::default();
@@ -3042,6 +3291,7 @@ mod tests {
             squad: "Design".into(),
             city: "London".into(),
             tz: "UTC".into(),
+            email: None,
             hours: Default::default(),
         }];
         let app = App::with_data(
@@ -3154,6 +3404,7 @@ mod tests {
             squad: "LongSquadName".repeat(16),
             city: "A very long city name ".repeat(12),
             tz: "America/Argentina/ComodRivadavia".into(),
+            email: None,
             hours: Default::default(),
         });
         refresh(&app);

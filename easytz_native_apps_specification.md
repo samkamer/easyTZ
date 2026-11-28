@@ -59,7 +59,7 @@ The app must support adding, editing, deleting, searching, and grouping teammate
 
 ### 4.3 Local state
 
-Roster changes and durable preferences survive restarts, including an intentionally empty roster. Suggested durable preferences are theme, reference zone, duration, weekend penalty, default hours, roster view, and sorting. Start each new session with all attendees selected and without a stale search, display filter, date, or slot.
+Roster changes and durable preferences survive restarts, including an intentionally empty roster. Suggested durable preferences are theme, reference zone, duration, default hours, roster view, and sorting. Existing state migration and backup behavior are unchanged. Continue accepting the legacy `penalize_weekend` field in stored preferences for compatibility, but ignore its value and do not expose it as a setting. Start each new session with all attendees selected and without a stale search, display filter, date, or slot.
 
 On launch, propose the earliest valid half-hour start at or after the current instant in the reference time zone, advancing the reference date if necessary. Compare actual instants, not only wall-clock labels: during a repeated hour, a later occurrence can have an earlier displayed time. When exactly on a boundary, that boundary is eligible; seconds after it are not. A separate current-time action selects the most recent valid start at or before the current instant, including the appropriate occurrence during a fold and the preceding valid start if the nominal boundary is nonexistent. It may select a start on the previous reference date.
 
@@ -67,7 +67,7 @@ On launch, propose the earliest valid half-hour start at or after the current in
 
 ### 5.1 Inputs and time zones
 
-- Inputs: reference calendar date and IANA time zone; a nominal start on the `00:00` through `23:30` half-hour grid; duration of 30, 60, or 90 elapsed minutes; a scored participant set; and an optional local-weekend penalty, enabled by default.
+- Inputs: reference calendar date and IANA time zone; a nominal start on the `00:00` through `23:30` half-hour grid; duration of 30, 60, or 90 elapsed minutes; and a scored participant set.
 - The selected date belongs to the reference zone. Each teammate's local date, time, offset, weekday, and working hours are calculated from the same actual instant.
 - Time-zone identifiers are validated against the actual time-zone implementation, independently of a searchable picker. Preserve accepted imported identifiers, including aliases such as `Asia/Calcutta`, without silently substituting UTC. Unsupported identifiers must be reported for correction.
 - The apps must work offline and use IANA time-zone rules. The source and update strategy for time-zone data are open decisions; differing data versions must be considered when comparing results across devices.
@@ -90,15 +90,15 @@ For each scored person, classify the **entire meeting interval** in that person'
 
 - **Working:** every part of the meeting falls within Working hours.
 - **Stretch:** at least some part falls outside Working, but every part falls within Working or Stretch.
-- **Off-Hours:** any part falls outside both Working and Stretch.
+- **Off-Hours:** any part falls outside both Working and Stretch, or any nonzero part occurs on a local Saturday or Sunday, regardless of configured hours.
 
 Working takes precedence where the ranges overlap. Ranges include their start and exclude their end; ranges crossing midnight are supported. Equal start and end are invalid input, not an implicit 24-hour window. Evaluate boundaries throughout the interval rather than sampling only half-hour starts. This includes non-half-hour work boundaries, local midnight, and time-zone transitions.
 
-An attendee has a weekend impact if any nonzero part of the interval occurs on a local Saturday or Sunday. A meeting ending exactly at local midnight does not include the following day. Show the weekend impact separately from the Working/Stretch/Off-Hours tier.
+Any weekend overlap makes the entire meeting Off-Hours for that attendee. A meeting ending exactly at local midnight does not include the following day. Show a separate weekend indicator to explain the Off-Hours classification.
 
 ### 5.4 Fairness score and ranking
 
-Each attendee contributes 1 point for Working, 0.5 for Stretch, or 0 for Off-Hours. Each scored person has equal weight, regardless of squad size; squads are not weighted equally as groups. If the weekend penalty is enabled and the meeting touches that attendee's local weekend, cap their contribution at 0.25. The displayed score is the attendee average multiplied by 100 and rounded to the nearest whole percent; a half percentage point rounds up. Tier counts remain based on working-hour classification, not the weekend cap.
+Each attendee contributes 1 point for Working, 0.5 for Stretch, or 0 for Off-Hours. Each scored person has equal weight, regardless of squad size; squads are not weighted equally as groups. An attendee whose meeting overlaps their local weekend counts as Off-Hours and contributes 0. The displayed score is the attendee average multiplied by 100 and rounded to the nearest whole percent; a half percentage point rounds up.
 
 As in RC02, rank eligible actual starts by:
 
@@ -126,8 +126,8 @@ Whenever an offset is displayed as a signed difference from the selected referen
 ### 6.1 Common requirements
 
 - Each ranked window shows reference start/end, overall score, Working/Stretch/Off-Hours counts, and a clear weekend indicator when applicable. Its squad-wise breakdown must be directly accessible without changing the selected window.
-- The primary impact view groups scored people by squad and shows each squad's score and tier counts. Identify the most affected squads using their unrounded average contribution, lowest first; break ties by squad name. Weekend counts remain visible even when the weekend penalty is disabled.
-- Expanding a squad shows each scored person's **full name**, local start/end, explicit impact tier, and weekend indicator. Within the squad, sort by the attendee's score contribution, lowest first; break ties by worst tier first, then full name and stable ID. When the penalty is disabled, weekend indicators remain visible but do not change this ordering. Do not rely on color alone.
+- The primary impact view groups scored people by squad and shows each squad's score and tier counts. Identify the most affected squads using their unrounded average contribution, lowest first; break ties by squad name. Show weekend counts alongside the effective tier counts.
+- Expanding a squad shows each scored person's **full name**, local start/end, explicit impact tier, and weekend indicator. Within the squad, sort by the attendee's score contribution, lowest first; break ties by worst tier first, then full name and stable ID. Do not rely on color alone.
 - Copy/share a plain-text summary containing the reference date, start and end, zone and applicable offsets, duration, overall score, squad names and scores, and each scored person's full name, local date/time, and impact grouped by squad. Include weekend indicators and end dates or offsets where needed to avoid ambiguity. Report whether the copy or share operation succeeded or failed.
 - Allow direct selection on a half-hour timeline as well as selection from ranked windows. Preserve `:30` starts for all supported durations. Make unavailable and repeated DST times understandable.
 - Allow a roster view grouped by zone or squad, and a flat view. Names remain the primary identity; location and zone are supporting context.
@@ -142,7 +142,7 @@ Use an installable desktop application with keyboard-friendly controls, resizabl
 
 Provide an optional panel/status-bar indicator that opens a compact, accessible quick view without requiring the main window to be visible. The proposed initial contents are:
 
-- Squads and their members' names, current local times and dates, and current Working/Stretch/Off-Hours status. Label these as **current-time** statuses, not as the full-duration impact of a proposed meeting.
+- Squads and their members' names, current local times and dates, and current Working/Stretch/Off-Hours status. Label these as **current-time** statuses, not as the full-duration impact of a proposed meeting. At the current instant, local Saturday and Sunday are always Off-Hours; on weekdays use the configured hours and Working precedence.
 - The current planning session's scored cohort, reference date and zone, duration, and upcoming ranked windows with overall scores and squad impact; label historical or empty results clearly. Selecting a window opens the full app on that same candidate and shows its squad and member breakdown.
 - An action to open the main window and an action to quit. Refresh the display as time advances and when roster, settings, or session selection change. Use the same roster, time-zone rules, and scheduling engine as the main app.
 
@@ -183,16 +183,16 @@ Separate the scheduling and data-validation logic from presentation and platform
 
 The Ubuntu implementation is acceptable only after automated engine tests and Ubuntu workflow tests cover the applicable scenarios below. Apply the same engine and workflow requirements to Android and iOS as each is delivered; mobile availability is not a prerequisite for the Ubuntu release.
 
-1. **Squad and named impact:** Each scored squad shows its selected member count, tier counts, weekend count, and score; expanding it shows every scored attendee by name with local start/end and the correct written tier. Hidden or filtered roster rows do not disappear from scoring. With the weekend penalty disabled, a squad containing one Working and one Off-Hours attendee scores 50%, a second squad with one Working attendee scores 100%, and the overall three-person score is 67%. Deselecting one person updates only the applicable squad and overall calculations.
+1. **Squad and named impact:** Each scored squad shows its selected member count, tier counts, weekend count, and score; expanding it shows every scored attendee by name with local start/end and the correct written tier. Hidden or filtered roster rows do not disappear from scoring. A squad containing one Working and one Off-Hours attendee scores 50%, a second squad with one Working attendee scores 100%, and the overall three-person score is 67%. Deselecting one person updates only the applicable squad and overall calculations.
 2. **Boundary precision:** For a 30-minute meeting from 17:30 to 18:00 where Working ends at 17:45 and Stretch continues to 19:00, the attendee is Stretch, not Working. A meeting ending exactly at 17:45 does not include time after the Working boundary.
-3. **Local weekend:** For a Working window of 23:00–01:00, a 30-minute meeting from Friday 23:45 to Saturday 00:15 contributes 0.25 with the weekend penalty enabled and 1.0 when disabled. One ending exactly Saturday 00:00 has no weekend penalty.
-4. **DST gap and fold:** In `America/New_York`, 02:00 on 2026-03-08 is unavailable; 01:30 on 2026-11-01 offers both UTC-04:00 and UTC-05:00 occurrences, representing different instants. A 60-minute meeting starting at 01:30 before the spring jump ends at 03:30 local time, with the changed offset shown. A 60-minute meeting from the first 01:30 during the fall fold ends at the second 01:30; if Working and Stretch are both 01:00–01:45, it is Off-Hours because part of the elapsed interval falls outside those windows.
+3. **Local weekend:** With Working hours of 23:00–01:00, Friday 23:45 to Saturday 00:15 is Off-Hours for the entire meeting and contributes 0; Friday 23:30 to Saturday 00:00 is Working and contributes 1. A meeting wholly within configured Working or Stretch hours on Saturday or Sunday is still Off-Hours and contributes 0. Check that current status switches to Off-Hours at Saturday 00:00 and resumes weekday classification at Monday 00:00. Verify identical results with the legacy preference absent, true, or false.
+4. **DST gap and fold:** In `America/New_York`, 02:00 on 2026-03-08 is unavailable; 01:30 on 2026-11-01 offers both UTC-04:00 and UTC-05:00 occurrences, representing different instants. A 60-minute meeting starting at 01:30 before the spring jump ends at 03:30 local time, with the changed offset shown. A 60-minute meeting from the first 01:30 during the fall fold ends at the second 01:30 with the changed offset shown. Both transition dates are local Sundays, so the meetings are Off-Hours and contribute 0 regardless of configured hours.
 5. **Other zones:** Verify `Asia/Kathmandu` quarter-hour offsets, `Asia/Calcutta` alias imports, overnight working windows, and date changes across multiple zones.
 6. **Upcoming selection:** A start at 10:00 is not recommended at 10:00:01; exact-boundary and midnight cases, including DST transitions, follow the rules above. At the first 01:45 on New York's fall-back day, the next start is the second 01:00. A past-date analysis is visibly historical.
 7. **Data:** Import both supported RC02 shapes and round-trip the native export object; test invalid zones, malformed times, empty rosters, duplicate IDs, ambiguous names, merge/replace cancellation, and app restart. Failed imports never partially change the roster. Test and document RC02's empty-roster and zone-allowlist limitations.
 8. **Platform workflow:** On every supported platform, create or import a roster offline, select participants, inspect rankings and per-person impact, then copy or share the same proposal. Verify file access, accessibility, and small-screen or resizable-window behavior.
 9. **Cross-platform parity:** Identical inputs and the same time-zone data version yield identical instants, impact tiers, weekend flags, scores, and ordering on every supported platform.
-10. **Score and rank:** Eight attendees with one Working and seven Off-Hours, without weekend penalties, display 13%. For 100 attendees with the weekend penalty enabled, compare window A (two Working, 98 Off-Hours: 2 points) with window B (one Working, two weekday Stretch, one weekend Stretch, 96 Off-Hours: 2.25 points). Both display 2%, so A ranks first because it has more Working attendees. Exercise the remaining ranking tie-breakers.
+10. **Score and rank:** Eight attendees with one Working and seven Off-Hours display 13%. For 100 attendees, compare window A (two Working, 98 Off-Hours: 2 points) with window B (one Working, two Stretch, 97 Off-Hours including one attendee whose local weekend overlaps the meeting: 2 points). Both display 2%, so A ranks first because it has more Working attendees. Exercise the remaining ranking tie-breakers.
 11. **Ubuntu quick view:** On supported desktops, the indicator displays current named times by squad, refreshes at relevant boundaries and on edits, and distinguishes current statuses from meeting-duration impact. Opening a ranked candidate in the main window preserves the candidate and cohort. Verify opt-in background behavior and that an unavailable indicator leaves the full app usable.
 
 ## 10. Open Decisions
@@ -202,7 +202,7 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
 3. Which engine language, UI toolkit(s), and time-zone data source/update strategy should be selected after a proof of concept?
 4. Does the proposed status-bar quick view show the right information, and should closing the window offer a prompt to keep the indicator running?
 5. Should first launch use an empty roster or an explicitly fictional demo roster?
-6. Should meeting durations beyond 30/60/90 minutes or configurable weekend days be included now or later?
+6. Should meeting durations beyond 30/60/90 minutes be included now or later?
 7. What are the success criteria and accessibility level for the first release, and who will validate the design with real users?
 
 ## 11. Suggested Delivery Phases
@@ -213,12 +213,12 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
 4. **Android and iOS apps:** Adapt the squad-first workflows for touch, test file transfer and sharing, and verify parity with Ubuntu using the same engine rules and time-zone data.
 5. **Later improvements:** Plan calendar integration or automatic sync separately if desired.
 
-## 12. Future Feature: Schedule Meeting in Google Calendar
+## 12. Schedule Meeting in Google Calendar
 
-Implement after the five Ubuntu UX tweaks. Add a **Schedule meeting** action to the selected meeting summary. It opens an editable Google Calendar event in the default browser; Google handles sign-in or account selection. EasyTZ does not collect Google credentials, create an event, or send invitations in the browser-first flow. The organizer reviews the event and saves it in Google Calendar.
+The Ubuntu app’s **Selected meeting** section includes a **Schedule meeting** action. It previews an editable title, reference-zone start and end, and guest information before opening a Google Calendar event draft in the default browser. Google handles sign-in or account selection. EasyTZ does not use OAuth, collect Google credentials, create an event, or send invitations. The organizer reviews the draft and saves it in Google Calendar.
 
-- Prefill a suggested editable title and the exact start and end instants from the selected window. Preserve elapsed duration across DST changes, repeated local times, and midnight even when the browser calendar uses a different time zone.
-- Add an optional email field to roster records; existing records and RC02 imports without email still work. Prefill guests using validated, deduplicated email addresses from the selected meeting participants only. Never infer an address from a name. Show which participants lack valid email addresses and allow the organizer to continue and add them manually.
-- Before opening the browser, show what will be sent to Google. Do not send working hours, fairness scores, or the full roster. If guest addresses are passed in an event URL, explicitly disclose that they may be retained in browser history. Backups that include email addresses must identify them as personal data.
-- Verify that browser prefilling works both with and without an existing Google session. If Google does not retain the event details through sign-in or does not reliably prefill guests, offer to reopen the draft after sign-in and provide an explicit **Copy guest emails** fallback. A future OAuth-based Calendar API integration is a separate decision if reliable guest prefilling is required beyond what the browser flow supports.
-- Disable the action for unavailable slots and empty participant selections. Report browser-launch failure without claiming that an event was created. Test a DST fold, a midnight crossover, missing and duplicate emails, and cancellation without opening the browser.
+- Prefill the title and exact UTC start and end instants from the selected window. The preview shows reference-zone dates and offsets so DST folds and crossings of midnight remain unambiguous. The browser may display the same instants in a different time zone.
+- The optional `email` field in Add/Edit Teammate is backward-compatible with older rosters. Prefilling uses only selected participants, validates and deduplicates their addresses, and never infers addresses from names. The preview identifies people with missing or invalid addresses for manual addition and notes duplicate addresses. Neither working hours nor fairness scores are sent.
+- Guest prefilling is off by default. Opting in adds the guest addresses to the draft link, which may be stored in browser history. The organizer can instead copy the addresses and paste them in Google Calendar. Roster exports omit email addresses unless explicitly included; merging a backup without an address preserves the existing one. Within EasyTZ, saved addresses are displayed only in the calendar draft preview. The teammate editor leaves the field blank; enter a replacement or choose **Remove saved email on save**.
+- The dialog stays open so the organizer can reopen the draft after signing in or use **Copy guest emails** if Google drops the prefilled addresses. If including guests would make the draft link too long, suggest opening it without them and using the clipboard. Browser handoff does not confirm that Google retained the fields or that the organizer saved the event. Test real signed-in and signed-out sessions before release; OAuth-based API integration is a separate decision.
+- Disable scheduling for unavailable slots and empty participant selections. Cancellation must not open a browser. Report browser-launch failure without logging the draft link or claiming an event was created.

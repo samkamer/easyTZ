@@ -42,6 +42,8 @@ pub struct Member {
     #[serde(default = "default_city")]
     pub city: String,
     pub tz: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
     #[serde(flatten)]
     pub hours: Hours,
 }
@@ -73,6 +75,9 @@ impl Member {
         validate_text("squad", &self.squad, true)?;
         validate_text("city", &self.city, false)?;
         validate_text("tz", &self.tz, true)?;
+        if let Some(email) = &self.email {
+            validate_email(email).map_err(|err| format!("email: {err}"))?;
+        }
         crate::zone(&self.tz).map_err(|_| format!("Unsupported time zone {:?}", self.tz))?;
         self.hours.validate()
     }
@@ -102,6 +107,46 @@ impl Hours {
             return Err("stretchStart and stretchEnd must differ".into());
         }
         Ok(())
+    }
+}
+
+pub fn validate_email(email: &str) -> Result<(), String> {
+    let valid = || {
+        if email.len() > 254 || !email.is_ascii() {
+            return false;
+        }
+        let Some((local, domain)) = email.split_once('@') else {
+            return false;
+        };
+        if local.is_empty() || local.len() > 64 || domain.len() > 253 {
+            return false;
+        }
+        if !local.split('.').all(|atom| {
+            !atom.is_empty()
+                && atom.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&byte)
+                })
+        }) {
+            return false;
+        }
+        let mut labels = domain.split('.');
+        let valid_label = |label: &str| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label.as_bytes()[0].is_ascii_alphanumeric()
+                && label.as_bytes()[label.len() - 1].is_ascii_alphanumeric()
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        };
+        labels.next().is_some_and(valid_label)
+            && labels.clone().next().is_some()
+            && labels.all(valid_label)
+    };
+    if valid() {
+        Ok(())
+    } else {
+        Err("Invalid email address".into())
     }
 }
 
@@ -220,6 +265,7 @@ struct ImportMember {
     squad: Field<String>,
     city: Field<String>,
     tz: Field<String>,
+    email: Option<serde_json::Value>,
     core_start: Field<String>,
     core_end: Field<String>,
     stretch_start: Field<String>,
@@ -312,12 +358,32 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             .or_note("city", default_city, &mut missing)
             .trim()
             .to_owned();
+        let email = match row.email {
+            None => None,
+            Some(serde_json::Value::String(value)) if !value.chars().any(char::is_control) => {
+                let value = value.trim();
+                if value.is_empty() {
+                    None
+                } else {
+                    validate_email(value)
+                        .map_err(|err| format!("Roster record {}: email: {err}", index + 1))?;
+                    Some(value.to_owned())
+                }
+            }
+            Some(_) => {
+                return Err(format!(
+                    "Roster record {}: email: Invalid email address",
+                    index + 1
+                ));
+            }
+        };
         roster.push(Member {
             id,
             name,
             squad,
             city,
             tz,
+            email,
             hours: Hours {
                 core_start: row.core_start.or_note(
                     "coreStart",
@@ -464,6 +530,7 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
             squad: member.squad.trim().to_owned(),
             city: member.city.trim().to_owned(),
             tz: member.tz.trim().to_owned(),
+            email: member.email.clone(),
             hours: member.hours.clone(),
         };
         if let Some(index) = target {
@@ -475,6 +542,10 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
             }
             roster[index] = Member {
                 id: current[index].id.clone(),
+                email: trimmed
+                    .email
+                    .clone()
+                    .or_else(|| current[index].email.clone()),
                 ..trimmed
             };
         } else {
@@ -507,8 +578,160 @@ mod tests {
             squad: "Design".into(),
             city: "_".into(),
             tz: "America/New_York".into(),
+            email: None,
             hours: Hours::default(),
         }
+    }
+
+    #[test]
+    fn email_validation_accepts_single_ascii_dot_atom_addresses() {
+        for email in [
+            "ada@example.com",
+            "O'Neil+calendar.team@sub-domain.example.org",
+            "a!#$%&'*+-/=?^_`{|}~@example.com",
+            "123@a-b.example",
+        ] {
+            assert!(validate_email(email).is_ok(), "{email:?}");
+        }
+        for email in [
+            "",
+            "ada",
+            "@example.com",
+            "ada@",
+            ".ada@example.com",
+            "ada.@example.com",
+            "ada..lovelace@example.com",
+            "ada@localhost",
+            "ada@.example.com",
+            "ada@example..com",
+            "ada@example.com.",
+            "ada@-example.com",
+            "ada@example-.com",
+            "ada@exam_ple.com",
+            "ada@example.com,other@example.com",
+            "Ada <ada@example.com>",
+            "ada(comment)@example.com",
+            "\"ada\"@example.com",
+            "ada @example.com",
+            "ada@example.com\n",
+            "ada\0@example.com",
+            "é@example.com",
+            "ada@éxample.com",
+            "ada@@example.com",
+        ] {
+            assert!(validate_email(email).is_err(), "{email:?}");
+        }
+        assert!(validate_email(&format!("{}@example.com", "a".repeat(64))).is_ok());
+        assert!(validate_email(&format!("{}@example.com", "a".repeat(65))).is_err());
+        assert!(validate_email(&format!("a@{}.com", "a".repeat(63))).is_ok());
+        assert!(validate_email(&format!("a@{}.com", "a".repeat(64))).is_err());
+        let longest = format!(
+            "{}@{}.{}.{}.{}",
+            "a".repeat(64),
+            "b".repeat(63),
+            "c".repeat(63),
+            "d".repeat(59),
+            "e"
+        );
+        assert_eq!(longest.len(), 254);
+        assert!(validate_email(&longest).is_ok());
+        assert!(validate_email(&format!("{longest}e")).is_err());
+    }
+
+    #[test]
+    fn email_import_and_serialization_are_backward_compatible() {
+        let hours = Hours::default();
+        let raw = br#"[{"id":"a","name":"Ada","tz":"UTC"},{"id":"b","name":"Bea","tz":"UTC","email":null},{"id":"c","name":"Cat","tz":"UTC","email":"   "},{"id":"d","name":"Dee","tz":"UTC","email":"  O'Neil+calendar@example.com  "}]"#;
+        let imported = parse_import(raw, &hours).unwrap();
+        assert!(
+            imported.roster[..3]
+                .iter()
+                .all(|member| member.email.is_none())
+        );
+        assert_eq!(
+            imported.roster[3].email.as_deref(),
+            Some("O'Neil+calendar@example.com")
+        );
+        assert!(imported.notes.iter().all(|note| !note.contains("email")));
+
+        let payload = export_roster(&imported.roster, &hours).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        assert!(json["roster"][0].get("email").is_none());
+        assert_eq!(json["roster"][3]["email"], "O'Neil+calendar@example.com");
+        assert_eq!(
+            parse_import(&payload, &hours).unwrap().roster,
+            imported.roster
+        );
+        let legacy = serde_json::to_vec(
+            &json!({"exportedAt": "2026-01-01T00:00:00Z", "roster": imported.roster}),
+        )
+        .unwrap();
+        assert_eq!(
+            parse_import(&legacy, &hours).unwrap().roster,
+            imported.roster
+        );
+        let legacy_row = json!({"id":"legacy", "name":"Ada", "tz":"UTC", "coreStart":"09:00", "coreEnd":"18:00", "stretchStart":"07:30", "stretchEnd":"21:00"});
+        let member: Member = serde_json::from_value(legacy_row.clone()).unwrap();
+        assert!(member.email.is_none());
+        assert!(
+            serde_json::to_value(&member)
+                .unwrap()
+                .get("email")
+                .is_none()
+        );
+        let mut null_row = legacy_row;
+        null_row["email"] = serde_json::Value::Null;
+        assert!(
+            serde_json::from_value::<Member>(null_row)
+                .unwrap()
+                .email
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn malformed_imported_emails_are_rejected_without_disclosure() {
+        let hours = Hours::default();
+        for value in [
+            json!("private@example.com,other@example.com"),
+            json!("private@example.com\n"),
+            json!(123),
+            json!({"address":"private@example.com"}),
+            json!(["private@example.com"]),
+        ] {
+            let input = serde_json::to_vec(&json!([{"id":"a", "name":"Ada", "tz":"UTC"}, {"id":"b", "name":"Bea", "tz":"UTC", "email": value}])).unwrap();
+            let err = parse_import(&input, &hours).unwrap_err();
+            assert_eq!(err, "Roster record 2: email: Invalid email address");
+            assert!(!err.contains("private@example.com"));
+        }
+        let mut bad = member("a", "Ada");
+        bad.email = Some("private@example.com,other@example.com".into());
+        assert_eq!(bad.validate().unwrap_err(), "email: Invalid email address");
+        assert!(export_roster(&[bad], &hours).is_err());
+    }
+
+    #[test]
+    fn merge_preserves_missing_email_and_updates_supplied_email() {
+        let mut current = member("original", "Ada");
+        current.email = Some("old@example.com".into());
+        let legacy = parse_import(
+            br#"[{"id":"legacy","name":"Ada","tz":"UTC"}]"#,
+            &Hours::default(),
+        )
+        .unwrap()
+        .roster;
+        let merged = plan_merge(std::slice::from_ref(&current), &legacy).unwrap();
+        assert_eq!(merged.roster[0].id, "original");
+        assert_eq!(merged.roster[0].email.as_deref(), Some("old@example.com"));
+        assert!(legacy[0].email.is_none());
+        let mut incoming = legacy[0].clone();
+        incoming.email = Some("new@example.com".into());
+        let merged = plan_merge(std::slice::from_ref(&current), &[incoming.clone()]).unwrap();
+        assert_eq!(merged.roster[0].email.as_deref(), Some("new@example.com"));
+        incoming.id = "new".into();
+        incoming.name = "Grace".into();
+        let merged = plan_merge(&[current], &[incoming]).unwrap();
+        assert_eq!(merged.roster[1].email.as_deref(), Some("new@example.com"));
     }
 
     #[test]

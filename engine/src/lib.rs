@@ -55,14 +55,14 @@ impl Totals {
         }
     }
 
-    fn add(&mut self, tier: Tier, weekend: bool, penalize_weekend: bool) {
+    fn add(&mut self, tier: Tier, weekend: bool) {
         match tier {
             Tier::Core => self.core += 1,
             Tier::Stretch => self.stretch += 1,
             Tier::Off => self.off += 1,
         }
         self.weekend += usize::from(weekend);
-        self.points += u128::from(contribution(tier, weekend, penalize_weekend));
+        self.points += u128::from(contribution(tier));
     }
 }
 
@@ -150,6 +150,9 @@ impl Windows {
     }
 
     fn tier(self, dt: DateTime) -> Tier {
+        if matches!(dt.weekday(), Weekday::Saturday | Weekday::Sunday) {
+            return Tier::Off;
+        }
         fn contains((start, end): (i32, i32), second: i32) -> bool {
             if start < end {
                 start <= second && second < end
@@ -196,7 +199,10 @@ impl Windows {
                 .min()
                 .unwrap();
             let next = cursor
-                .checked_add(SignedDuration::from_secs(i64::from(seconds)))
+                .checked_add(SignedDuration::new(
+                    i64::from(seconds),
+                    -dt.subsec_nanosecond(),
+                ))
                 .unwrap_or(Timestamp::MAX);
             let mut next = next.min(end);
             if let Some(transition) = transitions.peek().copied().filter(|&at| at <= next) {
@@ -212,16 +218,11 @@ impl Windows {
     }
 }
 
-fn contribution(tier: Tier, weekend: bool, penalize_weekend: bool) -> u8 {
-    let points = match tier {
+fn contribution(tier: Tier) -> u8 {
+    match tier {
         Tier::Core => 4,
         Tier::Stretch => 2,
         Tier::Off => 0,
-    };
-    if weekend && penalize_weekend {
-        points.min(1)
-    } else {
-        points
     }
 }
 
@@ -401,7 +402,7 @@ pub fn analyze(
     reference: &TimeZone,
     duration: u16,
     members: &[Member],
-    penalize_weekend: bool,
+    _penalize_weekend: bool,
     now: Timestamp,
 ) -> Result<Analysis, String> {
     if !matches!(duration, 30 | 60 | 90) {
@@ -456,9 +457,9 @@ pub fn analyze(
             let mut squads: BTreeMap<&str, SquadPeople> = BTreeMap::new();
             for item in &prepared {
                 let (tier, weekend) = item.windows.impact(&item.tz, start, end)?;
-                totals.add(tier, weekend, penalize_weekend);
+                totals.add(tier, weekend);
                 let (squad_totals, people) = squads.entry(&item.member.squad).or_default();
-                squad_totals.add(tier, weekend, penalize_weekend);
+                squad_totals.add(tier, weekend);
                 let start_dt = item.tz.to_datetime(start);
                 people.push((
                     item.member.id.clone(),
@@ -481,8 +482,8 @@ pub fn analyze(
                 .into_iter()
                 .map(|(name, (totals, mut people))| {
                     people.sort_by(|(id_a, a), (id_b, b)| {
-                        contribution(a.tier, a.weekend, penalize_weekend)
-                            .cmp(&contribution(b.tier, b.weekend, penalize_weekend))
+                        contribution(a.tier)
+                            .cmp(&contribution(b.tier))
                             .then_with(|| b.tier.cmp(&a.tier))
                             .then_with(|| a.name.cmp(&b.name))
                             .then_with(|| id_a.cmp(id_b))
@@ -677,6 +678,7 @@ mod tests {
             squad: squad.into(),
             city: String::new(),
             tz: tz.into(),
+            email: None,
             hours: Hours {
                 core_start: core.0.into(),
                 core_end: core.1.into(),
@@ -756,7 +758,7 @@ mod tests {
     }
 
     #[test]
-    fn weekend_midnight_is_half_open_and_capped() {
+    fn weekend_midnight_is_half_open() {
         let utc = zone("UTC").unwrap();
         let windows =
             Windows::parse(&member("A", "S", "UTC", ("23:00", "01:00"), ("23:00", "01:00")).hours)
@@ -769,14 +771,189 @@ mod tests {
             .impact(&utc, start, timestamp("2026-11-28T00:15:00Z"))
             .unwrap();
         assert_eq!(ending_midnight, (Tier::Core, false));
-        assert_eq!(crossing, (Tier::Core, true));
-        let mut capped = Totals::default();
-        capped.add(crossing.0, crossing.1, true);
-        assert_eq!(capped.score(), Some(25));
-        let mut uncapped = Totals::default();
-        uncapped.add(crossing.0, crossing.1, false);
-        assert_eq!(uncapped.score(), Some(100));
-        assert_eq!(uncapped.weekend, 1);
+        assert_eq!(crossing, (Tier::Off, true));
+        let mut totals = Totals::default();
+        totals.add(crossing.0, crossing.1);
+        assert_eq!(
+            (totals.core, totals.stretch, totals.off, totals.weekend),
+            (0, 0, 1, 1)
+        );
+        assert_eq!(totals.score(), Some(0));
+    }
+
+    #[test]
+    fn weekend_status_uses_each_members_local_day() {
+        let utc = zone("UTC").unwrap();
+        let london = member("London", "S", "UTC", ("09:00", "17:00"), ("08:00", "18:00"));
+        let tokyo = member(
+            "Tokyo",
+            "S",
+            "Asia/Tokyo",
+            ("00:00", "02:00"),
+            ("00:00", "02:00"),
+        );
+        let friday = timestamp("2026-11-27T16:00:00Z");
+        let saturday = timestamp("2026-11-28T09:00:00Z");
+        assert_eq!(current_status(&london, friday).unwrap().1, Tier::Core);
+        assert_eq!(current_status(&tokyo, friday).unwrap().1, Tier::Off);
+        assert_eq!(current_status(&london, saturday).unwrap().1, Tier::Off);
+        assert_eq!(
+            current_status_relative(&london, saturday, &utc).unwrap(),
+            ("Sat 09:00 ref time +00:00".into(), Tier::Off)
+        );
+        assert_eq!(
+            current_status(&london, timestamp("2026-11-29T08:30:00Z"))
+                .unwrap()
+                .1,
+            Tier::Off
+        );
+        assert_eq!(
+            current_status(&london, timestamp("2026-11-30T08:30:00Z"))
+                .unwrap()
+                .1,
+            Tier::Stretch
+        );
+        assert_eq!(
+            current_status(&london, timestamp("2026-11-30T09:00:00Z"))
+                .unwrap()
+                .1,
+            Tier::Core
+        );
+    }
+
+    #[test]
+    fn weekend_scoring_is_independent_of_legacy_flag() {
+        let utc = zone("UTC").unwrap();
+        let members = [
+            member("UTC", "A", "UTC", ("23:00", "01:00"), ("23:00", "01:00")),
+            member(
+                "Kathmandu",
+                "A",
+                "Asia/Kathmandu",
+                ("00:00", "09:00"),
+                ("00:00", "09:00"),
+            ),
+            member(
+                "New York",
+                "B",
+                "America/New_York",
+                ("18:00", "20:00"),
+                ("18:00", "20:00"),
+            ),
+        ];
+        let now = timestamp("2026-11-26T00:00:00Z");
+        let disabled = analyze(date(2026, 11, 27), &utc, 60, &members, false, now).unwrap();
+        let enabled = analyze(date(2026, 11, 27), &utc, 60, &members, true, now).unwrap();
+        assert_eq!(disabled.ranked, enabled.ranked);
+        for (a, b) in disabled.slots.iter().zip(&enabled.slots) {
+            assert_eq!(a.label, b.label);
+            assert_eq!(
+                summary(a.meeting.as_ref().unwrap(), "UTC", 60),
+                summary(b.meeting.as_ref().unwrap(), "UTC", 60)
+            );
+        }
+        let meeting = slot(&disabled, "23:30");
+        assert_eq!(
+            (
+                meeting.totals.core,
+                meeting.totals.stretch,
+                meeting.totals.off,
+                meeting.totals.weekend,
+                meeting.totals.score()
+            ),
+            (1, 0, 2, 2, Some(33))
+        );
+        assert_eq!(meeting.squads[0].name, "A");
+        assert_eq!(
+            (
+                meeting.squads[0].totals.off,
+                meeting.squads[0].totals.weekend,
+                meeting.squads[0].totals.score()
+            ),
+            (2, 2, Some(0))
+        );
+        assert!(
+            meeting.squads[0]
+                .members
+                .iter()
+                .all(|p| p.tier == Tier::Off && p.weekend)
+        );
+        assert_eq!(meeting.squads[1].name, "B");
+        assert_eq!(
+            (
+                meeting.squads[1].members[0].tier,
+                meeting.squads[1].members[0].weekend
+            ),
+            (Tier::Core, false)
+        );
+        let text = summary(meeting, "UTC", 60);
+        assert!(text.contains("Overall: 33% (Working 1, Stretch 0, Off-Hours 2, Weekend 2)"));
+        assert!(text.contains("A: 0% (2 people; Working 0, Stretch 0, Off-Hours 2, Weekend 2)"));
+        assert!(text.contains("— Off-Hours (weekend)"));
+        let ending = analyze(date(2026, 11, 27), &utc, 30, &members, false, now).unwrap();
+        let person = slot(&ending, "23:30").squads[0]
+            .members
+            .iter()
+            .find(|p| p.name == "UTC")
+            .unwrap();
+        assert_eq!((person.tier, person.weekend), (Tier::Core, false));
+    }
+
+    #[test]
+    fn weekend_boundaries_include_any_fraction_and_dst_date_jump() {
+        let windows =
+            Windows::parse(&member("A", "S", "UTC", ("23:00", "01:00"), ("23:00", "01:00")).hours)
+                .unwrap();
+        let utc = zone("UTC").unwrap();
+        let start = timestamp("2026-11-27T23:59:59.9Z");
+        let midnight = timestamp("2026-11-28T00:00:00Z");
+        assert_eq!(
+            windows.impact(&utc, start, midnight).unwrap(),
+            (Tier::Core, false)
+        );
+        assert_eq!(
+            windows
+                .impact(&utc, start, timestamp("2026-11-28T00:00:00.000000001Z"))
+                .unwrap(),
+            (Tier::Off, true)
+        );
+        assert_eq!(
+            windows.impact(&utc, midnight, midnight).unwrap(),
+            (Tier::Core, false)
+        );
+        assert_eq!(
+            windows
+                .impact(
+                    &utc,
+                    timestamp("2026-11-29T23:59:59.999999999Z"),
+                    timestamp("2026-11-30T00:00:00.000000001Z")
+                )
+                .unwrap(),
+            (Tier::Off, true)
+        );
+        assert_eq!(
+            windows
+                .impact(
+                    &utc,
+                    timestamp("2026-11-30T00:00:00Z"),
+                    timestamp("2026-11-30T00:00:01Z")
+                )
+                .unwrap(),
+            (Tier::Core, false)
+        );
+        let apia = zone("Pacific/Apia").unwrap();
+        let before = timestamp("2011-12-30T09:59:59.9Z");
+        let transition = timestamp("2011-12-30T10:00:00Z");
+        assert_eq!(
+            windows.impact(&apia, before, transition).unwrap(),
+            (Tier::Core, false)
+        );
+        assert_eq!(
+            windows
+                .impact(&apia, before, timestamp("2011-12-30T10:00:00.000000001Z"))
+                .unwrap(),
+            (Tier::Off, true)
+        );
     }
 
     #[test]
@@ -840,7 +1017,7 @@ mod tests {
 
     #[test]
     fn southern_dst_transitions_in_overnight_windows() {
-        for (name, start, transition, end, before, after, tier) in [
+        for (name, start, transition, end, before, after) in [
             (
                 "Australia/Sydney",
                 "2026-10-03T15:55:00Z",
@@ -848,7 +1025,6 @@ mod tests {
                 "2026-10-03T16:15:00Z",
                 "+10:00",
                 "+11:00",
-                Tier::Stretch,
             ),
             (
                 "Australia/Sydney",
@@ -857,7 +1033,6 @@ mod tests {
                 "2026-04-04T16:15:00Z",
                 "+11:00",
                 "+10:00",
-                Tier::Core,
             ),
             (
                 "America/Sao_Paulo",
@@ -866,7 +1041,6 @@ mod tests {
                 "2018-11-04T03:15:00Z",
                 "-03:00",
                 "-02:00",
-                Tier::Core,
             ),
         ] {
             let tz = zone(name).unwrap();
@@ -878,26 +1052,26 @@ mod tests {
             assert_eq!(offset_label(&tz, transition), after, "{name}");
             assert_eq!(
                 windows.impact(&tz, start, transition).unwrap(),
-                (Tier::Core, true),
+                (Tier::Off, true),
                 "{name}"
             );
             assert_eq!(
                 windows.impact(&tz, start, timestamp(end)).unwrap(),
-                (tier, true),
+                (Tier::Off, true),
                 "{name}"
             );
         }
     }
 
     #[test]
-    fn quarter_hour_midnight_weekend_cap_ranking() {
+    fn quarter_hour_midnight_weekend_ranking() {
         let utc = zone("UTC").unwrap();
         let m = member(
             "A",
             "S",
             "Asia/Kathmandu",
             ("00:15", "00:45"),
-            ("23:45", "00:45"),
+            ("23:15", "00:45"),
         );
         let windows = Windows::parse(&m.hours).unwrap();
         let kathmandu = zone(&m.tz).unwrap();
@@ -920,17 +1094,22 @@ mod tests {
             timestamp("2026-11-27T00:00:00Z"),
         )
         .unwrap();
+        let weekday = slot(&day, "17:30");
         let early = slot(&day, "18:00");
         let late = slot(&day, "18:30");
-        assert_eq!(early.squads[0].members[0].tier, Tier::Stretch);
-        assert_eq!(late.squads[0].members[0].tier, Tier::Core);
+        assert_eq!(weekday.squads[0].members[0].tier, Tier::Stretch);
+        assert_eq!(early.squads[0].members[0].tier, Tier::Off);
+        assert_eq!(late.squads[0].members[0].tier, Tier::Off);
         assert_eq!((early.totals.weekend, late.totals.weekend), (1, 1));
         assert_eq!(
-            (early.totals.score(), late.totals.score()),
-            (Some(25), Some(25))
+            (
+                weekday.totals.score(),
+                early.totals.score(),
+                late.totals.score()
+            ),
+            (Some(50), Some(0), Some(0))
         );
-        assert_eq!(day.slots[day.ranked[0]].label, "18:30");
-        assert_eq!(day.slots[day.ranked[1]].label, "18:00");
+        assert_eq!(day.slots[day.ranked[0]].label, "17:30");
     }
 
     #[test]
@@ -1397,26 +1576,25 @@ mod tests {
     #[test]
     fn rounded_scores_and_ranking_tiebreaks() {
         let mut one_eighth = Totals::default();
-        one_eighth.add(Tier::Core, false, false);
+        one_eighth.add(Tier::Core, false);
         for _ in 0..7 {
-            one_eighth.add(Tier::Off, false, false);
+            one_eighth.add(Tier::Off, false);
         }
         assert_eq!(one_eighth.score(), Some(13));
         let mut a = Totals::default();
         for _ in 0..2 {
-            a.add(Tier::Core, false, true);
+            a.add(Tier::Core, false);
         }
         for _ in 0..98 {
-            a.add(Tier::Off, false, true);
+            a.add(Tier::Off, false);
         }
         let mut b = Totals::default();
-        b.add(Tier::Core, false, true);
+        b.add(Tier::Core, false);
         for _ in 0..2 {
-            b.add(Tier::Stretch, false, true);
+            b.add(Tier::Stretch, false);
         }
-        b.add(Tier::Stretch, true, true);
-        for _ in 0..96 {
-            b.add(Tier::Off, false, true);
+        for _ in 0..97 {
+            b.add(Tier::Off, false);
         }
         assert_eq!((a.score(), b.score()), (Some(2), Some(2)));
         let meeting = |totals, start| Meeting {
@@ -1431,13 +1609,13 @@ mod tests {
         assert!(compare_meetings(&meeting(a.clone(), late), &meeting(b, early)).is_lt());
         assert!(compare_meetings(&meeting(a.clone(), early), &meeting(a, late)).is_lt());
         let mut fewer_off = Totals::default();
-        fewer_off.add(Tier::Core, true, true);
-        fewer_off.add(Tier::Stretch, true, true);
+        fewer_off.add(Tier::Stretch, false);
+        fewer_off.add(Tier::Off, false);
         let mut more_off = Totals::default();
-        more_off.add(Tier::Core, false, true);
-        more_off.add(Tier::Off, false, true);
-        more_off.add(Tier::Off, false, true);
-        more_off.add(Tier::Off, false, true);
+        for _ in 0..2 {
+            more_off.add(Tier::Stretch, false);
+            more_off.add(Tier::Off, false);
+        }
         assert_eq!((fewer_off.score(), more_off.score()), (Some(25), Some(25)));
         assert!(compare_meetings(&meeting(fewer_off, late), &meeting(more_off, early)).is_lt());
     }

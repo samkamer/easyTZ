@@ -588,6 +588,7 @@ fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
 fn fictional_roster(hours: Hours) -> Vec<Member> {
     vec![
         Member {
+            email: None,
             id: "demo-river".to_owned(),
             name: "River Example".to_owned(),
             squad: "Fictional Aurora".to_owned(),
@@ -596,6 +597,7 @@ fn fictional_roster(hours: Hours) -> Vec<Member> {
             hours: hours.clone(),
         },
         Member {
+            email: None,
             id: "demo-sky".to_owned(),
             name: "Sky Example".to_owned(),
             squad: "Fictional Aurora".to_owned(),
@@ -604,6 +606,7 @@ fn fictional_roster(hours: Hours) -> Vec<Member> {
             hours: hours.clone(),
         },
         Member {
+            email: None,
             id: "demo-indigo".to_owned(),
             name: "Indigo Example".to_owned(),
             squad: "Fictional Borealis".to_owned(),
@@ -612,6 +615,49 @@ fn fictional_roster(hours: Hours) -> Vec<Member> {
             hours,
         },
     ]
+}
+
+fn edited_calendar_email(saved: Option<&str>, input: &str, remove: bool) -> Option<String> {
+    match (remove, input.trim()) {
+        (true, _) => None,
+        (false, "") => saved.map(str::to_owned),
+        (false, replacement) => Some(replacement.to_owned()),
+    }
+}
+
+fn calendar_email_controls(
+    has_saved_email: bool,
+) -> (adw::PreferencesGroup, adw::EntryRow, adw::SwitchRow) {
+    let group = adw::PreferencesGroup::builder()
+        .title("Calendar email")
+        .description(if has_saved_email {
+            "An email address is saved. It is only shown in calendar drafts. Leave this field blank to keep the saved address."
+        } else {
+            "Optional. Used only when preparing a calendar draft."
+        })
+        .build();
+    let email = preference_input(
+        if has_saved_email {
+            "New email address"
+        } else {
+            "Email address"
+        },
+        "",
+    );
+    email.set_input_purpose(gtk::InputPurpose::Email);
+    email.set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
+    let remove = adw::SwitchRow::builder()
+        .title("Remove saved email on save")
+        .visible(has_saved_email)
+        .build();
+    remove
+        .bind_property("active", &email, "sensitive")
+        .invert_boolean()
+        .sync_create()
+        .build();
+    group.add(&email);
+    group.add(&remove);
+    (group, email, remove)
 }
 
 fn show_member_editor(
@@ -623,6 +669,7 @@ fn show_member_editor(
     let member = existing.unwrap_or_else(|| {
         let data = controller.data.borrow();
         Member {
+            email: None,
             id: next_member_id(&data.roster),
             name: String::new(),
             squad: String::new(),
@@ -634,6 +681,7 @@ fn show_member_editor(
     let name = preference_input("Full name", &member.name);
     let squad = preference_input("Squad", &member.squad);
     let city = preference_input("City or label (optional)", &member.city);
+    let (calendar_group, email, remove_email) = calendar_email_controls(member.email.is_some());
     let mut zones: Vec<String> = zone_names().map(str::to_owned).collect();
     if !zones.iter().any(|zone| zone == &member.tz) {
         zones.push(member.tz.clone());
@@ -678,6 +726,7 @@ fn show_member_editor(
     let form = gtk::Box::new(gtk::Orientation::Vertical, 16);
     set_margins(&form, 18);
     form.append(&details_group);
+    form.append(&calendar_group);
     form.append(&hours_group);
     form.append(&status);
     let scrolled = gtk::ScrolledWindow::builder()
@@ -728,6 +777,11 @@ fn show_member_editor(
                 return;
             };
             let candidate = Member {
+                email: edited_calendar_email(
+                    original.email.as_deref(),
+                    &email.text(),
+                    remove_email.is_active(),
+                ),
                 id: original.id.clone(),
                 name: name.text().trim().to_owned(),
                 squad: squad.text().trim().to_owned(),
@@ -1053,6 +1107,39 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
 
 fn choose_export(controller: &Rc<RosterController>) {
     let data = controller.data.borrow().clone();
+    if !data.roster.iter().any(|member| member.email.is_some()) {
+        save_export(controller, data);
+        return;
+    }
+
+    let include_email = gtk::CheckButton::with_label("Include calendar email addresses");
+    let dialog = adw::AlertDialog::builder()
+        .heading("Export roster")
+        .body("This roster contains calendar email addresses. Include them only if you intend to share them. The exported JSON is not encrypted by EasyTZ.")
+        .extra_child(&include_email)
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("continue", "Continue to export");
+    dialog.set_close_response("cancel");
+    dialog.connect_response(Some("continue"), {
+        let controller = Rc::downgrade(controller);
+        move |_, _| {
+            let Some(controller) = controller.upgrade() else {
+                return;
+            };
+            let mut data = data.clone();
+            if !include_email.is_active() {
+                for member in &mut data.roster {
+                    member.email = None;
+                }
+            }
+            save_export(&controller, data);
+        }
+    });
+    dialog.present(Some(&controller.parent));
+}
+
+fn save_export(controller: &Rc<RosterController>, data: Data) {
     let bytes = match export_roster(&data.roster, &data.prefs.default_hours) {
         Ok(bytes) => bytes,
         Err(error) => {
@@ -1149,12 +1236,6 @@ pub fn show_settings(
         })
         .build();
     planning.add(&duration);
-    let weekend = adw::SwitchRow::builder()
-        .title("Penalize local weekends")
-        .subtitle("Cap fairness for attendees whose meeting touches Saturday or Sunday")
-        .active(data.prefs.penalize_weekend)
-        .build();
-    planning.add(&weekend);
 
     let appearance = adw::PreferencesGroup::builder()
         .title("Appearance and roster")
@@ -1285,7 +1366,6 @@ pub fn show_settings(
         let reference = reference.clone();
         let zones = Rc::new(zones);
         let duration = duration.clone();
-        let weekend = weekend.clone();
         let theme = theme.clone();
         let roster_view = roster_view.clone();
         let flat_sort = flat_sort.clone();
@@ -1302,7 +1382,6 @@ pub fn show_settings(
                 90 => 2,
                 _ => 1,
             });
-            weekend.set_active(data.prefs.penalize_weekend);
             theme.set_selected(match data.prefs.theme.as_str() {
                 "light" => 1,
                 "dark" => 2,
@@ -1335,7 +1414,6 @@ pub fn show_settings(
         let sync_controls = sync_controls.clone();
         let reference = reference.clone();
         let duration = duration.clone();
-        let weekend = weekend.clone();
         let theme = theme.clone();
         let roster_view = roster_view.clone();
         let flat_sort = flat_sort.clone();
@@ -1357,7 +1435,6 @@ pub fn show_settings(
                 2 => 90,
                 _ => 60,
             };
-            data.prefs.penalize_weekend = weekend.is_active();
             data.prefs.theme = match theme.selected() {
                 1 => "light",
                 2 => "dark",
@@ -1391,10 +1468,6 @@ pub fn show_settings(
     duration.connect_selected_notify({
         let apply = apply_pref.clone();
         move |_| apply("Meeting duration updated")
-    });
-    weekend.connect_active_notify({
-        let apply = apply_pref.clone();
-        move |_| apply("Weekend penalty preference updated")
     });
     theme.connect_selected_notify({
         let apply = apply_pref.clone();
@@ -1618,7 +1691,38 @@ fn set_margins(widget: &impl IsA<gtk::Widget>, margin: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::hours_validation_label;
+    use super::{calendar_email_controls, edited_calendar_email, hours_validation_label};
+    use adw::prelude::*;
+
+    #[test]
+    fn calendar_email_is_kept_replaced_or_explicitly_removed() {
+        let saved = Some("saved@example.org");
+        assert_eq!(edited_calendar_email(saved, "  ", false).as_deref(), saved);
+        assert_eq!(edited_calendar_email(None, "", false), None);
+        assert_eq!(
+            edited_calendar_email(saved, "  new@example.org ", false).as_deref(),
+            Some("new@example.org")
+        );
+        assert_eq!(edited_calendar_email(saved, "new@example.org", true), None);
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn calendar_email_editor_does_not_populate_saved_address() {
+        adw::init().unwrap();
+        let (_, new_email, new_remove) = calendar_email_controls(false);
+        assert!(new_email.text().is_empty());
+        assert!(!new_remove.is_visible());
+
+        let (_, email, remove) = calendar_email_controls(true);
+        assert!(email.text().is_empty());
+        assert!(remove.is_visible());
+        assert!(email.is_sensitive());
+        remove.set_active(true);
+        assert!(!email.is_sensitive());
+        remove.set_active(false);
+        assert!(email.is_sensitive());
+    }
 
     #[test]
     fn working_hour_errors_use_display_labels() {
