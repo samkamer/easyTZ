@@ -6,6 +6,8 @@ use easytz_engine::Analysis;
 use gtk::cairo;
 use jiff::Timestamp;
 
+use crate::theme::{self, Rgba};
+
 const PAD_X: f64 = 8.0;
 const PAD_TOP: f64 = 16.0;
 const AXIS_HEIGHT: f64 = 18.0;
@@ -33,7 +35,9 @@ struct HeatmapState {
 }
 
 pub struct Heatmap {
+    overlay: gtk::Overlay,
     area: gtk::DrawingArea,
+    empty_label: gtk::Label,
     state: Rc<RefCell<HeatmapState>>,
 }
 
@@ -49,13 +53,29 @@ impl Heatmap {
         let area = gtk::DrawingArea::new();
         area.set_hexpand(true);
         area.set_content_height(96);
-        area.set_content_width(320);
+        area.set_content_width(240);
         area.set_focusable(true);
         area.set_has_tooltip(true);
         area.set_accessible_role(gtk::AccessibleRole::Slider);
         area.update_property(&[gtk::accessible::Property::Label(
             "24-hour meeting availability heatmap",
         )]);
+
+        let empty_label = gtk::Label::builder()
+            .label("Select teammates to view the 24-hour availability heatmap")
+            .wrap(true)
+            .justify(gtk::Justification::Center)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .margin_start(12)
+            .margin_end(12)
+            .can_target(false)
+            .build();
+        empty_label.add_css_class("dim-label");
+        let overlay = gtk::Overlay::new();
+        overlay.set_hexpand(true);
+        overlay.set_child(Some(&area));
+        overlay.add_overlay(&empty_label);
 
         area.set_draw_func({
             let state = state.clone();
@@ -70,7 +90,16 @@ impl Heatmap {
             }
         });
 
-        adw::StyleManager::default().connect_dark_notify({
+        let style = adw::StyleManager::default();
+        style.connect_dark_notify({
+            let area_weak = area.downgrade();
+            move |_| {
+                if let Some(area) = area_weak.upgrade() {
+                    area.queue_draw();
+                }
+            }
+        });
+        style.connect_high_contrast_notify({
             let area_weak = area.downgrade();
             move |_| {
                 if let Some(area) = area_weak.upgrade() {
@@ -222,11 +251,29 @@ impl Heatmap {
         });
         area.add_controller(keys);
 
-        Self { area, state }
+        Self {
+            overlay,
+            area,
+            empty_label,
+            state,
+        }
     }
 
-    pub fn widget(&self) -> &gtk::DrawingArea {
-        &self.area
+    pub fn widget(&self) -> &gtk::Overlay {
+        &self.overlay
+    }
+
+    pub fn set_compact(&self, compact: bool) {
+        self.area.set_content_height(if compact { 76 } else { 96 });
+    }
+
+    pub fn set_slate(&self, slate: bool) {
+        if slate {
+            self.area.add_css_class("slate-heatmap");
+        } else {
+            self.area.remove_css_class("slate-heatmap");
+        }
+        self.area.queue_draw();
     }
 
     pub fn update(&self, analysis: Option<&Analysis>, selected: Option<usize>, duration: u16) {
@@ -283,7 +330,9 @@ impl Heatmap {
                 format!("{} (unscored)", bar.local_range)
             }
         });
+        let empty = st.bars.is_empty();
         drop(st);
+        self.empty_label.set_visible(empty);
         self.area.update_property(&[
             gtk::accessible::Property::ValueMin(0.0),
             gtk::accessible::Property::ValueMax(max_val),
@@ -334,56 +383,111 @@ fn span_indices(bars: &[Bar], start_idx: usize, duration: u16) -> Vec<usize> {
     }
 }
 
+#[allow(deprecated)]
+fn lookup_rgba(widget: &gtk::DrawingArea, name: &str, fallback: Rgba) -> Rgba {
+    widget
+        .style_context()
+        .lookup_color(name)
+        .map(|c| {
+            Rgba(
+                f64::from(c.red()),
+                f64::from(c.green()),
+                f64::from(c.blue()),
+                f64::from(c.alpha()),
+            )
+        })
+        .unwrap_or(fallback)
+}
+
 fn draw_heatmap(
-    _widget: &gtk::DrawingArea,
+    widget: &gtk::DrawingArea,
     cr: &cairo::Context,
     width: f64,
     height: f64,
     state: &HeatmapState,
 ) {
-    let dark = adw::StyleManager::default().is_dark();
-    let track_bg = if dark {
-        (0.11, 0.14, 0.20, 1.0)
+    let style = adw::StyleManager::default();
+    let dark = style.is_dark();
+    let high_contrast = style.is_high_contrast();
+    let slate = widget.has_css_class("slate-heatmap") && !high_contrast;
+    let palette = theme::palette(dark || slate, high_contrast);
+
+    let fg = if slate {
+        Rgba(0.945, 0.961, 0.976, 1.0)
     } else {
-        (0.94, 0.96, 0.98, 1.0)
+        lookup_rgba(
+            widget,
+            "window_fg_color",
+            if dark {
+                Rgba(0.95, 0.95, 0.95, 1.0)
+            } else {
+                Rgba(0.12, 0.12, 0.12, 1.0)
+            },
+        )
     };
-    let slot_bg = if dark {
-        (0.17, 0.21, 0.29, 1.0)
+    let track_bg = if slate {
+        Rgba(0.102, 0.137, 0.200, 1.0)
     } else {
-        (0.86, 0.89, 0.93, 1.0)
+        lookup_rgba(
+            widget,
+            "window_bg_color",
+            if dark {
+                Rgba(0.14, 0.14, 0.14, 1.0)
+            } else {
+                Rgba(0.96, 0.96, 0.96, 1.0)
+            },
+        )
     };
-    let border_col = if dark {
-        (0.24, 0.30, 0.40, 1.0)
+    let slot_bg = if slate {
+        Rgba(0.141, 0.188, 0.275, 1.0)
     } else {
-        (0.75, 0.80, 0.86, 1.0)
+        Rgba(fg.0, fg.1, fg.2, if dark { 0.10 } else { 0.08 })
     };
-    let accent = if dark {
-        (0.22, 0.74, 0.97, 1.0)
+    let border_col = if slate {
+        Rgba(0.149, 0.196, 0.282, 1.0)
     } else {
-        (0.01, 0.52, 0.78, 1.0)
+        Rgba(
+            fg.0,
+            fg.1,
+            fg.2,
+            if high_contrast {
+                0.48
+            } else if dark {
+                0.18
+            } else {
+                0.16
+            },
+        )
     };
-    let text_muted = if dark {
-        (0.62, 0.68, 0.78, 1.0)
+    let accent = if slate {
+        Rgba(0.220, 0.741, 0.973, 1.0)
     } else {
-        (0.35, 0.42, 0.50, 1.0)
+        lookup_rgba(
+            widget,
+            "accent_bg_color",
+            if dark {
+                Rgba(0.914, 0.329, 0.125, 1.0)
+            } else {
+                Rgba(0.847, 0.282, 0.094, 1.0)
+            },
+        )
     };
+    let accent_fg = if slate {
+        Rgba(0.024, 0.063, 0.110, 1.0)
+    } else {
+        lookup_rgba(widget, "accent_fg_color", Rgba(1.0, 1.0, 1.0, 1.0))
+    };
+    let text_muted = Rgba(fg.0, fg.1, fg.2, palette.dim_opacity);
 
     rounded_rect(cr, 0.5, 0.5, width - 1.0, height - 1.0, 8.0);
     cr.set_source_rgba(track_bg.0, track_bg.1, track_bg.2, track_bg.3);
     let _ = cr.fill_preserve();
     cr.set_source_rgba(border_col.0, border_col.1, border_col.2, border_col.3);
-    cr.set_line_width(1.0);
+    cr.set_line_width(if high_contrast { 1.5 } else { 1.0 });
     let _ = cr.stroke();
 
     let count = state.bars.len();
     if count == 0 {
-        cr.set_source_rgba(text_muted.0, text_muted.1, text_muted.2, text_muted.3);
-        cr.set_font_size(12.0);
-        let msg = "Select teammates to view the 24-hour availability heatmap";
-        if let Ok(ext) = cr.text_extents(msg) {
-            cr.move_to((width - ext.width()) / 2.0, height / 2.0 + 4.0);
-            let _ = cr.show_text(msg);
-        }
         return;
     }
 
@@ -418,14 +522,14 @@ fn draw_heatmap(
         let cur_h = if in_sel { bar_h + 2.0 } else { bar_h };
 
         rounded_rect(cr, x, bar_y, w, cur_h, 2.5);
-        cr.set_source_rgba(slot_bg.0, slot_bg.1, slot_bg.2, alpha);
+        cr.set_source_rgba(slot_bg.0, slot_bg.1, slot_bg.2, slot_bg.3 * alpha);
         let _ = cr.fill();
 
         if bar.start.is_none() {
             cr.save().ok();
             rounded_rect(cr, x, bar_y, w, cur_h, 2.5);
             cr.clip();
-            cr.set_source_rgba(text_muted.0, text_muted.1, text_muted.2, 0.35 * alpha);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.36 * alpha);
             cr.set_line_width(1.2);
             let mut offset = -cur_h;
             while offset < w + cur_h {
@@ -450,19 +554,22 @@ fn draw_heatmap(
                 let mut y = bar_y + cur_h;
                 if core_h > 0.0 {
                     y -= core_h;
-                    cr.set_source_rgba(0.063, 0.725, 0.506, alpha);
+                    let c = palette.working_bar;
+                    cr.set_source_rgba(c.0, c.1, c.2, c.3 * alpha);
                     cr.rectangle(x, y, w, core_h);
                     let _ = cr.fill();
                 }
                 if stretch_h > 0.0 {
                     y -= stretch_h;
-                    cr.set_source_rgba(0.961, 0.620, 0.043, 0.90 * alpha);
+                    let c = palette.stretch_bar;
+                    cr.set_source_rgba(c.0, c.1, c.2, c.3 * alpha);
                     cr.rectangle(x, y, w, stretch_h);
                     let _ = cr.fill();
                 }
                 if off_h > 0.0 {
                     y -= off_h;
-                    cr.set_source_rgba(0.882, 0.114, 0.282, 0.60 * alpha);
+                    let c = palette.off_bar;
+                    cr.set_source_rgba(c.0, c.1, c.2, c.3 * alpha);
                     cr.rectangle(x, y, w, off_h);
                     let _ = cr.fill();
                 }
@@ -472,28 +579,24 @@ fn draw_heatmap(
 
         if in_hov && !in_sel {
             rounded_rect(cr, x + 0.5, bar_y + 0.5, w - 1.0, cur_h - 1.0, 2.5);
-            cr.set_source_rgba(text_muted.0, text_muted.1, text_muted.2, 0.9);
+            cr.set_source_rgba(fg.0, fg.1, fg.2, 0.72);
             cr.set_line_width(1.5);
             let _ = cr.stroke();
         }
         if in_sel {
             rounded_rect(cr, x + 0.5, bar_y + 0.5, w - 1.0, cur_h - 1.0, 2.5);
             cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
-            cr.set_line_width(2.0);
+            cr.set_line_width(2.2);
             let _ = cr.stroke();
         }
         if bar.is_now {
-            let marker_w = w.max(22.0);
-            let marker_x = (x + w / 2.0 - marker_w / 2.0).clamp(2.0, width - marker_w - 2.0);
+            let marker_w = w.max(24.0);
+            let max_x = (width - marker_w - 2.0).max(2.0);
+            let marker_x = (x + w / 2.0 - marker_w / 2.0).clamp(2.0, max_x);
             rounded_rect(cr, marker_x, 2.0, marker_w, 12.0, 3.0);
             cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
             let _ = cr.fill();
-            cr.set_source_rgba(
-                if dark { 0.04 } else { 1.0 },
-                if dark { 0.08 } else { 1.0 },
-                if dark { 0.12 } else { 1.0 },
-                1.0,
-            );
+            cr.set_source_rgba(accent_fg.0, accent_fg.1, accent_fg.2, 1.0);
             cr.set_font_size(8.5);
             if let Ok(ext) = cr.text_extents("NOW") {
                 cr.move_to(marker_x + (marker_w - ext.width()) / 2.0, 11.0);
@@ -503,7 +606,7 @@ fn draw_heatmap(
     }
 
     let axis_y = PAD_TOP + bar_h + 13.0;
-    cr.set_source_rgba(text_muted.0, text_muted.1, text_muted.2, 0.95);
+    cr.set_source_rgba(text_muted.0, text_muted.1, text_muted.2, text_muted.3);
     cr.set_font_size(10.0);
     let every_hours = if width >= 760.0 {
         1

@@ -436,15 +436,23 @@ impl RosterController {
                 controller.change_selection(selected, "Scored cohort updated");
             }
         });
+        check.add_css_class("roster-member-name");
         let clock_prefix = reference
             .and_then(|reference| current_status_relative(member, self.instant, reference).ok())
             .map_or_else(String::new, |(clock, _)| format!("{clock} · "));
-        let details = gtk::Label::builder()
+        let primary_meta = gtk::Label::builder()
             .label(format!(
-                "{clock_prefix}{} · {} · {} · Working {}–{} · Stretch {}–{}",
-                member.squad,
+                "{clock_prefix}{} · {}",
                 member.city_label(),
-                member.tz,
+                member.tz.replace('_', " ")
+            ))
+            .xalign(0.0)
+            .wrap(true)
+            .build();
+        primary_meta.add_css_class("roster-member-clock");
+        let hours_meta = gtk::Label::builder()
+            .label(format!(
+                "Working {}–{} · Stretch {}–{}",
                 member.hours.core_start,
                 member.hours.core_end,
                 member.hours.stretch_start,
@@ -453,15 +461,18 @@ impl RosterController {
             .xalign(0.0)
             .wrap(true)
             .build();
-        details.add_css_class("dim-label");
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        hours_meta.add_css_class("roster-member-hours");
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
         text.set_hexpand(true);
         text.append(&check);
-        text.append(&details);
+        text.append(&primary_meta);
+        text.append(&hours_meta);
         let edit = gtk::Button::builder()
             .icon_name("document-edit-symbolic")
             .tooltip_text(format!("Edit {}", member.name))
+            .valign(gtk::Align::Center)
             .build();
+        edit.add_css_class("flat");
         edit.update_property(&[gtk::accessible::Property::Label(&format!(
             "Edit {}",
             member.name
@@ -469,12 +480,14 @@ impl RosterController {
         let remove = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
             .tooltip_text(format!("Remove {}", member.name))
+            .valign(gtk::Align::Center)
             .build();
+        remove.add_css_class("flat");
+        remove.add_css_class("roster-remove-btn");
         remove.update_property(&[gtk::accessible::Property::Label(&format!(
             "Remove {}",
             member.name
         ))]);
-        remove.add_css_class("destructive-action");
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         controls.append(&edit);
         controls.append(&remove);
@@ -861,6 +874,7 @@ fn show_member_editor(
             }
         }
     });
+    inherit_theme(&dialog, parent);
     dialog.present(Some(parent));
 }
 
@@ -1102,6 +1116,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             );
         }
     });
+    inherit_theme(&dialog, parent);
     dialog.present(Some(parent));
 }
 
@@ -1136,6 +1151,7 @@ fn choose_export(controller: &Rc<RosterController>) {
             save_export(&controller, data);
         }
     });
+    inherit_theme(&dialog, &controller.parent);
     dialog.present(Some(&controller.parent));
 }
 
@@ -1243,10 +1259,16 @@ pub fn show_settings(
     page.add(&appearance);
     let theme = adw::ComboRow::builder()
         .title("Theme")
-        .model(&string_list(&["System", "Light", "Dark"]))
+        .model(&string_list(&[
+            "EasyTZ Slate",
+            "System",
+            "GNOME Light",
+            "GNOME Dark",
+        ]))
         .selected(match data.prefs.theme.as_str() {
-            "light" => 1,
-            "dark" => 2,
+            "system" => 1,
+            "light" => 2,
+            "dark" => 3,
             _ => 0,
         })
         .build();
@@ -1383,8 +1405,9 @@ pub fn show_settings(
                 _ => 1,
             });
             theme.set_selected(match data.prefs.theme.as_str() {
-                "light" => 1,
-                "dark" => 2,
+                "system" => 1,
+                "light" => 2,
+                "dark" => 3,
                 _ => 0,
             });
             roster_view.set_selected(match data.prefs.roster_view.as_str() {
@@ -1436,9 +1459,10 @@ pub fn show_settings(
                 _ => 60,
             };
             data.prefs.theme = match theme.selected() {
-                1 => "light",
-                2 => "dark",
-                _ => "system",
+                1 => "system",
+                2 => "light",
+                3 => "dark",
+                _ => "slate",
             }
             .to_owned();
             data.prefs.roster_view = match roster_view.selected() {
@@ -1648,6 +1672,14 @@ fn next_member_id(roster: &[Member]) -> String {
     }
 }
 
+fn inherit_theme(dialog: &impl IsA<gtk::Widget>, parent: &impl IsA<gtk::Widget>) {
+    if parent.has_css_class("theme-slate") {
+        dialog.add_css_class("theme-slate");
+    } else {
+        dialog.remove_css_class("theme-slate");
+    }
+}
+
 fn confirm(
     parent: &impl IsA<gtk::Widget>,
     heading: &str,
@@ -1673,6 +1705,7 @@ fn confirm(
             callback();
         }
     });
+    inherit_theme(&dialog, parent);
     dialog.present(Some(parent));
 }
 

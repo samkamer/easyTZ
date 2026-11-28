@@ -46,7 +46,7 @@ impl Default for Prefs {
             duration: 60,
             penalize_weekend: true,
             default_hours: Hours::default(),
-            theme: "system".to_owned(),
+            theme: "slate".to_owned(),
             indicator: true,
             background: false,
             roster_view: "zone".to_owned(),
@@ -137,8 +137,11 @@ fn validate(data: &Data) -> Result<(), String> {
         .default_hours
         .validate()
         .map_err(|error| format!("Invalid default hours: {error}"))?;
-    if !matches!(data.prefs.theme.as_str(), "system" | "light" | "dark") {
-        return Err("Theme must be system, light, or dark".to_owned());
+    if !matches!(
+        data.prefs.theme.as_str(),
+        "slate" | "system" | "light" | "dark"
+    ) {
+        return Err("Theme must be slate, system, light, or dark".to_owned());
     }
     if !matches!(data.prefs.roster_view.as_str(), "zone" | "squad" | "flat") {
         return Err("Roster view must be zone, squad, or flat".to_owned());
@@ -237,6 +240,7 @@ mod tests {
         assert!(data.roster.is_empty());
         assert_eq!(data.prefs.duration, 60);
         assert!(data.prefs.penalize_weekend);
+        assert_eq!(data.prefs.theme, "slate");
         assert!(data.prefs.indicator);
         assert!(!data.prefs.background);
         fs::remove_dir_all(directory).unwrap();

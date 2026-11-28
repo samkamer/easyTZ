@@ -2,6 +2,7 @@ mod calendar;
 mod heatmap;
 mod roster_view;
 mod storage;
+mod theme;
 mod tray;
 
 use std::cell::{Cell, RefCell};
@@ -29,79 +30,49 @@ const MIN_WINDOW_WIDTH: i32 = 360;
 const STACKED_WIDTH: f64 = 840.0;
 const COMPACT_WIDTH: f64 = 540.0;
 const APP_LOGO_SVG: &[u8] = include_bytes!("../io.github.samkamer.EasyTZ.svg");
-const APP_CSS: &str = "
-.metric-tile {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background-color: alpha(currentColor, 0.05);
+
+fn install_stylesheet(app: &Rc<App>) {
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    let weak = Rc::downgrade(app);
+    let reload = {
+        let provider = provider.clone();
+        move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let style = adw::StyleManager::default();
+            let theme_name = app.state.borrow().data.prefs.theme.clone();
+            let slate = theme::is_slate(&theme_name, style.is_high_contrast());
+            if slate {
+                app.widgets.window.add_css_class("theme-slate");
+            } else {
+                app.widgets.window.remove_css_class("theme-slate");
+            }
+            app.widgets.heatmap.set_slate(slate);
+            provider.load_from_string(&theme::stylesheet(
+                &theme_name,
+                style.is_dark(),
+                style.is_high_contrast(),
+            ));
+        }
+    };
+    *app.reload_css.borrow_mut() = Some(Rc::new(reload.clone()));
+    reload();
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let style = adw::StyleManager::default();
+    style.connect_dark_notify({
+        let reload = reload.clone();
+        move |_| reload()
+    });
+    style.connect_high_contrast_notify(move |_| reload());
 }
-.metric-core {
-  background-color: rgba(16, 185, 129, 0.14);
-}
-.metric-stretch {
-  background-color: rgba(245, 158, 11, 0.15);
-}
-.metric-off {
-  background-color: rgba(225, 29, 72, 0.13);
-}
-.hero-time-big {
-  font-family: monospace;
-  font-size: 1.55em;
-  font-weight: 700;
-  color: @accent_color;
-}
-.participants-panel {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background-color: alpha(currentColor, 0.035);
-}
-.impact-group-row row.header label.title {
-  font-size: 0.95em;
-  font-weight: 500;
-}
-.impact-person label.title {
-  font-size: 1.12em;
-  font-weight: 700;
-}
-.impact-person label.subtitle {
-  font-size: 1em;
-  opacity: 0.85;
-}
-.tier-pill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.85em;
-  font-weight: 700;
-}
-.tier-core {
-  background-color: rgba(16, 185, 129, 0.18);
-  color: #10b981;
-}
-.tier-stretch {
-  background-color: rgba(245, 158, 11, 0.20);
-  color: #d97706;
-}
-.tier-off {
-  background-color: rgba(225, 29, 72, 0.16);
-  color: #e11d48;
-}
-.tier-wknd {
-  background-color: rgba(168, 85, 247, 0.18);
-  color: #a855f7;
-}
-.legend-swatch {
-  min-width: 10px;
-  min-height: 10px;
-  border-radius: 2px;
-}
-.swatch-core { background-color: #10b981; }
-.swatch-stretch { background-color: #f59e0b; }
-.swatch-off { background-color: rgba(225, 29, 72, 0.65); }
-.swatch-gap { background-color: alpha(currentColor, 0.22); }
-.planner-card {
-  padding: 14px 16px;
-}
-";
 
 thread_local! {
     static INSTANCE: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -163,7 +134,10 @@ struct App {
     background_hold: RefCell<Option<gio::ApplicationHoldGuard>>,
     roster_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     settings_dialog: RefCell<Option<glib::WeakRef<adw::PreferencesDialog>>>,
+    quick_window: RefCell<Option<glib::WeakRef<adw::Window>>>,
+    calendar_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     squad_checks: RefCell<BTreeMap<String, gtk::CheckButton>>,
+    reload_css: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 fn main() -> glib::ExitCode {
@@ -254,16 +228,6 @@ impl App {
             collapsed_impact_groups: BTreeSet::new(),
         };
 
-        if let Some(display) = gdk::Display::default() {
-            let provider = gtk::CssProvider::new();
-            provider.load_from_string(APP_CSS);
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
-
         let window = adw::ApplicationWindow::builder()
             .application(&application)
             .title("EasyTZ")
@@ -316,7 +280,7 @@ impl App {
         squad_flow.set_max_children_per_line(4);
         squad_flow.set_column_spacing(8);
         squad_flow.set_row_spacing(8);
-        squad_flow.set_homogeneous(true);
+        squad_flow.set_homogeneous(false);
         let selection_label = wrapping_label("");
         selection_label.add_css_class("dim-label");
         let selection_actions = horizontal_box(8);
@@ -354,7 +318,6 @@ impl App {
                 upgrade(&weak, |app| select_slot(app, idx));
             }
         });
-        heatmap.widget().set_content_width(240);
         let timeline = gtk::DropDown::new(None::<gtk::StringList>, None::<gtk::Expression>);
         compact_dropdown(&timeline);
         timeline.update_property(&[gtk::accessible::Property::Label("Half-hour start")]);
@@ -412,12 +375,16 @@ impl App {
             background_hold: RefCell::new(None),
             roster_dialog: RefCell::new(None),
             settings_dialog: RefCell::new(None),
+            quick_window: RefCell::new(None),
+            calendar_dialog: RefCell::new(None),
             squad_checks: RefCell::new(BTreeMap::new()),
+            reload_css: RefCell::new(None),
         });
         *app_weak_slot.borrow_mut() = Rc::downgrade(&app);
+        install_stylesheet(&app);
         app.build_layout(&header, &quick_button);
         app.connect_controls(&quick_button, &settings_button);
-        apply_theme(&app.state.borrow().data.prefs.theme);
+        apply_theme(&app);
         if indicator_enabled {
             start_indicator(&app);
         }
@@ -543,17 +510,56 @@ impl App {
 
         let workspace = &self.widgets.workspace;
         workspace.set_hexpand(true);
-        let left_pane = vertical_box(12);
+        let left_pane = vertical_box(16);
         left_pane.set_hexpand(false);
-        left_pane.set_width_request(360);
+        left_pane.set_width_request(380);
+        left_pane.append(&self.widgets.summary_host);
         left_pane.append(&self.widgets.ranked_host);
         let right_pane = vertical_box(16);
         right_pane.set_hexpand(true);
-        right_pane.append(&self.widgets.summary_host);
         right_pane.append(&self.widgets.impact_host);
         workspace.append(&left_pane);
         workspace.append(&right_pane);
         content.append(workspace);
+
+        let left_ref = left_pane.clone();
+        let right_ref = right_pane.clone();
+        let summary_ref = self.widgets.summary_host.clone();
+        let ranked_ref = self.widgets.ranked_host.clone();
+        let impact_ref = self.widgets.impact_host.clone();
+        workspace.connect_orientation_notify(move |ws| {
+            let ws = ws.clone();
+            let left = left_ref.clone();
+            let right = right_ref.clone();
+            let summary = summary_ref.clone();
+            let ranked = ranked_ref.clone();
+            let impact = impact_ref.clone();
+            glib::idle_add_local_once(move || {
+                if ws.orientation() == gtk::Orientation::Vertical {
+                    left.reorder_child_after(&ranked, None::<&gtk::Widget>);
+                    if let Some(parent) = summary.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&summary);
+                    }
+                    if let Some(parent) = impact.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&impact);
+                    }
+                    right.append(&summary);
+                    right.append(&impact);
+                    ws.reorder_child_after(&right, None::<&gtk::Widget>);
+                } else {
+                    if let Some(parent) = summary.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&summary);
+                    }
+                    if let Some(parent) = impact.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&impact);
+                    }
+                    left.append(&summary);
+                    left.reorder_child_after(&ranked, Some(&summary));
+                    right.append(&impact);
+                    ws.reorder_child_after(&left, None::<&gtk::Widget>);
+                }
+            });
+        });
 
         for (width, columns) in [(STACKED_WIDTH, 2), (COMPACT_WIDTH, 1)] {
             let breakpoint = max_width_breakpoint(width);
@@ -570,7 +576,7 @@ impl App {
             breakpoint.add_setter(
                 &self.widgets.squad_flow,
                 "max-children-per-line",
-                Some(&(columns as u32).to_value()),
+                Some(&2u32.to_value()),
             );
             for (index, position) in control_positions.iter().enumerate() {
                 let index = index as i32;
@@ -581,6 +587,24 @@ impl App {
                 stack_at(&breakpoint, &top_header);
                 stack_at(&breakpoint, &participant_buttons);
                 manage_button.set_halign(gtk::Align::Start);
+                breakpoint.add_setter(&content, "spacing", Some(&10i32.to_value()));
+                breakpoint.add_setter(&content, "margin-start", Some(&8i32.to_value()));
+                breakpoint.add_setter(&content, "margin-end", Some(&8i32.to_value()));
+                breakpoint.add_setter(&content, "margin-top", Some(&8i32.to_value()));
+                breakpoint.add_setter(&top_card, "spacing", Some(&8i32.to_value()));
+                breakpoint.add_setter(&controls, "row-spacing", Some(&4i32.to_value()));
+                let weak = Rc::downgrade(self);
+                breakpoint.connect_apply(move |_| {
+                    upgrade(&weak, |app| {
+                        app.widgets.heatmap.set_compact(true);
+                    });
+                });
+                let weak = Rc::downgrade(self);
+                breakpoint.connect_unapply(move |_| {
+                    upgrade(&weak, |app| {
+                        app.widgets.heatmap.set_compact(false);
+                    });
+                });
             }
             self.widgets.window.add_breakpoint(breakpoint);
         }
@@ -1376,7 +1400,8 @@ fn schedule_meeting(app: &Rc<App>) {
     let Some(meeting) = selected_action_meeting(&state) else {
         return;
     };
-    calendar::show(
+    let theme_name = state.data.prefs.theme.clone();
+    let dialog = calendar::show(
         &app.widgets.window,
         meeting,
         &state.reference,
@@ -1387,6 +1412,17 @@ fn schedule_meeting(app: &Rc<App>) {
             .iter()
             .filter(|member| state.selected.contains(&member.id)),
     );
+    drop(state);
+    if let Some(dialog) = dialog {
+        apply_slate_class(&dialog, &theme_name);
+        let weak = Rc::downgrade(app);
+        dialog.connect_closed(move |_| {
+            upgrade(&weak, |app| {
+                *app.calendar_dialog.borrow_mut() = None;
+            });
+        });
+        *app.calendar_dialog.borrow_mut() = Some(dialog.downgrade());
+    }
 }
 
 fn render_summary(app: &Rc<App>, state: &Planner) {
@@ -1401,38 +1437,32 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
     });
     let actions = horizontal_box(8);
     actions.set_valign(gtk::Align::Center);
-    app.widgets
-        .workspace
-        .bind_property("orientation", &actions, "orientation")
-        .sync_create()
-        .build();
+    actions.set_halign(gtk::Align::End);
     let enabled = selected_action_meeting(state).is_some();
     let copy = gtk::Button::with_label("Copy summary");
-    copy.add_css_class("suggested-action");
     copy.set_sensitive(enabled);
     let weak = Rc::downgrade(app);
     copy.connect_clicked(move |_| upgrade(&weak, copy_summary));
     actions.append(&copy);
     let schedule = gtk::Button::with_label("Schedule meeting");
+    schedule.add_css_class("suggested-action");
     schedule.set_sensitive(enabled);
     schedule.set_tooltip_text(Some("Review a draft to open in Google Calendar"));
     let weak = Rc::downgrade(app);
     schedule.connect_clicked(move |_| upgrade(&weak, schedule_meeting));
     actions.append(&schedule);
-    group.set_header_suffix(Some(&actions));
     match selected {
         Some(slot) => {
             if let Some(meeting) = &slot.meeting {
                 let (hero_time_text, relative_offset) =
                     hero_time_range(&state.reference, meeting.start, meeting.end);
-                let hero_box = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+                let hero_box = vertical_box(10);
                 hero_box.set_margin_top(10);
                 hero_box.set_margin_bottom(10);
                 hero_box.set_margin_start(14);
                 hero_box.set_margin_end(14);
 
                 let time_col = vertical_box(2);
-                time_col.set_hexpand(false);
                 time_col.set_valign(gtk::Align::Center);
                 let time_big = wrapping_label(&hero_time_text);
                 time_big.add_css_class("hero-time-big");
@@ -1450,35 +1480,15 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                 }
                 hero_box.append(&time_col);
 
-                app.widgets
-                    .workspace
-                    .bind_property("orientation", &hero_box, "orientation")
-                    .sync_create()
-                    .build();
-                let sep = gtk::Separator::new(gtk::Orientation::Vertical);
-                hero_box
-                    .bind_property("orientation", &sep, "orientation")
-                    .transform_to(|_, value: gtk::Orientation| {
-                        Some(if value == gtk::Orientation::Horizontal {
-                            gtk::Orientation::Vertical
-                        } else {
-                            gtk::Orientation::Horizontal
-                        })
-                    })
-                    .sync_create()
-                    .build();
-                hero_box.append(&sep);
-
                 let total = meeting.totals.count();
                 let metrics = gtk::FlowBox::new();
                 metrics.set_selection_mode(gtk::SelectionMode::None);
                 metrics.set_homogeneous(true);
                 metrics.set_min_children_per_line(2);
-                metrics.set_max_children_per_line(4);
+                metrics.set_max_children_per_line(2);
                 metrics.set_column_spacing(8);
                 metrics.set_row_spacing(8);
                 metrics.set_hexpand(true);
-                metrics.set_valign(gtk::Align::Center);
                 for tile in [
                     metric_tile(&score_text(meeting.totals.score()), "Fairness", None),
                     metric_tile(
@@ -1503,6 +1513,7 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                     }
                 }
                 hero_box.append(&metrics);
+                hero_box.append(&actions);
 
                 let hero_row = adw::PreferencesRow::new();
                 hero_row.set_activatable(false);
@@ -1533,6 +1544,13 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                 row.set_title("Unavailable start");
                 row.set_subtitle("This reference wall time does not exist because of a DST gap. Choose another half-hour start on the timeline.");
                 group.add(&row);
+                let action_row = adw::PreferencesRow::new();
+                action_row.set_activatable(false);
+                actions.set_margin_top(6);
+                actions.set_margin_bottom(8);
+                actions.set_margin_end(12);
+                action_row.set_child(Some(&actions));
+                group.add(&action_row);
             }
         }
         None => {
@@ -1540,6 +1558,13 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
             row.set_title("No meeting selected");
             row.set_subtitle(empty_analysis_text(state));
             group.add(&row);
+            let action_row = adw::PreferencesRow::new();
+            action_row.set_activatable(false);
+            actions.set_margin_top(6);
+            actions.set_margin_bottom(8);
+            actions.set_margin_end(12);
+            action_row.set_child(Some(&actions));
+            group.add(&action_row);
         }
     }
     app.widgets.summary_host.append(&group);
@@ -2188,6 +2213,8 @@ fn open_roster(app: &Rc<App>) {
             *app.roster_dialog.borrow_mut() = None;
         });
     });
+    let theme_name = app.state.borrow().data.prefs.theme.clone();
+    apply_slate_class(&dialog, &theme_name);
     *app.roster_dialog.borrow_mut() = Some(dialog.downgrade());
 }
 
@@ -2236,7 +2263,7 @@ fn open_settings(app: &Rc<App>) {
             let mut state = app.state.borrow_mut();
             state.data = candidate;
         }
-        apply_theme(&app.state.borrow().data.prefs.theme);
+        apply_theme(&app);
         if app.state.borrow().data.prefs.reference != old_reference {
             let name = app.state.borrow().data.prefs.reference.clone();
             match zone(&name) {
@@ -2270,6 +2297,8 @@ fn open_settings(app: &Rc<App>) {
             *app.settings_dialog.borrow_mut() = None;
         });
     });
+    let theme_name = app.state.borrow().data.prefs.theme.clone();
+    apply_slate_class(&dialog, &theme_name);
     *app.settings_dialog.borrow_mut() = Some(dialog.downgrade());
 }
 
@@ -2336,13 +2365,59 @@ fn persist(app: &Rc<App>) {
     }
 }
 
-fn apply_theme(theme: &str) {
+fn apply_slate_class(widget: &impl IsA<gtk::Widget>, theme_name: &str) {
+    let slate = theme::is_slate(theme_name, adw::StyleManager::default().is_high_contrast());
+    if slate {
+        widget.add_css_class("theme-slate");
+    } else {
+        widget.remove_css_class("theme-slate");
+    }
+}
+
+fn apply_theme(app: &Rc<App>) {
+    let theme_name = app.state.borrow().data.prefs.theme.clone();
     let manager = adw::StyleManager::default();
-    manager.set_color_scheme(match theme {
+    manager.set_color_scheme(match theme_name.as_str() {
         "light" => adw::ColorScheme::ForceLight,
-        "dark" => adw::ColorScheme::ForceDark,
+        "dark" | "slate" => adw::ColorScheme::ForceDark,
         _ => adw::ColorScheme::Default,
     });
+    apply_slate_class(&app.widgets.window, &theme_name);
+    if let Some(dialog) = app
+        .roster_dialog
+        .borrow()
+        .as_ref()
+        .and_then(glib::WeakRef::upgrade)
+    {
+        apply_slate_class(&dialog, &theme_name);
+    }
+    if let Some(dialog) = app
+        .settings_dialog
+        .borrow()
+        .as_ref()
+        .and_then(glib::WeakRef::upgrade)
+    {
+        apply_slate_class(&dialog, &theme_name);
+    }
+    if let Some(window) = app
+        .quick_window
+        .borrow()
+        .as_ref()
+        .and_then(glib::WeakRef::upgrade)
+    {
+        apply_slate_class(&window, &theme_name);
+    }
+    if let Some(dialog) = app
+        .calendar_dialog
+        .borrow()
+        .as_ref()
+        .and_then(glib::WeakRef::upgrade)
+    {
+        apply_slate_class(&dialog, &theme_name);
+    }
+    if let Some(reload) = app.reload_css.borrow().as_ref().cloned() {
+        reload();
+    }
 }
 
 fn toast(app: &Rc<App>, message: &str) {
@@ -2711,7 +2786,18 @@ fn show_quick_view(app: &Rc<App>) {
     scrolled.set_child(Some(&clamp));
     toolbar.set_content(Some(&scrolled));
     window.set_content(Some(&toolbar));
+    let theme_name = app.state.borrow().data.prefs.theme.clone();
+    apply_slate_class(&window, &theme_name);
+    let weak = Rc::downgrade(app);
+    window.connect_close_request(move |_| {
+        upgrade(&weak, |app| {
+            *app.quick_window.borrow_mut() = None;
+        });
+        glib::Propagation::Proceed
+    });
+    *app.quick_window.borrow_mut() = Some(window.downgrade());
     window.present();
+    apply_slate_class(&window, &theme_name);
 }
 
 fn install_actions(app: &Rc<App>) {
@@ -2938,11 +3024,15 @@ mod tests {
         close_quick();
 
         let actions = || {
-            let group = app.widgets.summary_host.first_child().unwrap();
-            let suffix = group
-                .property::<Option<gtk::Widget>>("header-suffix")
-                .unwrap();
-            suffix.downcast::<gtk::Box>().unwrap()
+            descendants(app.widgets.summary_host.upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Box>().ok())
+                .find(|bx| {
+                    bx.first_child()
+                        .and_downcast::<gtk::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some("Copy summary"))
+                })
+                .unwrap()
         };
         let buttons = || {
             let actions = actions();
@@ -2963,7 +3053,7 @@ mod tests {
         };
         let (copy, schedule) = buttons();
         assert!(copy.is_sensitive() && schedule.is_sensitive());
-        assert_eq!(actions().orientation(), gtk::Orientation::Vertical);
+        assert_eq!(actions().orientation(), gtk::Orientation::Horizontal);
         let scrolled = app
             .widgets
             .timeline
@@ -3019,9 +3109,16 @@ mod tests {
         app.widgets.window.present();
         settle_layout();
         assert_eq!(title_row.orientation(), gtk::Orientation::Horizontal);
-        assert_eq!(actions().orientation(), gtk::Orientation::Horizontal);
+        let actions = actions();
+        assert_eq!(actions.orientation(), gtk::Orientation::Horizontal);
         let (copy, schedule) = buttons();
         assert!(copy.is_sensitive() && schedule.is_sensitive());
+        let left_pane = app.widgets.ranked_host.parent().unwrap();
+        assert_eq!(app.widgets.summary_host.parent().as_ref(), Some(&left_pane));
+        assert_eq!(
+            app.widgets.summary_host.next_sibling().as_ref(),
+            Some(app.widgets.ranked_host.upcast_ref())
+        );
         app.widgets.window.close();
     }
 
@@ -3387,6 +3484,7 @@ mod tests {
         widgets.window.present();
         settle_layout();
         assert_eq!(widgets.workspace.orientation(), gtk::Orientation::Vertical);
+        assert!(widgets.window.has_css_class("theme-slate"));
         assert!(widgets.empty_host.is_visible());
         assert!(!widgets.timeline.is_sensitive());
         assert!(!widgets.selection_actions.is_sensitive());

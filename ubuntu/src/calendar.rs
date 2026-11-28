@@ -71,17 +71,50 @@ impl<'a> Guests<'a> {
         }
         if !self.missing.is_empty() {
             sections.push(format!(
-                "Add manually (no valid email):\n{}",
-                self.missing.join("\n")
+                "Add manually ({}): {}",
+                self.missing.len(),
+                self.missing.join(", ")
             ));
         }
         if !self.duplicates.is_empty() {
             sections.push(format!(
-                "Duplicate addresses skipped for:\n{}",
-                self.duplicates.join("\n")
+                "Duplicate addresses skipped ({}): {}",
+                self.duplicates.len(),
+                self.duplicates.join(", ")
             ));
         }
         sections.join("\n\n")
+    }
+}
+
+fn format_draft_time_range(start: Timestamp, end: Timestamp, reference: &TimeZone) -> String {
+    let start_z = start.to_zoned(reference.clone());
+    let end_z = end.to_zoned(reference.clone());
+    let fmt_clock = |z: &jiff::Zoned| {
+        if z.second() == 0 {
+            z.strftime("%H:%M").to_string()
+        } else {
+            z.strftime("%H:%M:%S").to_string()
+        }
+    };
+    let start_date = start_z.strftime("%a %Y-%m-%d").to_string();
+    let end_date = end_z.strftime("%a %Y-%m-%d").to_string();
+    let start_off = start_z.strftime("%:z").to_string();
+    let end_off = end_z.strftime("%:z").to_string();
+    let start_clock = fmt_clock(&start_z);
+    let end_clock = fmt_clock(&end_z);
+    if start_date == end_date {
+        if start_off == end_off {
+            format!("{start_date} {start_clock}–{end_clock} (UTC{start_off})")
+        } else {
+            format!("{start_date} {start_clock} (UTC{start_off}) – {end_clock} (UTC{end_off})")
+        }
+    } else if start_off == end_off {
+        format!("{start_date} {start_clock} – {end_date} {end_clock} (UTC{end_off})")
+    } else {
+        format!(
+            "{start_date} {start_clock} (UTC{start_off}) – {end_date} {end_clock} (UTC{end_off})"
+        )
     }
 }
 
@@ -136,13 +169,13 @@ pub fn show<'a>(
     reference: &TimeZone,
     reference_name: &str,
     members: impl IntoIterator<Item = &'a Member>,
-) {
+) -> Option<adw::Dialog> {
     let guests = Guests::from_members(members);
     if guests.prefills.is_empty() && guests.missing.is_empty() {
-        return;
+        return None;
     }
     let parent_weak = parent.downgrade();
-    draft_dialog(
+    let dialog = draft_dialog(
         meeting.start,
         meeting.end,
         reference,
@@ -161,8 +194,9 @@ pub fn show<'a>(
                 },
             );
         },
-    )
-    .present(Some(parent));
+    );
+    dialog.present(Some(parent));
+    Some(dialog)
 }
 
 fn draft_dialog(
@@ -177,54 +211,52 @@ fn draft_dialog(
         .title("Meeting title")
         .text("Team sync")
         .build();
+    let time_row = adw::ActionRow::new();
+    time_row.set_use_markup(false);
+    time_row.set_title(&format_draft_time_range(start, end, reference));
+    time_row.set_subtitle(&format!("Reference: {}", reference_name.replace('_', " ")));
     let event = adw::PreferencesGroup::builder()
         .title("Event details")
         .build();
     event.add(&title);
-
-    let time = |instant: Timestamp| {
-        instant
-            .to_zoned(reference.clone())
-            .strftime("%a %Y-%m-%d %H:%M:%S %:z")
-            .to_string()
-    };
-    let times = wrapping_label(&format!(
-        "Reference: {reference_name}\nStart: {}\nEnd: {}",
-        time(start),
-        time(end)
-    ));
-    times.set_selectable(true);
+    event.add(&time_row);
 
     let attendees = wrapping_label(&guests.preview());
     attendees.set_selectable(true);
-    let include = gtk::CheckButton::with_label("Prefill guest emails in Google Calendar");
+    let include = gtk::CheckButton::with_label("Prefill guest emails in link");
     let copy = gtk::Button::with_label("Copy guest emails");
-    copy.set_halign(gtk::Align::Start);
+    copy.set_halign(gtk::Align::End);
     let have_guests = !guests.prefills.is_empty();
-    include.set_visible(have_guests);
-    copy.set_visible(have_guests);
+    let guest_controls = horizontal_box(12);
+    guest_controls.set_valign(gtk::Align::Center);
+    include.set_hexpand(true);
+    guest_controls.append(&include);
+    guest_controls.append(&copy);
+    guest_controls.set_visible(have_guests);
 
     let instructions = wrapping_label(
-        "Google handles sign-in. Review the time and guests and save the event in Google Calendar. If sign-in clears the draft or guests are missing, sign in and use this dialog to reopen the draft or copy guest emails.",
+        "Google handles sign-in. Review and save the event in Google Calendar, or keep this dialog open to reopen the draft or copy guest emails.",
     );
-    let privacy = wrapping_label(
-        "Opening the draft shares the title and exact times with Google. If guest prefilling is checked, email addresses are also in the link and may be stored in browser history. EasyTZ doesn’t send invitations.",
-    );
-    let status = wrapping_label("");
+    instructions.add_css_class("dim-label");
 
     let body = vertical_box(12);
-    body.set_margin_top(16);
-    body.set_margin_bottom(16);
+    body.set_margin_top(14);
+    body.set_margin_bottom(14);
     body.set_margin_start(16);
     body.set_margin_end(16);
     body.append(&event);
-    body.append(&times);
     body.append(&attendees);
-    body.append(&include);
-    body.append(&copy);
-    body.append(&privacy);
+    body.append(&guest_controls);
     body.append(&instructions);
-    body.append(&status);
+
+    let privacy = wrapping_label(
+        "Opening the draft shares the title and exact times with Google. If guest prefilling is checked, email addresses are also in the link and may be stored in browser history. EasyTZ does not send invitations.",
+    );
+    privacy.add_css_class("caption");
+    let privacy_box = vertical_box(4);
+    privacy_box.add_css_class("privacy-footer");
+    privacy_box.append(&privacy);
+    let status = wrapping_label("");
 
     let header = adw::HeaderBar::new();
     let close = gtk::Button::with_label("Close");
@@ -232,24 +264,32 @@ fn draft_dialog(
     let open = gtk::Button::with_label("Open Google Calendar");
     open.add_css_class("suggested-action");
     open.set_halign(gtk::Align::End);
-    let actions = horizontal_box(8);
-    actions.set_halign(gtk::Align::End);
-    actions.set_margin_top(8);
-    actions.set_margin_bottom(8);
-    actions.set_margin_end(16);
-    actions.append(&open);
+    let action_row = horizontal_box(8);
+    action_row.set_valign(gtk::Align::Center);
+    status.set_hexpand(true);
+    action_row.append(&status);
+    action_row.append(&open);
+    let footer = vertical_box(8);
+    footer.set_margin_top(8);
+    footer.set_margin_bottom(12);
+    footer.set_margin_start(16);
+    footer.set_margin_end(16);
+    footer.append(&privacy_box);
+    footer.append(&action_row);
+
     let scroll = gtk::ScrolledWindow::builder()
         .child(&body)
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&scroll));
-    toolbar.add_bottom_bar(&actions);
+    toolbar.add_bottom_bar(&footer);
     let dialog = adw::Dialog::builder()
         .title("Schedule meeting")
         .content_width(560)
-        .content_height(530)
+        .content_height(560)
         .child(&toolbar)
         .build();
 
@@ -472,13 +512,19 @@ mod tests {
         assert!(
             find(&root, &|label: &gtk::Label| label
                 .text()
-                .contains("Add manually (no valid email):\nCam"))
+                .contains("Add manually (1): Cam"))
             .is_some()
         );
         assert!(
-            find(&root, &|label: &gtk::Label| label.text().contains(
-                "Start: Sun 2026-11-01 01:30:00 -04:00\nEnd: Sun 2026-11-01 01:30:00 -05:00"
+            find(&root, &|row: &adw::ActionRow| row.title().contains(
+                "Sun 2026-11-01 01:30 (UTC-04:00) – 01:30 (UTC-05:00)"
             ))
+            .is_some()
+        );
+        assert!(
+            find(&root, &|label: &gtk::Label| label
+                .text()
+                .contains("browser history"))
             .is_some()
         );
         title.set_text("");
