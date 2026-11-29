@@ -9,7 +9,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It rank
 Download the `.deb` package from [GitHub Releases](https://github.com/samkamer/easyTZ/releases) and install it:
 
 ```bash
-sudo apt install ./easytz_0.1.4_amd64.deb
+sudo apt install ./easytz_0.1.5_amd64.deb
 ```
 
 Launch **EasyTZ** from the application grid or run `easytz` from a terminal.
@@ -25,7 +25,7 @@ Local roster data and preferences live in `~/.local/share/io.github.samkamer.Eas
 ### Ubuntu support notes
 
 - **Ubuntu 26.04 (amd64):** Tested on GNOME Wayland.
-- **Ubuntu 24.04 (amd64):** Version 0.1.1 installed in an isolated Noble container and launched under Xvfb with Ubuntu's GTK 4.14.5 and libadwaita 1.5.0. Version 0.1.4 and a full 24.04 GNOME/Wayland session have not been verified.
+- **Ubuntu 24.04 (amd64):** Version 0.1.1 installed in an isolated Noble container and launched under Xvfb with Ubuntu's GTK 4.14.5 and libadwaita 1.5.0. Version 0.1.5 and a full 24.04 GNOME/Wayland session have not been verified.
 - **Status-bar quick view:** Uses `StatusNotifierItem`. On Ubuntu GNOME, top-bar icons require `gnome-shell-ubuntu-extensions` (included on standard Ubuntu desktop) or an AppIndicator extension. If unavailable, the in-app **Quick view** button provides the same view.
 
 ### Build from source
