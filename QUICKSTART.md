@@ -9,7 +9,7 @@ Get started planning fair global meetings offline on Ubuntu (24.04+).
 Install the `.deb` package:
 
 ```bash
-sudo apt install ./easytz_0.1.5_amd64.deb
+sudo apt install ./easytz_0.1.6_amd64.deb
 ```
 
 Launch **EasyTZ** from the Ubuntu application grid or run `easytz` in a terminal.
