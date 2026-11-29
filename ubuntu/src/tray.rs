@@ -1,7 +1,10 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
 
 use jiff::Timestamp;
-use ksni::blocking::{Handle, TrayMethods};
+use ksni::blocking::TrayMethods;
 use ksni::menu::{StandardItem, SubMenu};
 use ksni::{MenuItem, Tray};
 
@@ -32,24 +35,58 @@ pub enum Action {
 type Event = (Action, Option<String>);
 
 pub struct QuickView {
-    handle: Handle<Indicator>,
+    updates: Sender<Option<Snapshot>>,
     events: Receiver<Event>,
+    online: Arc<AtomicBool>,
+    closed: Arc<AtomicBool>,
 }
 
 impl QuickView {
     pub fn start() -> Result<Self, String> {
         let (sender, events) = mpsc::channel();
+        let online = Arc::new(AtomicBool::new(true));
+        let closed = Arc::new(AtomicBool::new(false));
         let handle = Indicator {
             snapshot: Snapshot::default(),
             sender,
+            online: online.clone(),
         }
         .spawn()
         .map_err(|error| error.to_string())?;
-        Ok(Self { handle, events })
+        let (updates, rx) = mpsc::channel::<Option<Snapshot>>();
+        let closed_worker = closed.clone();
+        thread::spawn(move || {
+            while let Ok(Some(mut latest)) = rx.recv() {
+                while let Ok(next) = rx.try_recv() {
+                    match next {
+                        Some(snapshot) => latest = snapshot,
+                        None => {
+                            let _ = handle.shutdown();
+                            closed_worker.store(true, Ordering::Release);
+                            return;
+                        }
+                    }
+                }
+                if handle.update(|tray| tray.snapshot = latest).is_none() {
+                    closed_worker.store(true, Ordering::Release);
+                    return;
+                }
+            }
+            let _ = handle.shutdown();
+            closed_worker.store(true, Ordering::Release);
+        });
+        Ok(Self {
+            updates,
+            events,
+            online,
+            closed,
+        })
     }
 
     pub fn publish(&self, snapshot: Snapshot) {
-        self.handle.update(|tray| tray.snapshot = snapshot);
+        if self.updates.send(Some(snapshot)).is_err() {
+            self.closed.store(true, Ordering::Release);
+        }
     }
 
     pub fn poll(&self) -> Option<Event> {
@@ -57,19 +94,20 @@ impl QuickView {
     }
 
     pub fn is_available(&self) -> bool {
-        !self.handle.is_closed()
+        !self.closed.load(Ordering::Acquire) && self.online.load(Ordering::Acquire)
     }
 }
 
 impl Drop for QuickView {
     fn drop(&mut self) {
-        let _ = self.handle.shutdown();
+        let _ = self.updates.send(None);
     }
 }
 
 struct Indicator {
     snapshot: Snapshot,
     sender: Sender<Event>,
+    online: Arc<AtomicBool>,
 }
 
 impl Indicator {
@@ -103,7 +141,12 @@ impl Tray for Indicator {
         }
     }
 
+    fn watcher_online(&self) {
+        self.online.store(true, Ordering::Release);
+    }
+
     fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+        self.online.store(false, Ordering::Release);
         true
     }
 
@@ -203,6 +246,7 @@ mod tests {
         let direct_start = "2026-11-01T07:00:00Z".parse().unwrap();
         let mut tray = Indicator {
             sender,
+            online: Arc::new(AtomicBool::new(true)),
             snapshot: Snapshot {
                 heading: "2026-11-01 · America/New_York · 60 min".to_owned(),
                 historical: true,
@@ -253,6 +297,7 @@ mod tests {
         let (sender, _events) = mpsc::channel();
         let menu = Indicator {
             sender,
+            online: Arc::new(AtomicBool::new(true)),
             snapshot: Snapshot::default(),
         }
         .menu();

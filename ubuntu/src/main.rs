@@ -144,6 +144,7 @@ struct App {
     quick_meeting_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     calendar_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     squad_checks: RefCell<BTreeMap<String, gtk::CheckButton>>,
+    focus_impact_id: RefCell<Option<String>>,
     reload_css: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
@@ -407,6 +408,7 @@ impl App {
             quick_meeting_dialog: RefCell::new(None),
             calendar_dialog: RefCell::new(None),
             squad_checks: RefCell::new(BTreeMap::new()),
+            focus_impact_id: RefCell::new(None),
             reload_css: RefCell::new(None),
         });
         *app_weak_slot.borrow_mut() = Rc::downgrade(&app);
@@ -1092,6 +1094,7 @@ fn update_squad_label(check: &gtk::CheckButton, squad: &str, count: usize, total
 }
 
 fn render(app: &Rc<App>) {
+    let was_updating = app.updating.replace(true);
     clear_box(&app.widgets.empty_host);
     clear_box(&app.widgets.ranked_host);
     clear_box(&app.widgets.tz_overview_host);
@@ -1277,14 +1280,14 @@ fn render(app: &Rc<App>) {
     render_tz_overview(app, &state);
     render_summary(app, &state);
     render_impact(app, &state);
+    *app.focus_impact_id.borrow_mut() = None;
+    app.updating.set(was_updating);
 }
 
 fn render_timeline(app: &Rc<App>, state: &Planner) {
-    app.widgets.heatmap.update(
-        state.analysis.as_ref(),
-        state.selected_slot,
-        state.data.prefs.duration,
-    );
+    app.widgets
+        .heatmap
+        .update(state.analysis.as_ref(), state.selected_slot);
     let labels: Vec<String> = state
         .analysis
         .as_ref()
@@ -1781,6 +1784,12 @@ fn person_impact_row(
     let check = gtk::CheckButton::new();
     check.set_valign(gtk::Align::Center);
     check.set_active(selected);
+    if !pinned && app.focus_impact_id.borrow().as_deref() == Some(member.id.as_str()) {
+        let check_ref = check.clone();
+        glib::idle_add_local_once(move || {
+            check_ref.grab_focus();
+        });
+    }
     let label = format!("Include {} in scoring", member.name);
     check.update_property(&[gtk::accessible::Property::Label(&label)]);
     check.set_tooltip_text(Some(&label));
@@ -1790,6 +1799,9 @@ fn person_impact_row(
         upgrade(&weak, |app| {
             if app.updating.get() {
                 return;
+            }
+            if !pinned {
+                *app.focus_impact_id.borrow_mut() = Some(id.clone());
             }
             let changed = if check.is_active() {
                 app.state.borrow_mut().selected.insert(id.clone())
@@ -2355,10 +2367,7 @@ fn select_slot(app: &Rc<App>, index: usize) {
         state.selected_start = start;
         state.date_step_wall_clock = None;
     }
-    app.updating.set(true);
     render(app);
-    app.updating.set(false);
-    publish_snapshot(app);
 }
 
 fn step_timeline(app: &Rc<App>, delta: i32) {
@@ -2587,6 +2596,7 @@ fn open_roster(app: &Rc<App>) {
                     candidate.prefs.reference.clone_from(name);
                 }
                 save(&candidate)?;
+                app.state.borrow_mut().save_error = None;
             }
             {
                 let mut state = app.state.borrow_mut();
@@ -2669,33 +2679,29 @@ fn open_settings(app: &Rc<App>) {
                 }
             }
         }
+        let old_reference = app.state.borrow().data.prefs.reference.clone();
+        let new_reference = if candidate.prefs.reference != old_reference {
+            Some(zone(&candidate.prefs.reference)?)
+        } else {
+            None
+        };
         if !storage_blocked {
             save(&candidate)?;
         }
-        let old_reference = app.state.borrow().data.prefs.reference.clone();
         {
             let mut state = app.state.borrow_mut();
+            if !storage_blocked {
+                state.save_error = None;
+            }
             state.data = candidate;
-        }
-        apply_theme(&app);
-        if app.state.borrow().data.prefs.reference != old_reference {
-            let name = app.state.borrow().data.prefs.reference.clone();
-            match zone(&name) {
-                Ok(reference) => {
-                    let mut state = app.state.borrow_mut();
-                    state.startup_warning = None;
-                    state.reference = reference;
-                    state.selected_slot = None;
-                    state.date_step_wall_clock = None;
-                }
-                Err(error) => {
-                    toast(
-                        &app,
-                        &format!("Saved reference zone is unsupported: {error}"),
-                    );
-                }
+            if let Some(reference) = new_reference {
+                state.startup_warning = None;
+                state.reference = reference;
+                state.selected_slot = None;
+                state.date_step_wall_clock = None;
             }
         }
+        apply_theme(&app);
         sync_indicator(&app);
         refresh(&app);
         if storage_blocked {
@@ -3076,6 +3082,14 @@ fn present_planner(app: &Rc<App>, token: Option<&str>) {
 }
 
 fn show_quick_view(app: &Rc<App>) {
+    let existing = app
+        .quick_window
+        .borrow_mut()
+        .take()
+        .and_then(|weak| weak.upgrade());
+    if let Some(existing) = existing {
+        existing.close();
+    }
     let snapshot = make_snapshot(&app.state.borrow(), Timestamp::now());
     let window = adw::Window::builder()
         .transient_for(&app.widgets.window)
@@ -3262,15 +3276,22 @@ fn show_quick_view(app: &Rc<App>) {
     let theme_name = app.state.borrow().data.prefs.theme.clone();
     apply_slate_class(&window, &theme_name);
     let weak = Rc::downgrade(app);
+    let this_window = window.downgrade();
     window.connect_close_request(move |_| {
         upgrade(&weak, |app| {
-            *app.quick_window.borrow_mut() = None;
+            let mut slot = app.quick_window.borrow_mut();
+            if slot
+                .as_ref()
+                .and_then(glib::WeakRef::upgrade)
+                .is_some_and(|current| this_window.upgrade().is_some_and(|w| current == w))
+            {
+                *slot = None;
+            }
         });
         glib::Propagation::Proceed
     });
     *app.quick_window.borrow_mut() = Some(window.downgrade());
     window.present();
-    apply_slate_class(&window, &theme_name);
 }
 
 fn install_actions(app: &Rc<App>) {
@@ -4046,12 +4067,15 @@ mod tests {
             .title
             .clone();
         show_quick_view(&app);
+        show_quick_view(&app);
         settle_layout();
-        let quick = gtk::Window::list_toplevels()
+        let quick_windows: Vec<_> = gtk::Window::list_toplevels()
             .into_iter()
             .filter_map(|item| item.downcast::<gtk::Window>().ok())
-            .find(|win| win.title().as_deref() == Some("EasyTZ Quick View"))
-            .unwrap();
+            .filter(|win| win.title().as_deref() == Some("EasyTZ Quick View") && win.is_visible())
+            .collect();
+        assert_eq!(quick_windows.len(), 1);
+        let quick = quick_windows.into_iter().next().unwrap();
         let all = descendants(quick.upcast_ref());
         let qv_rows: Vec<_> = all
             .iter()

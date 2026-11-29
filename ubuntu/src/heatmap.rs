@@ -31,7 +31,6 @@ struct HeatmapState {
     bars: Vec<Bar>,
     selected: Option<usize>,
     hovered: Option<usize>,
-    duration: u16,
 }
 
 pub struct Heatmap {
@@ -47,7 +46,6 @@ impl Heatmap {
             bars: Vec::new(),
             selected: None,
             hovered: None,
-            duration: 60,
         }));
         let on_select = Rc::new(on_select);
         let area = gtk::DrawingArea::new();
@@ -91,7 +89,7 @@ impl Heatmap {
         });
 
         let style = adw::StyleManager::default();
-        style.connect_dark_notify({
+        let dark_id = style.connect_dark_notify({
             let area_weak = area.downgrade();
             move |_| {
                 if let Some(area) = area_weak.upgrade() {
@@ -99,12 +97,20 @@ impl Heatmap {
                 }
             }
         });
-        style.connect_high_contrast_notify({
+        let hc_id = style.connect_high_contrast_notify({
             let area_weak = area.downgrade();
             move |_| {
                 if let Some(area) = area_weak.upgrade() {
                     area.queue_draw();
                 }
+            }
+        });
+        let style_handlers = RefCell::new(Some((dark_id, hc_id)));
+        area.connect_destroy(move |_| {
+            if let Some((dark_id, hc_id)) = style_handlers.borrow_mut().take() {
+                let style = adw::StyleManager::default();
+                style.disconnect(dark_id);
+                style.disconnect(hc_id);
             }
         });
 
@@ -114,8 +120,11 @@ impl Heatmap {
             let drag_origin = drag_origin.clone();
             let state = state.clone();
             let on_select = on_select.clone();
-            let area_ref = area.clone();
+            let area_weak = area.downgrade();
             move |_, start_x, _| {
+                let Some(area_ref) = area_weak.upgrade() else {
+                    return;
+                };
                 area_ref.grab_focus();
                 *drag_origin.borrow_mut() = start_x;
                 let idx = index_at_x(&state.borrow(), start_x, f64::from(area_ref.width()));
@@ -128,8 +137,11 @@ impl Heatmap {
             let drag_origin = drag_origin.clone();
             let state = state.clone();
             let on_select = on_select.clone();
-            let area_ref = area.clone();
+            let area_weak = area.downgrade();
             move |_, offset_x, _| {
+                let Some(area_ref) = area_weak.upgrade() else {
+                    return;
+                };
                 let x = *drag_origin.borrow() + offset_x;
                 let idx = index_at_x(&state.borrow(), x, f64::from(area_ref.width()));
                 let should_select = match (idx, state.borrow().selected) {
@@ -147,8 +159,11 @@ impl Heatmap {
         let motion = gtk::EventControllerMotion::new();
         motion.connect_motion({
             let state = state.clone();
-            let area_ref = area.clone();
+            let area_weak = area.downgrade();
             move |_, x, _| {
+                let Some(area_ref) = area_weak.upgrade() else {
+                    return;
+                };
                 let idx = index_at_x(&state.borrow(), x, f64::from(area_ref.width()));
                 let changed = {
                     let mut st = state.borrow_mut();
@@ -166,8 +181,11 @@ impl Heatmap {
         });
         motion.connect_leave({
             let state = state.clone();
-            let area_ref = area.clone();
+            let area_weak = area.downgrade();
             move |_| {
+                let Some(area_ref) = area_weak.upgrade() else {
+                    return;
+                };
                 let changed = {
                     let mut st = state.borrow_mut();
                     if st.hovered.is_some() {
@@ -227,7 +245,14 @@ impl Heatmap {
         keys.connect_key_pressed({
             let state = state.clone();
             let on_select = on_select.clone();
-            move |_, key, _, _| {
+            move |_, key, _, modifiers| {
+                let blocked = adw::gdk::ModifierType::CONTROL_MASK
+                    | adw::gdk::ModifierType::ALT_MASK
+                    | adw::gdk::ModifierType::SUPER_MASK
+                    | adw::gdk::ModifierType::META_MASK;
+                if modifiers.intersects(blocked) {
+                    return gtk::glib::Propagation::Proceed;
+                }
                 let (len, current) = {
                     let st = state.borrow();
                     (st.bars.len(), st.selected)
@@ -236,10 +261,14 @@ impl Heatmap {
                     return gtk::glib::Propagation::Proceed;
                 }
                 let next = match key {
-                    adw::gdk::Key::Left => current.map(|i| i.saturating_sub(1)),
-                    adw::gdk::Key::Right => current.map(|i| (i + 1).min(len - 1)),
-                    adw::gdk::Key::Home => Some(0),
-                    adw::gdk::Key::End => Some(len - 1),
+                    adw::gdk::Key::Left | adw::gdk::Key::KP_Left => {
+                        Some(current.map_or(len - 1, |i| i.saturating_sub(1)))
+                    }
+                    adw::gdk::Key::Right | adw::gdk::Key::KP_Right => {
+                        Some(current.map_or(0, |i| (i + 1).min(len - 1)))
+                    }
+                    adw::gdk::Key::Home | adw::gdk::Key::KP_Home => Some(0),
+                    adw::gdk::Key::End | adw::gdk::Key::KP_End => Some(len - 1),
                     _ => None,
                 };
                 if let Some(idx) = next {
@@ -276,9 +305,8 @@ impl Heatmap {
         self.area.queue_draw();
     }
 
-    pub fn update(&self, analysis: Option<&Analysis>, selected: Option<usize>, duration: u16) {
+    pub fn update(&self, analysis: Option<&Analysis>, selected: Option<usize>) {
         let mut st = self.state.borrow_mut();
-        st.duration = duration;
         st.selected = selected;
         st.bars = analysis
             .map(|analysis| {
@@ -356,7 +384,7 @@ fn index_at_x(state: &HeatmapState, x: f64, width: f64) -> Option<usize> {
     Some(idx.min(count - 1))
 }
 
-fn span_indices(bars: &[Bar], start_idx: usize, duration: u16) -> Vec<usize> {
+fn span_indices(bars: &[Bar], start_idx: usize) -> Vec<usize> {
     let Some(bar) = bars.get(start_idx) else {
         return Vec::new();
     };
@@ -378,8 +406,7 @@ fn span_indices(bars: &[Bar], start_idx: usize, duration: u16) -> Vec<usize> {
         }
         indices
     } else {
-        let steps = (usize::from(duration) / 30).max(1);
-        (start_idx..(start_idx + steps).min(bars.len())).collect()
+        vec![start_idx]
     }
 }
 
@@ -498,11 +525,11 @@ fn draw_heatmap(
 
     let sel_span = state
         .selected
-        .map(|i| span_indices(&state.bars, i, state.duration))
+        .map(|i| span_indices(&state.bars, i))
         .unwrap_or_default();
     let hov_span = state
         .hovered
-        .map(|i| span_indices(&state.bars, i, state.duration))
+        .map(|i| span_indices(&state.bars, i))
         .unwrap_or_default();
 
     for (i, bar) in state.bars.iter().enumerate() {
@@ -618,16 +645,17 @@ fn draw_heatmap(
     let mut last_label_x = f64::NEG_INFINITY;
     for (i, bar) in state.bars.iter().enumerate() {
         if bar.label.ends_with(":00") || bar.label.contains(":00 ") {
-            let hour: u32 = bar
-                .label
-                .get(0..2)
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(99);
+            let Some(hour_str) = bar.label.get(0..2) else {
+                continue;
+            };
+            let Ok(hour) = hour_str.parse::<u32>() else {
+                continue;
+            };
             if hour % every_hours == 0 {
                 let x = PAD_X + i as f64 * step_w + 1.0;
                 if x >= last_label_x + 18.0 {
                     cr.move_to(x, axis_y);
-                    let _ = cr.show_text(&bar.label[0..2]);
+                    let _ = cr.show_text(hour_str);
                     last_label_x = x;
                 }
             }
@@ -644,4 +672,49 @@ fn rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.arc(x + r, y + h - r, r, 90.0 * deg, 180.0 * deg);
     cr.arc(x + r, y + r, r, 180.0 * deg, 270.0 * deg);
     cr.close_path();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar(label: &str, start: Option<&str>, end: Option<&str>) -> Bar {
+        Bar {
+            label: label.to_owned(),
+            local_range: String::new(),
+            start: start.map(|s| s.parse().unwrap()),
+            end: end.map(|s| s.parse().unwrap()),
+            is_past: false,
+            is_now: false,
+            core: 1,
+            stretch: 0,
+            off: 0,
+            weekend: 0,
+            score: Some(100),
+        }
+    }
+
+    #[test]
+    fn span_indices_keeps_dst_gap_isolated_and_spans_valid_meetings() {
+        let bars = vec![
+            bar("02:00", None, None),
+            bar(
+                "03:00",
+                Some("2026-03-08T07:00:00Z"),
+                Some("2026-03-08T08:00:00Z"),
+            ),
+            bar(
+                "03:30",
+                Some("2026-03-08T07:30:00Z"),
+                Some("2026-03-08T08:30:00Z"),
+            ),
+            bar(
+                "04:00",
+                Some("2026-03-08T08:00:00Z"),
+                Some("2026-03-08T09:00:00Z"),
+            ),
+        ];
+        assert_eq!(span_indices(&bars, 0), vec![0]);
+        assert_eq!(span_indices(&bars, 1), vec![1, 2]);
+    }
 }

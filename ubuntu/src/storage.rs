@@ -122,8 +122,8 @@ fn save_to(data: &Data, path: &Path) -> Result<(), String> {
         .parent()
         .ok_or_else(|| "EasyTZ storage path has no parent directory".to_owned())?;
     create_private_dir(parent)?;
-    let (temp_path, mut temp_file) = create_temp_file(parent)?;
-    let result = write_and_replace(&mut temp_file, &bytes, &temp_path, path, parent);
+    let (temp_path, temp_file) = create_temp_file(parent)?;
+    let result = write_and_replace(temp_file, &bytes, &temp_path, path, parent);
     if result.is_err() {
         let _ = fs::remove_file(&temp_path);
     }
@@ -200,7 +200,7 @@ fn create_temp_file(parent: &Path) -> Result<(PathBuf, File), String> {
 }
 
 fn write_and_replace(
-    file: &mut File,
+    mut file: File,
     bytes: &[u8],
     temp_path: &Path,
     destination: &Path,
@@ -209,13 +209,13 @@ fn write_and_replace(
     file.write_all(bytes)
         .and_then(|_| file.sync_all())
         .map_err(|error| format!("Cannot write EasyTZ data: {error}"))?;
+    drop(file);
     fs::rename(temp_path, destination)
         .map_err(|error| format!("Cannot replace EasyTZ data atomically: {error}"))?;
-    File::open(parent)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|error| {
-            format!("EasyTZ data was saved but its directory could not be synced: {error}")
-        })
+    if let Ok(directory) = File::open(parent) {
+        let _ = directory.sync_all();
+    }
+    Ok(())
 }
 
 #[cfg(test)]

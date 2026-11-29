@@ -8,8 +8,8 @@ use std::{
 
 use adw::prelude::*;
 use easytz_engine::{
-    Hours, Import, Member, current_status_relative, export_roster, normalized_name, offset_minutes,
-    parse_import, plan_merge, validate_roster, zone, zone_names,
+    Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
+    plan_merge, plan_merge_with_clears, validate_roster, zone, zone_names,
 };
 use gtk::{gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
@@ -558,15 +558,14 @@ impl RosterController {
 }
 
 fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
-    if !query.is_empty() || controller.selected_only.is_active() {
-        return gtk::Label::new(Some(
-            "The roster is empty. Add or import teammates to begin.",
-        ))
-        .upcast();
-    }
+    let description = if !query.is_empty() || controller.selected_only.is_active() {
+        "The roster is empty (active search or filter is showing no results). Add or import teammates, or load a fictional demo."
+    } else {
+        "Add or import a roster, or explicitly load a fictional demo. No real team data is included."
+    };
     let page = adw::StatusPage::builder()
         .title("No teammates yet")
-        .description("Add or import a roster, or explicitly load a fictional demo. No real team data is included.")
+        .description(description)
         .build();
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     actions.set_halign(gtk::Align::Center);
@@ -940,23 +939,41 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
             let Some(controller) = controller.upgrade() else { return };
             let Some(parent) = parent.upgrade() else { return };
             match result {
-                Ok(file) => match file.load_contents(gio::Cancellable::NONE) {
-                    Ok((bytes, _)) => match parse_import(&bytes, &controller.data.borrow().prefs.default_hours) {
-                        Ok(import) => show_import_preview(&parent, &controller, import),
+                Ok(file) => {
+                    const MAX_IMPORT_BYTES: i64 = 10 * 1024 * 1024;
+                    if let Ok(info) = file.query_info(
+                        gio::FILE_ATTRIBUTE_STANDARD_SIZE,
+                        gio::FileQueryInfoFlags::NONE,
+                        gio::Cancellable::NONE,
+                    ) && info.size() > MAX_IMPORT_BYTES
+                    {
+                        controller.set_status(
+                            "Import was not applied because the file exceeds the 10 MiB limit.",
+                            true,
+                        );
+                        return;
+                    }
+                    match file.load_contents(gio::Cancellable::NONE) {
+                        Ok((bytes, _)) => match parse_import(
+                            &bytes,
+                            &controller.data.borrow().prefs.default_hours,
+                        ) {
+                            Ok(import) => show_import_preview(&parent, &controller, import),
+                            Err(error) => controller.set_status(
+                                &format!(
+                                    "Import was not applied: {error}. Correct the JSON file and preview it again."
+                                ),
+                                true,
+                            ),
+                        },
                         Err(error) => controller.set_status(
                             &format!(
-                                "Import was not applied: {error}. Correct the JSON file and preview it again."
+                                "Import was not applied because the file could not be read: {error}"
                             ),
                             true,
                         ),
-                    },
-                    Err(error) => controller.set_status(
-                        &format!(
-                            "Import was not applied because the file could not be read: {error}"
-                        ),
-                        true,
-                    ),
-                },
+                    }
+                }
                 Err(error) if error.matches(gtk::DialogError::Dismissed) => {}
                 Err(error) => controller.set_status(&format!("File chooser failed: {error}"), true),
             }
@@ -1126,7 +1143,17 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             let Some(controller) = controller.upgrade() else { return };
             let Some(dialog) = dialog.upgrade() else { return };
             let mut data = controller.data.borrow().clone();
-            let mut merge = match plan_merge(&data.roster, &import.roster) {
+            let (cleared_emails, cleared_self) = if apply_clears.is_active() {
+                (import.cleared_emails.as_slice(), import.cleared_self.as_slice())
+            } else {
+                (&[][..], &[][..])
+            };
+            let merge = match plan_merge_with_clears(
+                &data.roster,
+                &import.roster,
+                cleared_emails,
+                cleared_self,
+            ) {
                 Ok(merge) => merge,
                 Err(error) => {
                     status.set_label(&format!(
@@ -1135,26 +1162,6 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                     return;
                 }
             };
-            if apply_clears.is_active() {
-                for incoming in &import.roster {
-                    let cleared_email = import.cleared_emails.contains(&incoming.id);
-                    let cleared_self = import.cleared_self.contains(&incoming.id);
-                    if !cleared_email && !cleared_self {
-                        continue;
-                    }
-                    if let Some(target) = merge.roster.iter_mut().find(|m| {
-                        m.id == incoming.id
-                            || normalized_name(&m.name) == normalized_name(&incoming.name)
-                    }) {
-                        if cleared_email {
-                            target.email = None;
-                        }
-                        if cleared_self {
-                            target.is_self = false;
-                        }
-                    }
-                }
-            }
             let mut selected = controller.selected.borrow().clone();
             selected.extend(merge.added.iter().cloned());
             data.roster = merge.roster;

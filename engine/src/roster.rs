@@ -279,9 +279,9 @@ struct ImportMember {
     squad: Field<String>,
     city: Field<String>,
     tz: Field<String>,
-    email: Option<serde_json::Value>,
+    email: Field<serde_json::Value>,
     #[serde(rename = "self")]
-    is_self: Option<serde_json::Value>,
+    is_self: Field<serde_json::Value>,
     core_start: Field<String>,
     core_end: Field<String>,
     stretch_start: Field<String>,
@@ -377,12 +377,14 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             .trim()
             .to_owned();
         let email = match row.email {
-            None => None,
-            Some(serde_json::Value::Null) => {
+            Field::Missing => None,
+            Field::Present(serde_json::Value::Null) => {
                 cleared_emails.push(id.clone());
                 None
             }
-            Some(serde_json::Value::String(value)) if !value.chars().any(char::is_control) => {
+            Field::Present(serde_json::Value::String(value))
+                if !value.chars().any(char::is_control) =>
+            {
                 let value = value.trim();
                 if value.is_empty() {
                     cleared_emails.push(id.clone());
@@ -393,7 +395,7 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
                     Some(value.to_owned())
                 }
             }
-            Some(_) => {
+            Field::Present(_) => {
                 return Err(format!(
                     "Roster record {}: email: Invalid email address",
                     index + 1
@@ -401,14 +403,14 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             }
         };
         let is_self = match row.is_self {
-            None => false,
-            Some(serde_json::Value::Bool(value)) => {
+            Field::Missing => false,
+            Field::Present(serde_json::Value::Bool(value)) => {
                 if !value {
                     cleared_self.push(id.clone());
                 }
                 value
             }
-            Some(_) => {
+            Field::Present(_) => {
                 return Err(format!(
                     "Roster record {}: self: Expected true or false",
                     index + 1
@@ -505,6 +507,15 @@ fn merge_conflict(message: String) -> String {
 }
 
 pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, String> {
+    plan_merge_with_clears(current, incoming, &[], &[])
+}
+
+pub fn plan_merge_with_clears(
+    current: &[Member],
+    incoming: &[Member],
+    cleared_emails: &[String],
+    cleared_self: &[String],
+) -> Result<Merge, String> {
     validate_roster(current).map_err(|err| format!("Current roster: {err}"))?;
     validate_roster(incoming).map_err(|err| format!("Imported roster: {err}"))?;
 
@@ -512,9 +523,9 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
     let mut exact_names = HashMap::<_, Vec<_>>::new();
     let mut normalized_names = HashMap::<_, Vec<_>>::new();
     for (index, member) in current.iter().enumerate() {
-        ids.insert(member.id.as_str(), index);
+        ids.insert(member.id.trim(), index);
         exact_names
-            .entry(member.name.as_str())
+            .entry(member.name.trim())
             .or_default()
             .push(index);
         normalized_names
@@ -531,8 +542,10 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
     let mut new_self_index: Option<usize> = None;
 
     for member in incoming {
-        let normalized = normalized_name(&member.name);
-        let id_match = ids.get(member.id.as_str()).copied();
+        let trimmed_id = member.id.trim();
+        let trimmed_name = member.name.trim();
+        let normalized = normalized_name(trimmed_name);
+        let id_match = ids.get(trimmed_id).copied();
         if let Some(index) = id_match {
             if normalized != normalized_name(&current[index].name) {
                 return Err(merge_conflict(format!(
@@ -542,36 +555,37 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
             }
         }
 
-        let target =
-            if let Some(index) = id_match.filter(|&index| current[index].name == member.name) {
-                Some(index)
-            } else {
-                let candidates = exact_names
-                    .get(member.name.as_str())
-                    .or_else(|| normalized_names.get(&normalized))
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                match candidates {
-                    [] => None,
-                    [index] if id_match.is_none() || id_match == Some(*index) => Some(*index),
-                    [_] => {
-                        return Err(merge_conflict(format!(
-                            "ID {:?} and name {:?} match different teammates",
-                            member.id, member.name
-                        )));
-                    }
-                    _ => {
-                        return Err(merge_conflict(format!(
-                            "Name {:?} is ambiguous in the current roster",
-                            member.name
-                        )));
-                    }
+        let target = if let Some(index) =
+            id_match.filter(|&index| current[index].name.trim() == trimmed_name)
+        {
+            Some(index)
+        } else {
+            let candidates = exact_names
+                .get(trimmed_name)
+                .or_else(|| normalized_names.get(&normalized))
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            match candidates {
+                [] => None,
+                [index] if id_match.is_none() || id_match == Some(*index) => Some(*index),
+                [_] => {
+                    return Err(merge_conflict(format!(
+                        "ID {:?} and name {:?} match different teammates",
+                        member.id, member.name
+                    )));
                 }
-            };
+                _ => {
+                    return Err(merge_conflict(format!(
+                        "Name {:?} is ambiguous in the current roster",
+                        member.name
+                    )));
+                }
+            }
+        };
 
         let trimmed = Member {
-            id: member.id.trim().to_owned(),
-            name: member.name.trim().to_owned(),
+            id: trimmed_id.to_owned(),
+            name: trimmed_name.to_owned(),
             squad: member.squad.trim().to_owned(),
             city: member.city.trim().to_owned(),
             tz: crate::normalize_zone_name(member.tz.trim()).to_owned(),
@@ -589,13 +603,25 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
             if trimmed.is_self {
                 new_self_index = Some(index);
             }
-            roster[index] = Member {
-                id: current[index].id.clone(),
-                email: trimmed
+            let clear_email = cleared_emails.iter().any(|id| id.trim() == trimmed.id);
+            let clear_self = cleared_self.iter().any(|id| id.trim() == trimmed.id);
+            let email = if clear_email {
+                None
+            } else {
+                trimmed
                     .email
                     .clone()
-                    .or_else(|| current[index].email.clone()),
-                is_self: trimmed.is_self || current[index].is_self,
+                    .or_else(|| current[index].email.clone())
+            };
+            let is_self = if clear_self {
+                false
+            } else {
+                trimmed.is_self || current[index].is_self
+            };
+            roster[index] = Member {
+                id: current[index].id.clone(),
+                email,
+                is_self,
                 ..trimmed
             };
         } else {
@@ -621,6 +647,9 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
         roster[old_idx].is_self = false;
         self_moved = Some((current[old_idx].name.clone(), roster[new_idx].name.clone()));
     }
+
+    validate_roster(&roster)
+        .map_err(|err| merge_conflict(format!("Merged roster invalid: {err}")))?;
 
     Ok(Merge {
         roster,
@@ -1041,5 +1070,38 @@ mod tests {
         );
         assert!(!merged_move.roster[0].is_self);
         assert!(merged_move.roster[1].is_self);
+    }
+
+    #[test]
+    fn null_email_clears_null_self_fails_and_merge_trims_and_targets_exact_clears() {
+        let hours = Hours::default();
+        let null_email = br#"[{"id":"1","name":"Ada","tz":"UTC","email":null}]"#;
+        let parsed = parse_import(null_email, &hours).unwrap();
+        assert_eq!(parsed.cleared_emails, vec!["1"]);
+        assert!(parsed.roster[0].email.is_none());
+
+        let null_self = br#"[{"id":"1","name":"Ada","tz":"UTC","self":null}]"#;
+        assert!(parse_import(null_self, &hours).is_err());
+
+        let mut ada = member("1", "Ada");
+        ada.email = Some("ada@example.com".into());
+        ada.is_self = true;
+        let mut upper_ada = member("2", "ADA");
+        upper_ada.email = Some("upper@example.com".into());
+
+        let incoming_upper = member("2", "ADA");
+        let merged = plan_merge_with_clears(
+            &[ada.clone(), upper_ada],
+            &[incoming_upper],
+            &["2".to_owned()],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(merged.roster[0].email.as_deref(), Some("ada@example.com"));
+        assert!(merged.roster[0].is_self);
+        assert_eq!(merged.roster[1].email, None);
+
+        let untrimmed_dup = member(" 1 ", "Bob");
+        assert!(plan_merge(&[ada], &[untrimmed_dup]).is_err());
     }
 }

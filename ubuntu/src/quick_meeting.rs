@@ -912,7 +912,7 @@ impl SlotWidget {
         });
 
         let style = adw::StyleManager::default();
-        style.connect_dark_notify({
+        let dark_id = style.connect_dark_notify({
             let area_weak = area.downgrade();
             move |_| {
                 if let Some(area) = area_weak.upgrade() {
@@ -920,12 +920,20 @@ impl SlotWidget {
                 }
             }
         });
-        style.connect_high_contrast_notify({
+        let hc_id = style.connect_high_contrast_notify({
             let area_weak = area.downgrade();
             move |_| {
                 if let Some(area) = area_weak.upgrade() {
                     area.queue_draw();
                 }
+            }
+        });
+        let style_handlers = RefCell::new(Some((dark_id, hc_id)));
+        area.connect_destroy(move |_| {
+            if let Some((dark_id, hc_id)) = style_handlers.borrow_mut().take() {
+                let style = adw::StyleManager::default();
+                style.disconnect(dark_id);
+                style.disconnect(hc_id);
             }
         });
 
@@ -2278,9 +2286,18 @@ fn build(
     key_controller.set_propagation_phase(gtk::PropagationPhase::Capture);
     key_controller.connect_key_pressed({
         let weak = weak.clone();
-        move |_, key, _, _| match weak.upgrade() {
-            Some(controller) => controller.handle_slot_key(key),
-            None => glib::Propagation::Proceed,
+        move |_, key, _, modifiers| {
+            let blocked = gdk::ModifierType::CONTROL_MASK
+                | gdk::ModifierType::ALT_MASK
+                | gdk::ModifierType::SUPER_MASK
+                | gdk::ModifierType::META_MASK;
+            if modifiers.intersects(blocked) {
+                return glib::Propagation::Proceed;
+            }
+            match weak.upgrade() {
+                Some(controller) => controller.handle_slot_key(key),
+                None => glib::Propagation::Proceed,
+            }
         }
     });
     slots_box.add_controller(key_controller);
