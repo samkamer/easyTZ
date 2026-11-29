@@ -153,9 +153,9 @@ fn validate(data: &Data) -> Result<(), String> {
     }
     if !matches!(
         data.prefs.flat_sort.as_str(),
-        "local_time" | "tier" | "squad" | "name"
+        "local_time" | "tier" | "name"
     ) {
-        return Err("Flat sort must be local_time, tier, squad, or name".to_owned());
+        return Err("Flat sort must be local_time, tier, or name".to_owned());
     }
     Ok(())
 }

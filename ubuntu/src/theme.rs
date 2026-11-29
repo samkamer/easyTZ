@@ -6,20 +6,20 @@ pub struct Palette {
     pub working_bar: Rgba,
     pub stretch_bar: Rgba,
     pub off_bar: Rgba,
-    pub working_bg: &'static str,
-    pub working_border: &'static str,
-    pub working_fg: &'static str,
-    pub stretch_bg: &'static str,
-    pub stretch_border: &'static str,
-    pub stretch_fg: &'static str,
-    pub off_bg: &'static str,
-    pub off_border: &'static str,
-    pub off_fg: &'static str,
-    pub weekend_bg: &'static str,
-    pub weekend_border: &'static str,
-    pub weekend_fg: &'static str,
+    working_bg: &'static str,
+    working_border: &'static str,
+    working_fg: &'static str,
+    stretch_bg: &'static str,
+    stretch_border: &'static str,
+    stretch_fg: &'static str,
+    off_bg: &'static str,
+    off_border: &'static str,
+    off_fg: &'static str,
+    weekend_bg: &'static str,
+    weekend_border: &'static str,
+    weekend_fg: &'static str,
     pub dim_opacity: f64,
-    pub border_width: u8,
+    border_width: u8,
 }
 
 pub fn palette(dark: bool, high_contrast: bool) -> Palette {
@@ -128,9 +128,7 @@ pub fn stylesheet(theme: &str, dark: bool, high_contrast: bool) -> String {
     let slate_css = if slate {
         "
 window.theme-slate,
-dialog.theme-slate,
-preferencesdialog.theme-slate,
-alertdialog.theme-slate {
+dialog.theme-slate {
   --window-bg-color: #0b0f17;
   --window-fg-color: #f1f5f9;
   --view-bg-color: #111827;
@@ -226,13 +224,17 @@ alertdialog.theme-slate {
     } else {
         ""
     };
-    let slate_css = slate_css
-        .replace("{working_bg}", p.working_bg)
-        .replace("{working_border}", p.working_border)
-        .replace("{stretch_bg}", p.stretch_bg)
-        .replace("{stretch_border}", p.stretch_border)
-        .replace("{off_bg}", p.off_bg)
-        .replace("{off_border}", p.off_border);
+    let slate_css = if slate {
+        slate_css
+            .replace("{working_bg}", p.working_bg)
+            .replace("{working_border}", p.working_border)
+            .replace("{stretch_bg}", p.stretch_bg)
+            .replace("{stretch_border}", p.stretch_border)
+            .replace("{off_bg}", p.off_bg)
+            .replace("{off_border}", p.off_border)
+    } else {
+        String::new()
+    };
     format!(
         "{slate_css}
 .dim-label,
@@ -401,4 +403,57 @@ preferencesgroup label.description {{
         weekend_border = p.weekend_border,
         weekend_fg = p.weekend_fg,
     )
+}
+
+pub fn rounded_rect(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
+    let pi = std::f64::consts::PI;
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -pi / 2.0, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, pi / 2.0);
+    cr.arc(x + r, y + h - r, r, pi / 2.0, pi);
+    cr.arc(x + r, y + r, r, pi, 3.0 * pi / 2.0);
+    cr.close_path();
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_stacked_bar(
+    cr: &gtk::cairo::Context,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    radius: f64,
+    counts: (usize, usize, usize),
+    palette: &Palette,
+    alpha: f64,
+) {
+    let (core, stretch, off) = counts;
+    let total = core + stretch + off;
+    if total == 0 {
+        return;
+    }
+    let total_f = total as f64;
+    let core_h = (core as f64 / total_f) * h;
+    let stretch_h = (stretch as f64 / total_f) * h;
+    let off_h = (off as f64 / total_f) * h;
+
+    cr.save().ok();
+    rounded_rect(cr, x, y, w, h, radius);
+    cr.clip();
+
+    let mut cur_y = y + h;
+    for (seg_h, color) in [
+        (core_h, palette.working_bar),
+        (stretch_h, palette.stretch_bar),
+        (off_h, palette.off_bar),
+    ] {
+        if seg_h > 0.0 {
+            cur_y -= seg_h;
+            cr.set_source_rgba(color.0, color.1, color.2, color.3 * alpha);
+            cr.rectangle(x, cur_y, w, seg_h);
+            let _ = cr.fill();
+        }
+    }
+    cr.restore().ok();
 }

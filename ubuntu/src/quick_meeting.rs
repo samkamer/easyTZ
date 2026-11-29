@@ -5,7 +5,7 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use easytz_engine::{
     Analysis, Hours, Meeting, Member, PersonImpact, Totals, analyze_next_24_hours,
-    normalize_zone_name, zone, zone_names,
+    normalize_zone_name, zone, zoned_time_range,
 };
 use gtk::{cairo, gdk, glib};
 use jiff::{
@@ -21,12 +21,12 @@ use crate::{
     vertical_box, wrapping_label,
 };
 
-pub const DURATIONS: [u16; 3] = [30, 60, 90];
-pub const DEFAULT_DURATION: u16 = 60;
-pub const REFRESH_SECONDS: u32 = 30;
-pub const VIEWPORT_SLOTS: usize = 8;
-pub const SLATE_CLASS: &str = "theme-slate";
-pub const MANUAL_SQUAD: &str = "Quick meeting guests";
+const DURATIONS: [u16; 3] = [30, 60, 90];
+const DEFAULT_DURATION: u16 = 60;
+const REFRESH_SECONDS: u32 = 30;
+const VIEWPORT_SLOTS: usize = 8;
+const SLATE_CLASS: &str = "theme-slate";
+const MANUAL_SQUAD: &str = "Quick meeting guests";
 const ID_PREFIX: &str = "quick-";
 const HORIZON: SignedDuration = SignedDuration::from_hours(24);
 const NARROW_WIDTH: f64 = 520.0;
@@ -674,37 +674,7 @@ pub fn score_text(totals: &Totals) -> String {
 }
 
 pub fn time_range(start: Timestamp, end: Timestamp, tz: &TimeZone) -> String {
-    let start_z = start.to_zoned(tz.clone());
-    let end_z = end.to_zoned(tz.clone());
-    let start_off = start_z.strftime("%:z").to_string();
-    let end_off = end_z.strftime("%:z").to_string();
-    if start_z.date() == end_z.date() {
-        if start_off == end_off {
-            format!(
-                "{}–{} (UTC{start_off})",
-                start_z.strftime("%a %d %b %H:%M"),
-                end_z.strftime("%H:%M")
-            )
-        } else {
-            format!(
-                "{} (UTC{start_off}) – {} (UTC{end_off})",
-                start_z.strftime("%a %d %b %H:%M"),
-                end_z.strftime("%H:%M")
-            )
-        }
-    } else if start_off == end_off {
-        format!(
-            "{} – {} (UTC{end_off})",
-            start_z.strftime("%a %d %b %H:%M"),
-            end_z.strftime("%a %d %b %H:%M")
-        )
-    } else {
-        format!(
-            "{} (UTC{start_off}) – {} (UTC{end_off})",
-            start_z.strftime("%a %d %b %H:%M"),
-            end_z.strftime("%a %d %b %H:%M")
-        )
-    }
+    zoned_time_range(tz, start, end, "%a %d %b")
 }
 
 pub fn start_label(meeting: &Meeting, reference: &TimeZone) -> String {
@@ -828,16 +798,6 @@ fn roster_matches(member: &Member, query: &str) -> bool {
         .iter()
         .any(|field| field.to_lowercase().contains(&query))
         || member.tz.replace('_', " ").to_lowercase().contains(&query)
-}
-
-fn zone_list(reference_name: &str) -> Vec<String> {
-    let mut zones: Vec<String> = zone_names().map(str::to_owned).collect();
-    if !zones.iter().any(|zone| zone == reference_name) {
-        zones.push(reference_name.to_owned());
-    }
-    zones.sort();
-    zones.dedup();
-    zones
 }
 
 fn set_status(label: &gtk::Label, message: &str, error: bool) {
@@ -1020,17 +980,6 @@ impl SlotWidget {
     }
 }
 
-fn rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
-    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
-    let pi = std::f64::consts::PI;
-    cr.new_sub_path();
-    cr.arc(x + w - r, y + r, r, -pi / 2.0, 0.0);
-    cr.arc(x + w - r, y + h - r, r, 0.0, pi / 2.0);
-    cr.arc(x + r, y + h - r, r, pi / 2.0, pi);
-    cr.arc(x + r, y + r, r, pi, 3.0 * pi / 2.0);
-    cr.close_path();
-}
-
 fn draw_slot_bar(
     _widget: &gtk::DrawingArea,
     cr: &cairo::Context,
@@ -1065,50 +1014,26 @@ fn draw_slot_bar(
         Rgba(0.847, 0.282, 0.094, 1.0)
     };
 
-    rounded_rect(cr, x, y, w, h, 4.0);
+    theme::rounded_rect(cr, x, y, w, h, 4.0);
     cr.set_source_rgba(slot_bg.0, slot_bg.1, slot_bg.2, slot_bg.3);
     let _ = cr.fill();
 
     if bar.active {
-        let total = bar.core + bar.stretch + bar.off;
-        if total > 0 {
-            let total_f = total as f64;
-            let core_h = (bar.core as f64 / total_f) * h;
-            let stretch_h = (bar.stretch as f64 / total_f) * h;
-            let off_h = (bar.off as f64 / total_f) * h;
-
-            cr.save().ok();
-            rounded_rect(cr, x, y, w, h, 4.0);
-            cr.clip();
-
-            let mut cur_y = y + h;
-            if core_h > 0.0 {
-                cur_y -= core_h;
-                let c = palette.working_bar;
-                cr.set_source_rgba(c.0, c.1, c.2, c.3);
-                cr.rectangle(x, cur_y, w, core_h);
-                let _ = cr.fill();
-            }
-            if stretch_h > 0.0 {
-                cur_y -= stretch_h;
-                let c = palette.stretch_bar;
-                cr.set_source_rgba(c.0, c.1, c.2, c.3);
-                cr.rectangle(x, cur_y, w, stretch_h);
-                let _ = cr.fill();
-            }
-            if off_h > 0.0 {
-                cur_y -= off_h;
-                let c = palette.off_bar;
-                cr.set_source_rgba(c.0, c.1, c.2, c.3);
-                cr.rectangle(x, cur_y, w, off_h);
-                let _ = cr.fill();
-            }
-            cr.restore().ok();
-        }
+        theme::draw_stacked_bar(
+            cr,
+            x,
+            y,
+            w,
+            h,
+            4.0,
+            (bar.core, bar.stretch, bar.off),
+            &palette,
+            1.0,
+        );
     }
 
     if bar.selected {
-        rounded_rect(cr, x + 1.0, y + 1.0, w - 2.0, h - 2.0, 4.0);
+        theme::rounded_rect(cr, x + 1.0, y + 1.0, w - 2.0, h - 2.0, 4.0);
         cr.set_source_rgba(accent.0, accent.1, accent.2, accent.3);
         cr.set_line_width(if high_contrast { 3.0 } else { 2.4 });
         let _ = cr.stroke();
@@ -1958,7 +1883,7 @@ fn build(
             "UTC".to_owned(),
         ),
     };
-    let zones = zone_list(&reference_name);
+    let zones = crate::zone_list_with(&reference_name);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference_index = zones
         .iter()

@@ -9,7 +9,7 @@ use std::{
 use adw::prelude::*;
 use easytz_engine::{
     Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
-    plan_merge, plan_merge_with_clears, validate_roster, zone, zone_names,
+    plan_merge, plan_merge_with_clears, validate_roster, zone,
 };
 use gtk::{gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
@@ -726,11 +726,7 @@ fn show_member_editor(
         .active(member.is_self)
         .build();
     let (calendar_group, email, remove_email) = calendar_email_controls(member.email.is_some());
-    let mut zones: Vec<String> = zone_names().map(str::to_owned).collect();
-    if !zones.iter().any(|zone| zone == &member.tz) {
-        zones.push(member.tz.clone());
-        zones.sort();
-    }
+    let zones = crate::zone_list_with(&member.tz);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let zone_model = gtk::StringList::new(&zone_refs);
     let selected_zone = zones
@@ -1358,11 +1354,7 @@ pub fn show_settings(
         .description("Changes apply immediately and are saved locally with the roster.")
         .build();
     page.add(&planning);
-    let mut zones: Vec<String> = zone_names().map(str::to_owned).collect();
-    if !zones.iter().any(|zone| zone == &data.prefs.reference) {
-        zones.push(data.prefs.reference.clone());
-        zones.sort();
-    }
+    let zones = crate::zone_list_with(&data.prefs.reference);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference = adw::ComboRow::builder()
         .title("Reference time zone")

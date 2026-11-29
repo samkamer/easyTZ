@@ -312,4 +312,20 @@ mod tests {
         assert!(menu_item(&menu, "Open EasyTZ").enabled);
         assert!(menu_item(&menu, "Quit EasyTZ").enabled);
     }
+
+    #[test]
+    fn watcher_offline_and_online_update_availability_flag() {
+        let (sender, _events) = mpsc::channel();
+        let online = Arc::new(AtomicBool::new(true));
+        let tray = Indicator {
+            sender,
+            online: online.clone(),
+            snapshot: Snapshot::default(),
+        };
+        assert!(online.load(Ordering::Acquire));
+        assert!(tray.watcher_offline(ksni::OfflineReason::No));
+        assert!(!online.load(Ordering::Acquire));
+        tray.watcher_online();
+        assert!(online.load(Ordering::Acquire));
+    }
 }

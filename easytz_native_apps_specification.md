@@ -222,6 +222,8 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
 4. **Android and iOS apps:** Adapt the squad-first and Quick Meeting workflows for touch, test file transfer and sharing, and verify parity with Ubuntu using the same engine rules and time-zone data.
 5. **Later improvements:** Plan calendar Free/Busy or automatic sync separately if desired.
 
+**Deferred maintenance / refactoring notes:** Once the Ubuntu UI stabilizes, consider splitting `ubuntu/src/main.rs` into focused submodules (`app`, `views`, `actions`, `dialogs`), selectively splitting `engine/src/roster.rs`'s `parse_import` and `plan_merge`, and adopting incremental row diffing if rosters grow large enough to warrant it.
+
 ## 12. Schedule Meeting in Google Calendar
 
 The Ubuntu app's **Selected meeting** section and **Quick Meeting** dialog (section 13) include a **Schedule meeting** / **Open in Calendar…** action. It previews an editable title (default `"Team sync"`), reference-zone start and end, and guest information before opening a Google Calendar event draft in the default browser. Google handles sign-in or account selection. EasyTZ does not use OAuth, collect Google credentials, create an event, or send invitations. The organizer reviews the draft and saves it in Google Calendar.

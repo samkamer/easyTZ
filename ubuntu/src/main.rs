@@ -17,7 +17,7 @@ use adw::glib;
 use adw::prelude::*;
 use easytz_engine::{
     Analysis, Member, PersonImpact, Tier, analyze, closest_start, current_teammate_times,
-    hero_time_range, offset_text, summary, teammate_times_at, zone, zone_names,
+    evaluate_slot, hero_time_range, offset_text, summary, teammate_times_at, zone, zone_names,
 };
 use gtk::pango;
 use jiff::Timestamp;
@@ -189,11 +189,7 @@ impl App {
             Err(error) => (Data::default(), Some(error), None),
         };
         let reference = zone(&data.prefs.reference)?;
-        let mut reference_zones: Vec<String> = zone_names().map(str::to_owned).collect();
-        if !reference_zones.iter().any(|z| z == &data.prefs.reference) {
-            reference_zones.push(data.prefs.reference.clone());
-        }
-        reference_zones.sort();
+        let reference_zones = zone_list_with(&data.prefs.reference);
         let now = Timestamp::now();
         let initial = closest_start(now, &reference, true);
         let today = reference.to_datetime(now).date();
@@ -844,6 +840,16 @@ fn plain_expander_row() -> adw::ExpanderRow {
     let row = adw::ExpanderRow::new();
     row.set_use_markup(false);
     row
+}
+
+pub(crate) fn zone_list_with(current: &str) -> Vec<String> {
+    let mut zones: Vec<String> = zone_names().map(str::to_owned).collect();
+    if !zones.iter().any(|zone| zone == current) {
+        zones.push(current.to_owned());
+    }
+    zones.sort();
+    zones.dedup();
+    zones
 }
 
 fn vertical_box(spacing: i32) -> gtk::Box {
@@ -1969,6 +1975,7 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
         .build();
 
     let host = vertical_box(12);
+    host.set_vexpand(true);
     host.append(&header_row);
 
     let meeting = selected_impact_meeting(state);
@@ -2159,10 +2166,11 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
         .child(&roster_list)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vscrollbar_policy(gtk::PolicyType::Automatic)
-        .min_content_height(560)
-        .max_content_height(560)
+        .min_content_height(420)
+        .vexpand(true)
         .build();
     host.append(&roster_scroll);
+    app.widgets.impact_host.set_vexpand(true);
     app.widgets.impact_host.append(&host);
 }
 
@@ -2178,19 +2186,13 @@ fn roster_impact_preview(
     if meeting.totals.count() == state.data.roster.len() {
         return None;
     }
-    analyze(
-        state.date,
+    evaluate_slot(
+        meeting.start,
         &state.reference,
         state.data.prefs.duration,
         &state.data.roster,
-        state.data.prefs.penalize_weekend,
-        meeting.start,
     )
-    .ok()?
-    .slots
-    .into_iter()
-    .filter_map(|slot| slot.meeting)
-    .find(|preview| preview.start == meeting.start)
+    .ok()
 }
 
 fn score_text(score: Option<u8>) -> String {

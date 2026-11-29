@@ -6,7 +6,7 @@ use easytz_engine::Analysis;
 use gtk::cairo;
 use jiff::Timestamp;
 
-use crate::theme::{self, Rgba};
+use crate::theme::{self, Rgba, rounded_rect};
 
 const PAD_X: f64 = 8.0;
 const PAD_TOP: f64 = 16.0;
@@ -160,11 +160,17 @@ impl Heatmap {
         motion.connect_motion({
             let state = state.clone();
             let area_weak = area.downgrade();
-            move |_, x, _| {
+            move |_, x, y| {
                 let Some(area_ref) = area_weak.upgrade() else {
                     return;
                 };
-                let idx = index_at_x(&state.borrow(), x, f64::from(area_ref.width()));
+                let idx = hit_index_at(
+                    &state.borrow(),
+                    x,
+                    y,
+                    f64::from(area_ref.width()),
+                    f64::from(area_ref.height()),
+                );
                 let changed = {
                     let mut st = state.borrow_mut();
                     if st.hovered != idx {
@@ -204,9 +210,15 @@ impl Heatmap {
 
         area.connect_query_tooltip({
             let state = state.clone();
-            move |widget, x, _, _, tooltip| {
+            move |widget, x, y, _, tooltip| {
                 let st = state.borrow();
-                let Some(idx) = index_at_x(&st, f64::from(x), f64::from(widget.width())) else {
+                let Some(idx) = hit_index_at(
+                    &st,
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(widget.width()),
+                    f64::from(widget.height()),
+                ) else {
                     return false;
                 };
                 let bar = &st.bars[idx];
@@ -371,6 +383,23 @@ impl Heatmap {
         ]);
         self.area.queue_draw();
     }
+}
+
+fn hit_index_at(state: &HeatmapState, x: f64, y: f64, width: f64, height: f64) -> Option<usize> {
+    let count = state.bars.len();
+    if count == 0 {
+        return None;
+    }
+    let bar_bottom = (height - AXIS_HEIGHT - PAD_BOTTOM).max(PAD_TOP);
+    if y < PAD_TOP || y > bar_bottom {
+        return None;
+    }
+    let usable = width - 2.0 * PAD_X;
+    if usable <= 0.0 || x < PAD_X || x >= PAD_X + usable {
+        return None;
+    }
+    let idx = (((x - PAD_X) / usable) * count as f64).floor() as usize;
+    Some(idx.min(count - 1))
 }
 
 fn index_at_x(state: &HeatmapState, x: f64, width: f64) -> Option<usize> {
@@ -567,41 +596,17 @@ fn draw_heatmap(
             let _ = cr.stroke();
             cr.restore().ok();
         } else {
-            let total = bar.core + bar.stretch + bar.off;
-            if total > 0 {
-                let total_f = total as f64;
-                let core_h = (bar.core as f64 / total_f) * cur_h;
-                let stretch_h = (bar.stretch as f64 / total_f) * cur_h;
-                let off_h = (bar.off as f64 / total_f) * cur_h;
-
-                cr.save().ok();
-                rounded_rect(cr, x, bar_y, w, cur_h, 2.5);
-                cr.clip();
-
-                let mut y = bar_y + cur_h;
-                if core_h > 0.0 {
-                    y -= core_h;
-                    let c = palette.working_bar;
-                    cr.set_source_rgba(c.0, c.1, c.2, c.3 * alpha);
-                    cr.rectangle(x, y, w, core_h);
-                    let _ = cr.fill();
-                }
-                if stretch_h > 0.0 {
-                    y -= stretch_h;
-                    let c = palette.stretch_bar;
-                    cr.set_source_rgba(c.0, c.1, c.2, c.3 * alpha);
-                    cr.rectangle(x, y, w, stretch_h);
-                    let _ = cr.fill();
-                }
-                if off_h > 0.0 {
-                    y -= off_h;
-                    let c = palette.off_bar;
-                    cr.set_source_rgba(c.0, c.1, c.2, c.3 * alpha);
-                    cr.rectangle(x, y, w, off_h);
-                    let _ = cr.fill();
-                }
-                cr.restore().ok();
-            }
+            theme::draw_stacked_bar(
+                cr,
+                x,
+                bar_y,
+                w,
+                cur_h,
+                2.5,
+                (bar.core, bar.stretch, bar.off),
+                &palette,
+                alpha,
+            );
         }
 
         if in_hov && !in_sel {
@@ -663,17 +668,6 @@ fn draw_heatmap(
     }
 }
 
-fn rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
-    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
-    let deg = std::f64::consts::PI / 180.0;
-    cr.new_sub_path();
-    cr.arc(x + w - r, y + r, r, -90.0 * deg, 0.0);
-    cr.arc(x + w - r, y + h - r, r, 0.0, 90.0 * deg);
-    cr.arc(x + r, y + h - r, r, 90.0 * deg, 180.0 * deg);
-    cr.arc(x + r, y + r, r, 180.0 * deg, 270.0 * deg);
-    cr.close_path();
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -716,5 +710,25 @@ mod tests {
         ];
         assert_eq!(span_indices(&bars, 0), vec![0]);
         assert_eq!(span_indices(&bars, 1), vec![1, 2]);
+    }
+
+    #[test]
+    fn hit_index_at_ignores_padding_and_axis_margins() {
+        let state = HeatmapState {
+            bars: vec![
+                bar("00:00", None, None),
+                bar("00:30", None, None),
+                bar("01:00", None, None),
+                bar("01:30", None, None),
+            ],
+            selected: None,
+            hovered: None,
+        };
+        assert_eq!(hit_index_at(&state, 2.0, 40.0, 216.0, 96.0), None);
+        assert_eq!(hit_index_at(&state, 212.0, 40.0, 216.0, 96.0), None);
+        assert_eq!(hit_index_at(&state, 40.0, 4.0, 216.0, 96.0), None);
+        assert_eq!(hit_index_at(&state, 40.0, 88.0, 216.0, 96.0), None);
+        assert_eq!(hit_index_at(&state, 10.0, 40.0, 216.0, 96.0), Some(0));
+        assert_eq!(hit_index_at(&state, 200.0, 40.0, 216.0, 96.0), Some(3));
     }
 }

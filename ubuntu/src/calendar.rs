@@ -88,34 +88,7 @@ impl<'a> Guests<'a> {
 }
 
 fn format_draft_time_range(start: Timestamp, end: Timestamp, reference: &TimeZone) -> String {
-    let start_z = start.to_zoned(reference.clone());
-    let end_z = end.to_zoned(reference.clone());
-    let fmt_clock = |z: &jiff::Zoned| {
-        if z.second() == 0 {
-            z.strftime("%H:%M").to_string()
-        } else {
-            z.strftime("%H:%M:%S").to_string()
-        }
-    };
-    let start_date = start_z.strftime("%a %Y-%m-%d").to_string();
-    let end_date = end_z.strftime("%a %Y-%m-%d").to_string();
-    let start_off = start_z.strftime("%:z").to_string();
-    let end_off = end_z.strftime("%:z").to_string();
-    let start_clock = fmt_clock(&start_z);
-    let end_clock = fmt_clock(&end_z);
-    if start_date == end_date {
-        if start_off == end_off {
-            format!("{start_date} {start_clock}–{end_clock} (UTC{start_off})")
-        } else {
-            format!("{start_date} {start_clock} (UTC{start_off}) – {end_clock} (UTC{end_off})")
-        }
-    } else if start_off == end_off {
-        format!("{start_date} {start_clock} – {end_date} {end_clock} (UTC{end_off})")
-    } else {
-        format!(
-            "{start_date} {start_clock} (UTC{start_off}) – {end_date} {end_clock} (UTC{end_off})"
-        )
-    }
+    easytz_engine::zoned_time_range(reference, start, end, "%a %Y-%m-%d")
 }
 
 fn draft_url(
@@ -170,19 +143,6 @@ pub fn show<'a>(
     reference_name: &str,
     members: impl IntoIterator<Item = &'a Member>,
 ) -> Option<adw::Dialog> {
-    show_guarded(parent, meeting, reference, reference_name, members, || {
-        Ok(())
-    })
-}
-
-pub fn show_guarded<'a>(
-    parent: &adw::ApplicationWindow,
-    meeting: &Meeting,
-    reference: &TimeZone,
-    reference_name: &str,
-    members: impl IntoIterator<Item = &'a Member>,
-    guard: impl Fn() -> Result<(), String> + 'static,
-) -> Option<adw::Dialog> {
     show_guarded_on(
         parent,
         parent,
@@ -190,7 +150,7 @@ pub fn show_guarded<'a>(
         reference,
         reference_name,
         members,
-        guard,
+        || Ok(()),
     )
 }
 
@@ -734,7 +694,8 @@ mod tests {
                 Err("This time has passed.".to_owned())
             }
         };
-        let dialog = show_guarded(
+        let dialog = show_guarded_on(
+            &parent,
             &parent,
             &Meeting {
                 start: stamp("2026-11-01T05:30:00Z"),

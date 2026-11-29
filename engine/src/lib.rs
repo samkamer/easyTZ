@@ -77,7 +77,6 @@ pub struct SquadImpact {
 pub struct PersonImpact {
     pub id: String,
     pub name: String,
-    pub squad: String,
     pub city: String,
     pub tz: String,
     pub offset_minutes: i32,
@@ -131,24 +130,11 @@ struct Windows {
 
 impl Windows {
     fn parse(hours: &Hours) -> Result<Self, String> {
-        fn time(value: &str) -> Result<i32, String> {
-            let bytes = value.as_bytes();
-            if bytes.len() != 5
-                || bytes[2] != b':'
-                || !bytes
-                    .iter()
-                    .enumerate()
-                    .all(|(i, b)| i == 2 || b.is_ascii_digit())
-            {
-                return Err(format!("Invalid working time: {value}"));
-            }
-            let hour = i32::from(bytes[0] - b'0') * 10 + i32::from(bytes[1] - b'0');
-            let minute = i32::from(bytes[3] - b'0') * 10 + i32::from(bytes[4] - b'0');
-            if hour > 23 || minute > 59 {
-                return Err(format!("Invalid working time: {value}"));
-            }
-            Ok(hour * 3600 + minute * 60)
-        }
+        let time = |value: &str| {
+            roster::parse_minutes(value)
+                .map(|minutes| i32::from(minutes) * 60)
+                .map_err(|_| format!("Invalid working time: {value}"))
+        };
         let core = (time(&hours.core_start)?, time(&hours.core_end)?);
         let stretch = (time(&hours.stretch_start)?, time(&hours.stretch_end)?);
         if core.0 == core.1 || stretch.0 == stretch.1 {
@@ -341,12 +327,7 @@ pub fn teammate_times_at(
             })
         })
         .collect();
-    rows.sort_by(|a, b| {
-        a.offset_minutes
-            .cmp(&b.offset_minutes)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-            .then_with(|| a.id.cmp(&b.id))
-    });
+    rows.sort_by_cached_key(|row| (row.offset_minutes, row.name.to_lowercase(), row.id.clone()));
     rows
 }
 
@@ -386,12 +367,7 @@ pub fn current_teammate_times(now: Timestamp, roster: &[Member]) -> Vec<CurrentT
             },
         })
         .collect();
-    rows.sort_by(|a, b| {
-        a.offset_minutes
-            .cmp(&b.offset_minutes)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-            .then_with(|| a.id.cmp(&b.id))
-    });
+    rows.sort_by_cached_key(|row| (row.offset_minutes, row.name.to_lowercase(), row.id.clone()));
     rows
 }
 
@@ -403,12 +379,7 @@ pub fn offset_text(tz: &TimeZone, instant: Timestamp) -> String {
     format!("UTC{}", offset_label(tz, instant))
 }
 
-pub fn local_time_text(tz: &TimeZone, instant: Timestamp) -> String {
-    let dt = tz.to_datetime(instant);
-    format!("{} {}", date_label(dt), clock_label(dt))
-}
-
-pub fn utc_label(instant: Timestamp) -> String {
+fn utc_label(instant: Timestamp) -> String {
     let dt = TimeZone::UTC.to_datetime(instant);
     format!("{} {} UTC", date_label(dt), clock_label(dt))
 }
@@ -422,7 +393,7 @@ fn weekday_time(dt: DateTime) -> String {
 }
 
 fn range_end(start: DateTime, end: DateTime) -> String {
-    if start.weekday() == end.weekday() {
+    if start.date() == end.date() {
         minute_label(end)
     } else {
         weekday_time(end)
@@ -432,7 +403,7 @@ fn range_end(start: DateTime, end: DateTime) -> String {
 pub fn hero_time_range(tz: &TimeZone, start: Timestamp, end: Timestamp) -> (String, String) {
     let start_dt = tz.to_datetime(start);
     let end_dt = tz.to_datetime(end);
-    let separator = if start_dt.weekday() == end_dt.weekday() {
+    let separator = if start_dt.date() == end_dt.date() {
         "–"
     } else {
         " – "
@@ -466,7 +437,7 @@ fn local_range(tz: &TimeZone, reference: &TimeZone, start: Timestamp, end: Times
     let end_text = range_end(start_dt, end_dt);
     if start_off != end_off {
         format!("{start_text} Offset {start_off} – {end_text} Offset {end_off}")
-    } else if start_dt.weekday() == end_dt.weekday() {
+    } else if start_dt.date() == end_dt.date() {
         format!("{start_text}–{end_text} Offset {start_off}")
     } else {
         format!("{start_text} – {end_text} Offset {start_off}")
@@ -483,12 +454,132 @@ fn date_range(tz: &TimeZone, start: Timestamp, end: Timestamp) -> String {
     }
 }
 
-type SquadPeople = (Totals, Vec<(String, PersonImpact)>);
+type SquadPeople = (Totals, Vec<PersonImpact>);
 
 struct Prepared<'a> {
     member: &'a Member,
     tz: TimeZone,
     windows: Windows,
+}
+
+pub fn zoned_time_range(
+    tz: &TimeZone,
+    start: Timestamp,
+    end: Timestamp,
+    date_format: &str,
+) -> String {
+    let start_z = start.to_zoned(tz.clone());
+    let end_z = end.to_zoned(tz.clone());
+    let start_off = offset_label(tz, start);
+    let end_off = offset_label(tz, end);
+    let start_date = start_z.strftime(date_format).to_string();
+    let end_date = end_z.strftime(date_format).to_string();
+    let start_time = clock_label(start_z.datetime());
+    let end_time = clock_label(end_z.datetime());
+    if start_z.date() == end_z.date() {
+        if start_off == end_off {
+            format!("{start_date} {start_time}–{end_time} (UTC{start_off})")
+        } else {
+            format!("{start_date} {start_time} (UTC{start_off}) – {end_time} (UTC{end_off})")
+        }
+    } else if start_off == end_off {
+        format!("{start_date} {start_time} – {end_date} {end_time} (UTC{end_off})")
+    } else {
+        format!("{start_date} {start_time} (UTC{start_off}) – {end_date} {end_time} (UTC{end_off})")
+    }
+}
+
+fn prepare_members<'a>(members: &'a [Member]) -> Result<Vec<Prepared<'a>>, String> {
+    let mut zones = HashMap::new();
+    let mut prepared = Vec::with_capacity(members.len());
+    for member in members {
+        let tz = match zones.get(member.tz.as_str()) {
+            Some(tz) => tz,
+            None => {
+                zones.insert(member.tz.as_str(), zone(&member.tz)?);
+                &zones[member.tz.as_str()]
+            }
+        };
+        prepared.push(Prepared {
+            member,
+            tz: tz.clone(),
+            windows: Windows::parse(&member.hours)?,
+        });
+    }
+    Ok(prepared)
+}
+
+fn evaluate_meeting(
+    start: Timestamp,
+    end: Timestamp,
+    reference: &TimeZone,
+    prepared: &[Prepared<'_>],
+) -> Result<Meeting, String> {
+    let mut totals = Totals::default();
+    let mut squads: BTreeMap<&str, SquadPeople> = BTreeMap::new();
+    for item in prepared {
+        let (tier, weekend) = item.windows.impact(&item.tz, start, end)?;
+        totals.add(tier, weekend);
+        let (squad_totals, people) = squads.entry(&item.member.squad).or_default();
+        squad_totals.add(tier, weekend);
+        let start_dt = item.tz.to_datetime(start);
+        people.push(PersonImpact {
+            id: item.member.id.clone(),
+            name: item.member.name.clone(),
+            city: item.member.city_label(),
+            tz: item.member.tz.clone(),
+            offset_minutes: offset_minutes(&item.tz, start),
+            offset_label: relative_offset_range(&item.tz, reference, start, end),
+            local_minutes: start_dt.hour() as u16 * 60 + start_dt.minute() as u16,
+            local_range: local_range(&item.tz, reference, start, end),
+            tier,
+            weekend,
+        });
+    }
+    let mut squads: Vec<SquadImpact> = squads
+        .into_iter()
+        .map(|(name, (totals, mut people))| {
+            people.sort_by(|a, b| {
+                contribution(a.tier)
+                    .cmp(&contribution(b.tier))
+                    .then_with(|| a.name.cmp(&b.name))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
+            SquadImpact {
+                name: name.to_owned(),
+                totals,
+                members: people,
+            }
+        })
+        .collect();
+    squads.sort_by(|a, b| {
+        (a.totals.points * b.totals.count() as u128)
+            .cmp(&(b.totals.points * a.totals.count() as u128))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(Meeting {
+        start,
+        end,
+        local_range: local_range(reference, reference, start, end),
+        totals,
+        squads,
+    })
+}
+
+pub fn evaluate_slot(
+    start: Timestamp,
+    reference: &TimeZone,
+    duration: u16,
+    members: &[Member],
+) -> Result<Meeting, String> {
+    if !matches!(duration, 30 | 60 | 90) {
+        return Err("Duration must be 30, 60, or 90 minutes".into());
+    }
+    let prepared = prepare_members(members)?;
+    let end = start
+        .checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
+        .map_err(|e| e.to_string())?;
+    evaluate_meeting(start, end, reference, &prepared)
 }
 
 pub fn analyze(
@@ -502,22 +593,7 @@ pub fn analyze(
     if !matches!(duration, 30 | 60 | 90) {
         return Err("Duration must be 30, 60, or 90 minutes".into());
     }
-    let mut zones = HashMap::new();
-    let mut prepared = Vec::with_capacity(members.len());
-    for member in members {
-        let tz = match zones.get(&member.tz) {
-            Some(tz) => tz,
-            None => {
-                zones.insert(member.tz.clone(), zone(&member.tz)?);
-                &zones[&member.tz]
-            }
-        };
-        prepared.push(Prepared {
-            member,
-            tz: tz.clone(),
-            windows: Windows::parse(&member.hours)?,
-        });
-    }
+    let prepared = prepare_members(members)?;
     let now_dt = reference.to_datetime(now);
     let today = now_dt.date();
     let historical = date < today;
@@ -547,53 +623,7 @@ pub fn analyze(
             let end = start
                 .checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
                 .map_err(|e| e.to_string())?;
-            let mut totals = Totals::default();
-            let mut squads: BTreeMap<&str, SquadPeople> = BTreeMap::new();
-            for item in &prepared {
-                let (tier, weekend) = item.windows.impact(&item.tz, start, end)?;
-                totals.add(tier, weekend);
-                let (squad_totals, people) = squads.entry(&item.member.squad).or_default();
-                squad_totals.add(tier, weekend);
-                let start_dt = item.tz.to_datetime(start);
-                people.push((
-                    item.member.id.clone(),
-                    PersonImpact {
-                        id: item.member.id.clone(),
-                        name: item.member.name.clone(),
-                        squad: item.member.squad.clone(),
-                        city: item.member.city_label(),
-                        tz: item.member.tz.clone(),
-                        offset_minutes: offset_minutes(&item.tz, start),
-                        offset_label: relative_offset_range(&item.tz, reference, start, end),
-                        local_minutes: start_dt.hour() as u16 * 60 + start_dt.minute() as u16,
-                        local_range: local_range(&item.tz, reference, start, end),
-                        tier,
-                        weekend,
-                    },
-                ));
-            }
-            let mut squads: Vec<SquadImpact> = squads
-                .into_iter()
-                .map(|(name, (totals, mut people))| {
-                    people.sort_by(|(id_a, a), (id_b, b)| {
-                        contribution(a.tier)
-                            .cmp(&contribution(b.tier))
-                            .then_with(|| b.tier.cmp(&a.tier))
-                            .then_with(|| a.name.cmp(&b.name))
-                            .then_with(|| id_a.cmp(id_b))
-                    });
-                    SquadImpact {
-                        name: name.to_owned(),
-                        totals,
-                        members: people.into_iter().map(|(_, person)| person).collect(),
-                    }
-                })
-                .collect();
-            squads.sort_by(|a, b| {
-                (a.totals.points * b.totals.count() as u128)
-                    .cmp(&(b.totals.points * a.totals.count() as u128))
-                    .then_with(|| a.name.cmp(&b.name))
-            });
+            let meeting = evaluate_meeting(start, end, reference, &prepared)?;
             let label = if repeated {
                 format!("{} {}", base_label, offset_label(reference, start))
             } else {
@@ -605,13 +635,7 @@ pub fn analyze(
                 label,
                 is_past,
                 is_now,
-                meeting: Some(Meeting {
-                    start,
-                    end,
-                    local_range: local_range(reference, reference, start, end),
-                    totals,
-                    squads,
-                }),
+                meeting: Some(meeting),
             });
         }
     }
@@ -647,6 +671,10 @@ pub fn analyze_next_24_hours(
     duration: u16,
     members: &[Member],
 ) -> Result<Analysis, String> {
+    if !matches!(duration, 30 | 60 | 90) {
+        return Err("Duration must be 30, 60, or 90 minutes".into());
+    }
+    let prepared = prepare_members(members)?;
     let horizon = now
         .checked_add(SignedDuration::from_secs(24 * 60 * 60))
         .map_err(|e| e.to_string())?;
@@ -656,19 +684,25 @@ pub fn analyze_next_24_hours(
     let final_date = first_date.max(last_date);
     let mut slots = BTreeMap::new();
     loop {
-        let analysis = analyze(date, reference, duration, members, false, now)?;
-        for mut slot in analysis.slots {
-            let Some(meeting) = slot.meeting.as_ref() else {
-                continue;
-            };
-            let start = meeting.start;
-            if start < now || start >= horizon {
-                continue;
+        for index in 0..48 {
+            for start in candidates(date, reference, index)? {
+                if start < now || start >= horizon || slots.contains_key(&start) {
+                    continue;
+                }
+                let end = start
+                    .checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
+                    .map_err(|e| e.to_string())?;
+                let meeting = evaluate_meeting(start, end, reference, &prepared)?;
+                slots.insert(
+                    start,
+                    Slot {
+                        label: local_label(reference, start),
+                        is_past: false,
+                        is_now: start == now,
+                        meeting: Some(meeting),
+                    },
+                );
             }
-            slot.label = local_label(reference, start);
-            slot.is_past = false;
-            slot.is_now = start == now;
-            slots.entry(start).or_insert(slot);
         }
         if date == final_date {
             break;
@@ -714,6 +748,7 @@ pub fn closest_start(now: Timestamp, reference: &TimeZone, upcoming: bool) -> Op
     best
 }
 
+#[cfg(test)]
 pub fn current_status(member: &Member, now: Timestamp) -> Result<(String, Tier), String> {
     let tz = zone(&member.tz)?;
     let windows = Windows::parse(&member.hours)?;

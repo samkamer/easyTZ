@@ -120,7 +120,7 @@ pub fn validate_email(email: &str) -> Result<(), String> {
         let Some((local, domain)) = email.split_once('@') else {
             return false;
         };
-        if local.is_empty() || local.len() > 64 || domain.len() > 253 {
+        if local.is_empty() || local.len() > 64 {
             return false;
         }
         if !local.split('.').all(|atom| {
@@ -152,7 +152,7 @@ pub fn validate_email(email: &str) -> Result<(), String> {
     }
 }
 
-pub fn parse_minutes(input: &str) -> Result<u16, String> {
+pub(crate) fn parse_minutes(input: &str) -> Result<u16, String> {
     if let &[
         a @ b'0'..=b'9',
         b @ b'0'..=b'9',
