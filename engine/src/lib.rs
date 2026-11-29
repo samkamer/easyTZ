@@ -379,7 +379,7 @@ pub fn offset_text(tz: &TimeZone, instant: Timestamp) -> String {
     format!("UTC{}", offset_label(tz, instant))
 }
 
-fn utc_label(instant: Timestamp) -> String {
+pub fn utc_label(instant: Timestamp) -> String {
     let dt = TimeZone::UTC.to_datetime(instant);
     format!("{} {} UTC", date_label(dt), clock_label(dt))
 }

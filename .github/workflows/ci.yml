@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install GTK4 and libadwaita dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev \
+            libadwaita-1-dev \
+            xvfb
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run unit tests
+        run: cargo test --workspace --locked
+
+      - name: Run GTK workflow tests
+        run: |
+          for t in $(cargo test -p easytz --locked -- --ignored --list | grep ': test' | sed 's/: test//'); do
+            echo "Running $t"
+            xvfb-run -a cargo test -p easytz --locked -- --ignored --exact "$t"
+          done
+
+      - name: Build .deb package
+        run: ./ubuntu/build-deb.sh

@@ -17,7 +17,8 @@ use adw::glib;
 use adw::prelude::*;
 use easytz_engine::{
     Analysis, Member, PersonImpact, Tier, analyze, closest_start, current_teammate_times,
-    evaluate_slot, hero_time_range, offset_text, summary, teammate_times_at, zone, zone_names,
+    evaluate_slot, hero_time_range, offset_text, summary, teammate_times_at, utc_label, zone,
+    zone_names,
 };
 use gtk::pango;
 use jiff::Timestamp;
@@ -141,6 +142,7 @@ struct App {
     roster_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     settings_dialog: RefCell<Option<glib::WeakRef<adw::PreferencesDialog>>>,
     quick_window: RefCell<Option<glib::WeakRef<adw::Window>>>,
+    quick_view_refresh: RefCell<Option<Rc<dyn Fn()>>>,
     quick_meeting_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     calendar_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     squad_checks: RefCell<BTreeMap<String, gtk::CheckButton>>,
@@ -156,12 +158,18 @@ fn main() -> glib::ExitCode {
             return;
         }
         match App::new(application.clone()) {
-            Ok(app) => {
+            Ok((app, first_launch)) => {
                 INSTANCE.with(|instance| *instance.borrow_mut() = Some(app.clone()));
                 install_actions(&app);
                 start_tray_timer(&app);
                 refresh(&app);
                 app.widgets.window.present();
+                if first_launch
+                    && app.state.borrow().data.roster.is_empty()
+                    && app.state.borrow().storage_error.is_none()
+                {
+                    prompt_first_launch_demo(&app);
+                }
             }
             Err(error) => {
                 eprintln!("Unable to start EasyTZ: {error}");
@@ -176,17 +184,29 @@ fn main() -> glib::ExitCode {
 }
 
 impl App {
-    fn new(application: adw::Application) -> Result<Rc<Self>, String> {
-        Self::with_data(application, load())
+    fn new(application: adw::Application) -> Result<(Rc<Self>, bool), String> {
+        Self::with_data_and_launch(application, load())
     }
 
+    #[cfg(test)]
     fn with_data(
         application: adw::Application,
         loaded: Result<Loaded, String>,
     ) -> Result<Rc<Self>, String> {
-        let (data, storage_error, startup_warning) = match loaded {
-            Ok(Loaded { data, warning }) => (data, None, warning),
-            Err(error) => (Data::default(), Some(error), None),
+        Self::with_data_and_launch(application, loaded).map(|(app, _)| app)
+    }
+
+    fn with_data_and_launch(
+        application: adw::Application,
+        loaded: Result<Loaded, String>,
+    ) -> Result<(Rc<Self>, bool), String> {
+        let (data, storage_error, startup_warning, first_launch) = match loaded {
+            Ok(Loaded {
+                data,
+                warning,
+                first_launch,
+            }) => (data, None, warning, first_launch),
+            Err(error) => (Data::default(), Some(error), None, false),
         };
         let reference = zone(&data.prefs.reference)?;
         let reference_zones = zone_list_with(&data.prefs.reference);
@@ -401,6 +421,7 @@ impl App {
             roster_dialog: RefCell::new(None),
             settings_dialog: RefCell::new(None),
             quick_window: RefCell::new(None),
+            quick_view_refresh: RefCell::new(None),
             quick_meeting_dialog: RefCell::new(None),
             calendar_dialog: RefCell::new(None),
             squad_checks: RefCell::new(BTreeMap::new()),
@@ -415,7 +436,7 @@ impl App {
         if indicator_enabled {
             start_indicator(&app);
         }
-        Ok(app)
+        Ok((app, first_launch))
     }
 
     fn build_layout(
@@ -681,6 +702,22 @@ impl App {
                 if let Ok(date) =
                     Date::new(dt.year() as i16, dt.month() as i8, dt.day_of_month() as i8)
                 {
+                    let today = app
+                        .state
+                        .borrow()
+                        .reference
+                        .to_datetime(Timestamp::now())
+                        .date();
+                    if date < today {
+                        app.widgets.date_popover.popdown();
+                        refresh(app);
+                        toast(
+                            app,
+                            "Past dates are disabled; choose today or a future date.",
+                        );
+                        announce(app, "Past dates are disabled");
+                        return;
+                    }
                     let same_month = {
                         let mut state = app.state.borrow_mut();
                         let same =
@@ -1087,6 +1124,7 @@ fn refresh(app: &Rc<App>) {
     render(app);
     app.updating.set(false);
     publish_snapshot(app);
+    refresh_quick_view(app);
 }
 
 fn update_squad_label(check: &gtk::CheckButton, squad: &str, count: usize, total: usize) {
@@ -1549,10 +1587,20 @@ fn copy_summary(app: &Rc<App>) {
     match (text, gdk::Display::default()) {
         (Some(text), Some(display)) => {
             display.clipboard().set_text(&text);
-            toast(app, "Meeting summary copied to the clipboard");
+            let msg = "Meeting summary copied to the clipboard";
+            toast(app, msg);
+            announce(app, msg);
         }
-        (None, _) => toast(app, "Select an available meeting before copying"),
-        (_, None) => toast(app, "Copy failed: no display clipboard is available"),
+        (None, _) => {
+            let msg = "Select an available meeting before copying";
+            toast(app, msg);
+            announce(app, msg);
+        }
+        (_, None) => {
+            let msg = "Copy failed: no display clipboard is available";
+            toast(app, msg);
+            announce(app, msg);
+        }
     }
 }
 
@@ -1615,7 +1663,7 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
     match selected {
         Some(slot) => {
             if let Some(meeting) = &slot.meeting {
-                let (hero_time_text, relative_offset) =
+                let (hero_time_text, _) =
                     hero_time_range(&state.reference, meeting.start, meeting.end);
                 let hero_box = vertical_box(10);
                 hero_box.set_margin_top(10);
@@ -1627,9 +1675,19 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                 time_col.set_valign(gtk::Align::Center);
                 let time_big = wrapping_label(&hero_time_text);
                 time_big.add_css_class("hero-time-big");
+                let ref_date =
+                    format_meeting_date(state.reference.to_datetime(meeting.start).date());
+                let start_off = offset_text(&state.reference, meeting.start);
+                let end_off = offset_text(&state.reference, meeting.end);
+                let utc_text = utc_label(meeting.start);
+                let ref_offset_text = if start_off == end_off {
+                    start_off
+                } else {
+                    format!("{start_off} → {end_off}")
+                };
                 let reference_sub = wrapping_label(&format!(
-                    "{} · {relative_offset} (reference)",
-                    state.data.prefs.reference.replace('_', " ")
+                    "{ref_date} · {} ({ref_offset_text})\n{utc_text}",
+                    state.data.prefs.reference.replace('_', " "),
                 ));
                 reference_sub.add_css_class("dim-label");
                 reference_sub.set_tooltip_text(Some(OFFSET_TOOLTIP));
@@ -2370,6 +2428,7 @@ fn select_slot(app: &Rc<App>, index: usize) {
         state.date_step_wall_clock = None;
     }
     render(app);
+    announce(app, "Selected meeting start updated");
 }
 
 fn step_timeline(app: &Rc<App>, delta: i32) {
@@ -3069,10 +3128,51 @@ fn start_tray_timer(app: &Rc<App>) {
             };
             if should_publish {
                 publish_snapshot(&app);
+                refresh_quick_view(&app);
             }
         }
         glib::ControlFlow::Continue
     });
+}
+
+fn refresh_quick_view(app: &Rc<App>) {
+    let updater = app.quick_view_refresh.borrow().clone();
+    if let Some(updater) = updater {
+        updater();
+    }
+}
+
+fn prompt_first_launch_demo(app: &Rc<App>) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Start with a demo roster?")
+        .body("No saved roster was found. Load a fictional 10-person Marvel demo roster across 6+ time zones to explore EasyTZ, or start with an empty roster.")
+        .build();
+    dialog.add_response("empty", "Start empty");
+    dialog.add_response("demo", "Load demo roster");
+    dialog.set_response_appearance("demo", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("demo"));
+    dialog.set_close_response("empty");
+    let weak = Rc::downgrade(app);
+    dialog.connect_response(Some("demo"), move |_, _| {
+        upgrade(&weak, |app| {
+            let roster = {
+                let state = app.state.borrow();
+                roster_view::fictional_roster(state.data.prefs.default_hours.clone())
+            };
+            let selected = roster.iter().map(|member| member.id.clone()).collect();
+            {
+                let mut state = app.state.borrow_mut();
+                state.data.roster = roster;
+                state.selected = selected;
+            }
+            persist(app);
+            refresh(app);
+            toast(app, "Loaded fictional demo roster");
+        });
+    });
+    let theme_name = app.state.borrow().data.prefs.theme.clone();
+    apply_slate_class(&dialog, &theme_name);
+    dialog.present(Some(&app.widgets.window));
 }
 
 fn present_planner(app: &Rc<App>, token: Option<&str>) {
@@ -3092,7 +3192,6 @@ fn show_quick_view(app: &Rc<App>) {
     if let Some(existing) = existing {
         existing.close();
     }
-    let snapshot = make_snapshot(&app.state.borrow(), Timestamp::now());
     let window = adw::Window::builder()
         .transient_for(&app.widgets.window)
         .title("EasyTZ Quick View")
@@ -3100,16 +3199,6 @@ fn show_quick_view(app: &Rc<App>) {
         .default_height(640)
         .build();
     let header = adw::HeaderBar::new();
-    let planner_action = |label| {
-        let button = recovery_button(app, label, |app| present_planner(app, None));
-        let window = window.downgrade();
-        button.connect_clicked(move |_| {
-            if let Some(window) = window.upgrade() {
-                window.close();
-            }
-        });
-        button
-    };
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     let content = vertical_box(12);
@@ -3117,158 +3206,187 @@ fn show_quick_view(app: &Rc<App>) {
     content.set_margin_bottom(18);
     content.set_margin_start(12);
     content.set_margin_end(12);
-    let heading = wrapping_label(&snapshot.heading);
-    heading.add_css_class("title-4");
-    content.append(&heading);
-    let teammates_group = adw::PreferencesGroup::new();
-    teammates_group.set_title("Teammates’ time");
-    let (has_selected, selected_meeting_info) = {
-        let state = app.state.borrow();
-        let selected = selected_members(&state);
-        let has_selected = !selected.is_empty();
-        let info = if selected.is_empty() {
-            None
-        } else {
-            selected_impact_meeting(&state).map(|meeting| {
-                let ref_dt = state.reference.to_datetime(meeting.start);
-                let ref_clock = format!("{:02}:{:02}", ref_dt.hour(), ref_dt.minute());
-                let ref_off = offset_text(&state.reference, meeting.start);
-                let entries = teammate_times_at(meeting.start, &state.reference, &selected);
-                let impacts: BTreeMap<&str, (Tier, bool)> = meeting
-                    .squads
-                    .iter()
-                    .flat_map(|squad| &squad.members)
-                    .map(|person| (person.id.as_str(), (person.tier, person.weekend)))
-                    .collect();
-                let items: Vec<_> = entries
-                    .into_iter()
-                    .map(|entry| {
-                        let impact = impacts.get(entry.id.as_str()).copied();
-                        (entry, impact)
-                    })
-                    .collect();
-                (ref_clock, ref_off, items)
-            })
-        };
-        (has_selected, info)
-    };
-    if let Some((ref_clock, ref_off, items)) = selected_meeting_info {
-        teammates_group.set_description(Some(&format!(
-            "Local time at {ref_clock} ({ref_off}) for selected participants."
-        )));
-        if items.is_empty() {
-            let row = plain_action_row();
-            row.set_title("No valid time zones selected");
-            row.set_subtitle("Check your teammates’ time zones in the planner.");
-            row.add_suffix(&planner_action("Open planner"));
-            teammates_group.add(&row);
-        } else {
-            for (entry, impact) in items {
-                let row = plain_action_row();
-                row.add_css_class("quick-view-teammate");
-                row.set_activatable(false);
-                row.set_title(&entry.name);
-                let status_suffix = match impact {
-                    Some((tier, true)) => format!(" · {tier} · Weekend"),
-                    Some((tier, false)) => format!(" · {tier}"),
-                    None => String::new(),
-                };
-                row.set_tooltip_text(Some(&format!(
-                    "{} — {} ({}){status_suffix}\n{}",
-                    entry.name,
-                    entry.tz.replace('_', " "),
-                    entry.offset_label,
-                    OFFSET_TOOLTIP
-                )));
-                let time_box = horizontal_box(6);
-                time_box.set_valign(gtk::Align::Center);
-                let clock = gtk::Label::new(Some(&entry.local_time));
-                clock.add_css_class("heading");
-                let day = gtk::Label::new(Some(&entry.weekday));
-                day.add_css_class("tier-pill");
-                time_box.append(&clock);
-                time_box.append(&day);
-                row.add_suffix(&time_box);
-                teammates_group.add(&row);
-            }
-        }
-    } else if !has_selected {
-        teammates_group.set_description(Some("Local start time for selected participants."));
-        let row = plain_action_row();
-        row.set_title("No selected teammates");
-        row.set_subtitle(if app.state.borrow().data.roster.is_empty() {
-            "Add or import teammates in the planner."
-        } else {
-            "Select teammates in the planner to see local times."
-        });
-        row.add_suffix(&planner_action("Open planner"));
-        teammates_group.add(&row);
-    } else {
-        teammates_group.set_description(Some("Local start time for selected participants."));
-        let row = plain_action_row();
-        row.set_title("No start time selected");
-        let state = app.state.borrow();
-        row.set_subtitle(
-            if state.analysis.is_some() && state.selected_slot.is_some() {
-                "This start falls in a DST gap. Choose an available start in the planner."
-            } else {
-                empty_analysis_text(&state)
-            },
-        );
-        row.add_suffix(&planner_action("Open planner"));
-        teammates_group.add(&row);
-    }
-    content.append(&teammates_group);
-    let meetings_group = adw::PreferencesGroup::new();
-    meetings_group.set_title(if snapshot.historical {
-        "Historical meeting windows"
-    } else {
-        "Ranked meeting windows"
-    });
-    if snapshot.meetings.is_empty() {
-        let row = plain_action_row();
-        row.set_title("No ranked windows");
-        let state = app.state.borrow();
-        row.set_subtitle(if state.analysis.is_none() {
-            empty_analysis_text(&state)
-        } else if snapshot.historical {
-            "This historical date has no rankable starts. Try another date in the planner."
-        } else {
-            "No upcoming starts remain. Choose another date in the planner."
-        });
-        if has_selected {
-            row.add_suffix(&planner_action("Open planner"));
-        }
-        meetings_group.add(&row);
-    }
-    for meeting in snapshot.meetings {
-        let row = plain_action_row();
-        row.set_title(&meeting.title);
-        row.set_activatable(true);
-        let weak = Rc::downgrade(app);
-        let quick_weak = window.downgrade();
-        let start = meeting.start;
-        row.connect_activated(move |_| {
-            upgrade(&weak, |app| {
-                let index = app.state.borrow().analysis.as_ref().and_then(|analysis| {
-                    analysis.slots.iter().position(|slot| {
-                        slot.meeting
-                            .as_ref()
-                            .is_some_and(|candidate| candidate.start == start)
-                    })
+    let populate: Rc<dyn Fn()> = {
+        let app = Rc::downgrade(app);
+        let window_weak = window.downgrade();
+        let content = content.clone();
+        Rc::new(move || {
+            let Some(app) = app.upgrade() else {
+                return;
+            };
+            let Some(window) = window_weak.upgrade() else {
+                return;
+            };
+            clear_box(&content);
+            let snapshot = make_snapshot(&app.state.borrow(), Timestamp::now());
+            let planner_action = |label| {
+                let button = recovery_button(&app, label, |app| present_planner(app, None));
+                let window = window.downgrade();
+                button.connect_clicked(move |_| {
+                    if let Some(window) = window.upgrade() {
+                        window.close();
+                    }
                 });
-                if let Some(index) = index {
-                    select_slot(app, index);
-                    present_planner(app, None);
-                    if let Some(quick) = quick_weak.upgrade() {
-                        quick.close();
+                button
+            };
+            let heading = wrapping_label(&snapshot.heading);
+            heading.add_css_class("title-4");
+            content.append(&heading);
+            let teammates_group = adw::PreferencesGroup::new();
+            teammates_group.set_title("Teammates’ time");
+            let (has_selected, selected_meeting_info) = {
+                let state = app.state.borrow();
+                let selected = selected_members(&state);
+                let has_selected = !selected.is_empty();
+                let info = if selected.is_empty() {
+                    None
+                } else {
+                    selected_impact_meeting(&state).map(|meeting| {
+                        let ref_dt = state.reference.to_datetime(meeting.start);
+                        let ref_clock = format!("{:02}:{:02}", ref_dt.hour(), ref_dt.minute());
+                        let ref_off = offset_text(&state.reference, meeting.start);
+                        let entries = teammate_times_at(meeting.start, &state.reference, &selected);
+                        let impacts: BTreeMap<&str, (Tier, bool)> = meeting
+                            .squads
+                            .iter()
+                            .flat_map(|squad| &squad.members)
+                            .map(|person| (person.id.as_str(), (person.tier, person.weekend)))
+                            .collect();
+                        let items: Vec<_> = entries
+                            .into_iter()
+                            .map(|entry| {
+                                let impact = impacts.get(entry.id.as_str()).copied();
+                                (entry, impact)
+                            })
+                            .collect();
+                        (ref_clock, ref_off, items)
+                    })
+                };
+                (has_selected, info)
+            };
+            if let Some((ref_clock, ref_off, items)) = selected_meeting_info {
+                teammates_group.set_description(Some(&format!(
+                    "Local time at {ref_clock} ({ref_off}) for selected participants."
+                )));
+                if items.is_empty() {
+                    let row = plain_action_row();
+                    row.set_title("No valid time zones selected");
+                    row.set_subtitle("Check your teammates’ time zones in the planner.");
+                    row.add_suffix(&planner_action("Open planner"));
+                    teammates_group.add(&row);
+                } else {
+                    for (entry, impact) in items {
+                        let row = plain_action_row();
+                        row.add_css_class("quick-view-teammate");
+                        row.set_activatable(false);
+                        row.set_title(&entry.name);
+                        let status_suffix = match impact {
+                            Some((tier, true)) => format!(" · {tier} · Weekend"),
+                            Some((tier, false)) => format!(" · {tier}"),
+                            None => String::new(),
+                        };
+                        row.set_tooltip_text(Some(&format!(
+                            "{} — {} ({}){status_suffix}\n{}",
+                            entry.name,
+                            entry.tz.replace('_', " "),
+                            entry.offset_label,
+                            OFFSET_TOOLTIP
+                        )));
+                        let time_box = horizontal_box(6);
+                        time_box.set_valign(gtk::Align::Center);
+                        let clock = gtk::Label::new(Some(&entry.local_time));
+                        clock.add_css_class("heading");
+                        let day = gtk::Label::new(Some(&entry.weekday));
+                        day.add_css_class("tier-pill");
+                        time_box.append(&clock);
+                        time_box.append(&day);
+                        row.add_suffix(&time_box);
+                        teammates_group.add(&row);
                     }
                 }
+            } else if !has_selected {
+                teammates_group
+                    .set_description(Some("Local start time for selected participants."));
+                let row = plain_action_row();
+                row.set_title("No selected teammates");
+                row.set_subtitle(if app.state.borrow().data.roster.is_empty() {
+                    "Add or import teammates in the planner."
+                } else {
+                    "Select teammates in the planner to see local times."
+                });
+                row.add_suffix(&planner_action("Open planner"));
+                teammates_group.add(&row);
+            } else {
+                teammates_group
+                    .set_description(Some("Local start time for selected participants."));
+                let row = plain_action_row();
+                row.set_title("No start time selected");
+                let state = app.state.borrow();
+                row.set_subtitle(
+                    if state.analysis.is_some() && state.selected_slot.is_some() {
+                        "This start falls in a DST gap. Choose an available start in the planner."
+                    } else {
+                        empty_analysis_text(&state)
+                    },
+                );
+                row.add_suffix(&planner_action("Open planner"));
+                teammates_group.add(&row);
+            }
+            content.append(&teammates_group);
+            let meetings_group = adw::PreferencesGroup::new();
+            meetings_group.set_title(if snapshot.historical {
+                "Historical meeting windows"
+            } else {
+                "Ranked meeting windows"
             });
-        });
-        meetings_group.add(&row);
-    }
-    content.append(&meetings_group);
+            if snapshot.meetings.is_empty() {
+                let row = plain_action_row();
+                row.set_title("No ranked windows");
+                let state = app.state.borrow();
+                row.set_subtitle(if state.analysis.is_none() {
+                    empty_analysis_text(&state)
+                } else if snapshot.historical {
+                    "This historical date has no rankable starts. Try another date in the planner."
+                } else {
+                    "No upcoming starts remain. Choose another date in the planner."
+                });
+                if has_selected {
+                    row.add_suffix(&planner_action("Open planner"));
+                }
+                meetings_group.add(&row);
+            }
+            for meeting in snapshot.meetings {
+                let row = plain_action_row();
+                row.set_title(&meeting.title);
+                row.set_activatable(true);
+                let weak = Rc::downgrade(&app);
+                let quick_weak = window.downgrade();
+                let start = meeting.start;
+                row.connect_activated(move |_| {
+                    upgrade(&weak, |app| {
+                        let index = app.state.borrow().analysis.as_ref().and_then(|analysis| {
+                            analysis.slots.iter().position(|slot| {
+                                slot.meeting
+                                    .as_ref()
+                                    .is_some_and(|candidate| candidate.start == start)
+                            })
+                        });
+                        if let Some(index) = index {
+                            select_slot(app, index);
+                            present_planner(app, None);
+                            if let Some(quick) = quick_weak.upgrade() {
+                                quick.close();
+                            }
+                        }
+                    });
+                });
+                meetings_group.add(&row);
+            }
+            content.append(&meetings_group);
+        })
+    };
+    populate();
+    *app.quick_view_refresh.borrow_mut() = Some(populate);
     let clamp = adw::Clamp::new();
     clamp.set_child(Some(&content));
     let scrolled = gtk::ScrolledWindow::new();
@@ -3288,6 +3406,7 @@ fn show_quick_view(app: &Rc<App>) {
                 .is_some_and(|current| this_window.upgrade().is_some_and(|w| current == w))
             {
                 *slot = None;
+                *app.quick_view_refresh.borrow_mut() = None;
             }
         });
         glib::Propagation::Proceed
@@ -3568,6 +3687,7 @@ mod tests {
             Ok(Loaded {
                 data,
                 warning: None,
+                first_launch: false,
             }),
         )
         .unwrap();
@@ -3773,6 +3893,7 @@ mod tests {
             Ok(Loaded {
                 data,
                 warning: None,
+                first_launch: false,
             }),
         )
         .unwrap();
@@ -4053,6 +4174,7 @@ mod tests {
             Ok(Loaded {
                 data,
                 warning: None,
+                first_launch: false,
             }),
         )
         .unwrap();
@@ -4133,6 +4255,7 @@ mod tests {
             Ok(Loaded {
                 data,
                 warning: None,
+                first_launch: false,
             }),
         )
         .unwrap();
@@ -4239,6 +4362,7 @@ mod tests {
             Ok(Loaded {
                 data,
                 warning: None,
+                first_launch: false,
             }),
         )
         .unwrap();
@@ -4323,9 +4447,22 @@ mod tests {
             widgets.date_label.text(),
             format_meeting_date(app.state.borrow().date)
         );
-        let picked = glib::DateTime::from_utc(2026, 11, 29, 12, 0, 0.0).unwrap();
+        let before_date = app.state.borrow().date;
+        let past = glib::DateTime::from_utc(2020, 1, 1, 12, 0, 0.0).unwrap();
+        widgets.date_calendar.select_day(&past);
+        assert_eq!(app.state.borrow().date, before_date);
+        let future = before_date.tomorrow().unwrap().tomorrow().unwrap();
+        let picked = glib::DateTime::from_utc(
+            i32::from(future.year()),
+            i32::from(future.month()),
+            i32::from(future.day()),
+            12,
+            0,
+            0.0,
+        )
+        .unwrap();
         widgets.date_calendar.select_day(&picked);
-        assert_eq!(widgets.date_label.text(), "Sun 29 Nov 2026");
+        assert_eq!(widgets.date_label.text(), format_meeting_date(future));
         widgets.timeline_now.emit_clicked();
         assert_eq!(
             widgets.date_label.text(),

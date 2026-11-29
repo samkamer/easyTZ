@@ -608,39 +608,91 @@ fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
     page.upcast()
 }
 
-fn fictional_roster(hours: Hours) -> Vec<Member> {
-    vec![
-        Member {
-            email: None,
-            is_self: false,
-            id: "demo-river".to_owned(),
-            name: "River Example".to_owned(),
-            squad: "Fictional Aurora".to_owned(),
-            city: "London".to_owned(),
-            tz: "Europe/London".to_owned(),
-            hours: hours.clone(),
-        },
-        Member {
-            email: None,
-            is_self: false,
-            id: "demo-sky".to_owned(),
-            name: "Sky Example".to_owned(),
-            squad: "Fictional Aurora".to_owned(),
-            city: "Toronto".to_owned(),
-            tz: "America/Toronto".to_owned(),
-            hours: hours.clone(),
-        },
-        Member {
-            email: None,
-            is_self: false,
-            id: "demo-indigo".to_owned(),
-            name: "Indigo Example".to_owned(),
-            squad: "Fictional Borealis".to_owned(),
-            city: "Kathmandu".to_owned(),
-            tz: "Asia/Kathmandu".to_owned(),
-            hours,
-        },
+pub(crate) fn fictional_roster(hours: Hours) -> Vec<Member> {
+    [
+        (
+            "demo-tony",
+            "Tony Stark",
+            "Avengers",
+            "New York",
+            "America/New_York",
+        ),
+        (
+            "demo-steve",
+            "Steve Rogers",
+            "Avengers",
+            "Brooklyn",
+            "America/New_York",
+        ),
+        (
+            "demo-natasha",
+            "Natasha Romanoff",
+            "Avengers",
+            "London",
+            "Europe/London",
+        ),
+        (
+            "demo-wanda",
+            "Wanda Maximoff",
+            "Avengers",
+            "Berlin",
+            "Europe/Berlin",
+        ),
+        (
+            "demo-kamala",
+            "Kamala Khan",
+            "Avengers",
+            "Mumbai",
+            "Asia/Kolkata",
+        ),
+        (
+            "demo-shang",
+            "Shang-Chi",
+            "Guardians",
+            "Tokyo",
+            "Asia/Tokyo",
+        ),
+        (
+            "demo-peter",
+            "Peter Quill",
+            "Guardians",
+            "Sydney",
+            "Australia/Sydney",
+        ),
+        (
+            "demo-gamora",
+            "Gamora",
+            "Guardians",
+            "Los Angeles",
+            "America/Los_Angeles",
+        ),
+        (
+            "demo-scott",
+            "Scott Lang",
+            "X-Men",
+            "San Francisco",
+            "America/Los_Angeles",
+        ),
+        (
+            "demo-ororo",
+            "Ororo Munroe",
+            "X-Men",
+            "Nairobi",
+            "Africa/Nairobi",
+        ),
     ]
+    .into_iter()
+    .map(|(id, name, squad, city, tz)| Member {
+        email: None,
+        is_self: false,
+        id: id.to_owned(),
+        name: name.to_owned(),
+        squad: squad.to_owned(),
+        city: city.to_owned(),
+        tz: tz.to_owned(),
+        hours: hours.clone(),
+    })
+    .collect()
 }
 
 fn edited_calendar_email(saved: Option<&str>, input: &str, remove: bool) -> Option<String> {
@@ -1152,9 +1204,11 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             ) {
                 Ok(merge) => merge,
                 Err(error) => {
-                    status.set_label(&format!(
+                    let message = format!(
                         "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed."
-                    ));
+                    );
+                    status.set_label(&message);
+                    status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
                     return;
                 }
             };
@@ -1290,9 +1344,8 @@ fn save_export(controller: &Rc<RosterController>, data: Data) {
     let bytes = match export_roster(&data.roster, &data.prefs.default_hours) {
         Ok(bytes) => bytes,
         Err(error) => {
-            controller
-                .status
-                .set_label(&format!("Export failed: {error}"));
+            let message = format!("Export failed: {error}");
+            controller.set_status(&message, true);
             return;
         }
     };
@@ -1899,5 +1952,16 @@ mod tests {
             "Working start and Working end must differ"
         );
         assert_eq!(hours_validation_label("name: coreStart"), "name: coreStart");
+    }
+
+    #[test]
+    fn fictional_demo_roster_has_ten_heroes_across_at_least_six_valid_zones() {
+        let roster = super::fictional_roster(super::Hours::default());
+        assert_eq!(roster.len(), 10);
+        assert!(super::validate_roster(&roster).is_ok());
+        let zones: std::collections::BTreeSet<&str> =
+            roster.iter().map(|m| m.tz.as_str()).collect();
+        assert!(zones.len() >= 6);
+        assert!(roster.iter().all(|m| !m.is_self && m.email.is_none()));
     }
 }

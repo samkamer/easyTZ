@@ -24,15 +24,15 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
 - **Responsive GTK4 / libadwaita UI:** Adapts smoothly across desktop widths and narrow windows (`360 px` minimum), with Slate (dark-blue), system Dark/Light, and High-Contrast themes.
 - **24-hour interactive availability heatmap:** Visualizes all half-hour slots for the target date with stacked Working/Stretch/Off-Hours bars, DST gap hatching, `NOW` marker, click/drag selection, keyboard navigation (`Left`, `Right`, `Home`, `End`), and tooltips.
 - **Meeting controls:**
-  - **Target meeting date:** Previous/next day arrows (stopping at today) and a calendar popover displaying `Weekday DD Mon YYYY` (for example, `Sun 29 Nov 2026`).
+  - **Target meeting date:** Previous/next day arrows and calendar popover restricted to today and future dates, displaying `Weekday DD Mon YYYY` (for example, `Sun 29 Nov 2026`).
   - **Reference time zone:** Searchable IANA time-zone picker.
   - **Meeting duration:** `30`, `60`, or `90` minutes.
   - **Start time:** Dropdown with previous/next stepping (`Alt+Left` / `Alt+Right`) and **Now** button (`Ctrl+T`).
 - **Squad-wise & named impact breakdown:**
-  - **Top 5 windows:** Ranked upcoming candidates (or clearly marked historical results on past dates) with one-click selection.
+  - **Top 5 windows:** Ranked upcoming candidates with one-click selection.
   - **Teammates’ time:** Local start time (`HH:MM`) and weekday badge for every teammate in your roster, sorted by offset then name, with zone and relative offset in hover tooltips.
-  - **Selected meeting summary:** Reference start/end, overall score, and tier counts.
-  - **Impact by squad / zone / flat list:** Most affected squads ordered first by unrounded average contribution; expandable rows list each attendee's full name, local range, tier pill, and local weekend badge.
+  - **Selected meeting summary:** Reference start/end, calendar date, reference UTC offset (including DST transitions), UTC instant, overall score, and tier counts.
+  - **Impact by squad / zone / flat list:** Defaults to **By Squad**; most affected squads ordered first by unrounded average contribution; expandable rows list each attendee's full name, local range, tier pill, and local weekend badge.
   - **Copy summary (`Ctrl+Shift+C`):** Copies a structured plain-text summary (including squad scores, attendee local times, and weekend indicators) with clipboard status feedback.
 
 ---
@@ -57,7 +57,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
 - **This is me (Self) marker:** Single-Self constraint per roster; toggling Self on another teammate moves the marker cleanly and notifies the user.
 - **Cohort selection & filtering:** Select/deselect individually, by squad/visible search results (**Select squad** / **Select visible**), or via **Select all**, **Clear**, and **Invert**; filter by search query or selected-only without changing the scored cohort.
 - **Bulk default hours:** Update global default Working/Stretch hours in Preferences (`Ctrl+,`) and optionally apply them to all existing teammates with explicit confirmation.
-- **Opt-in demo roster:** Load a fictional example roster from an empty roster state without shipping real team data.
+- **Opt-in demo roster:** Prompts on first launch (and remains available from an empty roster) to load a fictional 10-person Marvel demo roster across 6+ time zones without shipping real team data.
 
 ---
 

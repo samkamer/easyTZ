@@ -1,7 +1,7 @@
 # EasyTZ — Ubuntu and Mobile Apps Specification
 
-**Status:** Discussion draft; requirements and proposals require agreement before implementation  
-**Related documents:** `easytz_product_functional_ui_design_specification.md` and `easytz_easy_timezone_sync_for_global_teams vRC02.html`
+**Status:** Agreed v1.0.0 baseline (Ubuntu desktop `.deb`; Android/iOS planned for Phase 4)  
+**Related documents:** `easytz_product_functional_ui_design_specification.md` and `easytz_easy_timezone_sync_for_global_teams vRC02.html` (with UI parity updates from `vRC04`–`vRC05`)
 
 ## 1. Purpose
 
@@ -207,12 +207,12 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
 ## 10. Open Decisions
 
 1. ~~Should the first release include a whole-team scoring mode, or always score exactly the selected participants?~~ **Decided:** Always score only the selected participants; do not include a whole-team scoring mode.
-2. ~~What are the supported Ubuntu versions and desired distribution formats? What are the supported Android and iOS versions?~~ **Decided:** Ubuntu 24.04 and above (`.deb` and Snap); Android 14+ and iOS 17+.
+2. ~~What are the supported Ubuntu versions and desired distribution formats? What are the supported Android and iOS versions?~~ **Decided:** Ubuntu 24.04 and above (`.deb` verified on 26.04 for `v1.0.0`; 24.04 verification and Snap packaging targeted for `v1.5`); Android 14+ and iOS 17+.
 3. ~~Which mobile UI toolkit(s) and mobile time-zone data update strategy should be selected after the Ubuntu MVP?~~ **Decided:** Flutter over `easytz-engine` (via `flutter_rust_bridge`), sharing the same bundled `jiff-tzdb` rules and app-release `tzdata` update model as Ubuntu.
 4. ~~Does the proposed status-bar quick view show the right information, and should closing the window offer a prompt to keep the indicator running?~~ **Decided:** Keep the current explicit Settings toggle as-is (off by default, no close-time prompt). Replace **Current squad times** with **Teammates’ time**: the status-bar indicator lists all roster teammates at `now` with `HH:MM Day · Status` (no offset), and the in-app Quick View lists selected participants at the selected meeting start (`Name` + `HH:MM Day`).
-5. ~~Should first launch use an empty roster or an explicitly fictional demo roster?~~ **Decided:** On first launch (when no roster exists yet), show a prompt dialog offering to load a fictional demo roster of 10 Marvel superhero names spread across at least 6 different time zones (or start with an empty roster). *(Implementation note: Ubuntu currently starts empty with an opt-in demo button inside Manage Roster and needs updating to match this prompt and roster.)*
+5. ~~Should first launch use an empty roster or an explicitly fictional demo roster?~~ **Decided:** On first launch (when no roster exists yet), show a prompt dialog offering to load a fictional demo roster of 10 Marvel superhero names spread across at least 6 different time zones (or start with an empty roster).
 6. ~~Should meeting durations beyond 30/60/90 minutes or configurable weekend days be included now or later?~~ **Decided:** Keep the fixed `30`, `60`, and `90` minute durations and fixed Saturday/Sunday weekends for v1; defer custom durations and configurable weekend days to a later release.
-7. What are the success criteria and accessibility level for the first release, and who will validate the design with real users?
+7. ~~What are the success criteria and accessibility level for the first release, and who will validate the design with real users?~~ **Decided (`v1.0.0`):** All automated engine, storage, and GTK workflow tests pass; `cargo fmt --check` and strict `cargo clippy -D warnings` pass; keyboard navigation, High Contrast theme, `Gtk.Accessible` labels/relations, and screen-reader announcements are implemented; `.deb` package installs and runs cleanly on Ubuntu 26.04; and live signed-in Google Calendar handoff and GNOME status-bar tray integration are verified by the maintainer (with Ubuntu 24.04 GNOME/Wayland verification and Snap packaging deferred to `v1.5`).
 
 ## 11. Suggested Delivery Phases
 

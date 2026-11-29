@@ -50,7 +50,7 @@ impl Default for Prefs {
             theme: "slate".to_owned(),
             indicator: true,
             background: false,
-            roster_view: "zone".to_owned(),
+            roster_view: "squad".to_owned(),
             flat_sort: "local_time".to_owned(),
         }
     }
@@ -59,6 +59,7 @@ impl Default for Prefs {
 pub struct Loaded {
     pub data: Data,
     pub warning: Option<String>,
+    pub first_launch: bool,
 }
 
 pub fn load() -> Result<Loaded, String> {
@@ -92,6 +93,7 @@ fn load_from(path: &Path) -> Result<Loaded, String> {
             return Ok(Loaded {
                 data: Data::default(),
                 warning: None,
+                first_launch: true,
             });
         }
         Err(error) => return Err(format!("Cannot read saved EasyTZ data: {error}")),
@@ -111,7 +113,11 @@ fn load_from(path: &Path) -> Result<Loaded, String> {
         data.prefs.reference = "UTC".to_owned();
     }
     validate(&data).map_err(|error| format!("Saved EasyTZ data is invalid: {error}"))?;
-    Ok(Loaded { data, warning })
+    Ok(Loaded {
+        data,
+        warning,
+        first_launch: false,
+    })
 }
 
 fn save_to(data: &Data, path: &Path) -> Result<(), String> {
@@ -240,10 +246,12 @@ mod tests {
     fn missing_file_returns_defaults() {
         let directory = test_dir("missing");
         let loaded = load_from(&directory.join("data.json")).unwrap();
+        assert!(loaded.first_launch);
         let data = loaded.data;
         assert!(loaded.warning.is_none());
         assert!(data.roster.is_empty());
         assert_eq!(data.prefs.duration, 60);
+        assert_eq!(data.prefs.roster_view, "squad");
         assert!(data.prefs.penalize_weekend);
         assert_eq!(data.prefs.theme, "slate");
         assert!(data.prefs.indicator);
@@ -258,6 +266,7 @@ mod tests {
         let data = Data::default();
         save_to(&data, &path).unwrap();
         let loaded = load_from(&path).unwrap();
+        assert!(!loaded.first_launch);
         assert!(loaded.warning.is_none());
         assert!(loaded.data.roster.is_empty());
         assert_eq!(loaded.data, data);
