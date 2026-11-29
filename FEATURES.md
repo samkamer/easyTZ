@@ -15,22 +15,23 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
   - **Off-Hours (`0.0` pt):** Any nonzero part falls outside Working/Stretch or overlaps local Saturday or Sunday (with an explicit weekend indicator).
 - **DST gap & fold handling:** Excludes nonexistent spring-forward gap times and surfaces both distinct UTC-offset occurrences during fall-back folds.
 - **Deterministic fairness ranking:** Scores attendees with equal weight (rounded nearest whole percent, half-point rounds up) and ranks Top 5 windows by score, Working count, lowest Off-Hours count, and earliest start instant.
-- **Relative reference offsets:** Labels local times with explicit `ref time` offsets (including transition ranges like `+10:45 → +09:45`).
+- **Relative reference offsets:** Labels local times with explicit `Offset` values relative to the reference time zone (including transition ranges like `+10:45 → +09:45`).
 
 ---
 
 ## 2. Main Planner (Ubuntu Desktop)
 
-- **Responsive GTK4 / libadwaita UI:** Adapts smoothly across desktop widths and narrow windows (`600 px` minimum), with Slate (dark-blue), system Dark/Light, and High-Contrast themes.
+- **Responsive GTK4 / libadwaita UI:** Adapts smoothly across desktop widths and narrow windows (`360 px` minimum), with Slate (dark-blue), system Dark/Light, and High-Contrast themes.
 - **24-hour interactive availability heatmap:** Visualizes all half-hour slots for the target date with stacked Working/Stretch/Off-Hours bars, DST gap hatching, `NOW` marker, click/drag selection, keyboard navigation (`Left`, `Right`, `Home`, `End`), and tooltips.
 - **Meeting controls:**
-  - **Target meeting date:** Calendar popover displaying `Weekday DD Mon YYYY` (for example, `Sun 29 Nov 2026`).
+  - **Target meeting date:** Previous/next day arrows (stopping at today) and a calendar popover displaying `Weekday DD Mon YYYY` (for example, `Sun 29 Nov 2026`).
   - **Reference time zone:** Searchable IANA time-zone picker.
   - **Meeting duration:** `30`, `60`, or `90` minutes.
-  - **Start time:** Dropdown with previous/next stepping (`Alt+Left` / `Alt+Right`) and **Current time** jump (`Ctrl+T`).
+  - **Start time:** Dropdown with previous/next stepping (`Alt+Left` / `Alt+Right`) and **Now** button (`Ctrl+T`).
 - **Squad-wise & named impact breakdown:**
   - **Top 5 windows:** Ranked upcoming candidates (or clearly marked historical results on past dates) with one-click selection.
-  - **Selected meeting summary:** Reference start/end, UTC instant, overall score, and tier counts.
+  - **Teammates’ time:** Local start time (`HH:MM`) and weekday badge for every teammate in your roster, sorted by offset then name, with zone and relative offset in hover tooltips.
+  - **Selected meeting summary:** Reference start/end, overall score, and tier counts.
   - **Impact by squad / zone / flat list:** Most affected squads ordered first by unrounded average contribution; expandable rows list each attendee's full name, local range, tier pill, and local weekend badge.
   - **Copy summary (`Ctrl+Shift+C`):** Copies a structured plain-text summary (including squad scores, attendee local times, and weekend indicators) with clipboard status feedback.
 
@@ -76,4 +77,4 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
   - Rejects malformed JSON, duplicate IDs, invalid times/zones, malformed emails, non-boolean `self`, or multiple `self: true` records before touching saved data.
   - Import preview offers **Merge** or **Replace**, flags Self conflicts and explicit clears, and keeps default-hours restoration opt-in.
   - Exports omit saved emails by default unless explicitly opted in (with an unencrypted-file warning).
-- **Status-bar quick view (`Ctrl+Shift+Q`):** Optional `StatusNotifierItem` tray indicator and compact Quick View window showing current-time squad statuses and ranked windows, with an optional background-mode toggle in Preferences.
+- **Status-bar quick view (`Ctrl+Shift+Q`):** Optional `StatusNotifierItem` tray indicator listing **Teammates’ time** (all roster teammates' current local time, weekday, and status without offset) and ranked windows, plus a compact in-app Quick View window showing selected participants' times at the selected start and ranked windows, with an optional background-mode toggle in Preferences.

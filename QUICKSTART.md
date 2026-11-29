@@ -38,13 +38,13 @@ On first launch, EasyTZ uses your system time zone as the default reference zone
 
 1. **Choose who attends:** Use the squad checkboxes in the main window (or **Select all**, **Clear**, **Invert**, or **Manage roster**) to select participants.
 2. **Set meeting parameters:**
-   - **Target meeting date:** Click the date button (e.g., `Sun 29 Nov 2026`) to pick a date from the calendar.
+   - **Target meeting date:** Use `<` / `>` to step days (from today forward) or click the date button (e.g., `Sun 29 Nov 2026`) to pick a date from the calendar.
    - **Reference time zone:** Search and pick the zone you want to plan in.
    - **Meeting duration:** Choose **30**, **60**, or **90 minutes**.
 3. **Pick a window:**
-   - Check **Top 5 windows** for the highest-scoring times, or click/drag directly on the **24-hour availability heatmap** (or use **Start time** / `Alt+Left` / `Alt+Right` / `Ctrl+T` for now).
+   - Check **Top 5 windows** for the highest-scoring times, click/drag directly on the **24-hour availability heatmap**, or use **Start time**, `Alt+Left` / `Alt+Right`, and **Now** (`Ctrl+T`).
    - Green = **Working**, amber = **Stretch**, red/slate = **Off-Hours** (including any overlap with a teammate's local Saturday or Sunday).
-4. **Inspect squad & person impact:** Expand any squad under **Impact** to verify each person's local time, tier, and weekend status.
+4. **Inspect teammates’ time & squad impact:** Review **Teammates’ time** for a quick name-by-name local clock and weekday check across your roster, and expand any squad under **Impact** to verify each person's local range, tier, and weekend status.
 5. **Share or schedule:**
    - Click **Copy summary** (`Ctrl+Shift+C`) to copy a formatted breakdown to your clipboard.
    - Click **Schedule meeting** to preview the event title, exact reference-zone time, and optional guest emails before opening a draft in Google Calendar.
@@ -69,7 +69,7 @@ Nothing in Quick Meeting is saved to disk; closing an unmodified dialog exits im
 ## 5. Preferences & Status-Bar Quick View
 
 - **Preferences (`Ctrl+,`):** Set default Reference zone, Duration, Default Working/Stretch hours (with an option to apply to all existing teammates), Roster grouping/sort, Theme (**Slate**, **System**, **Light**, **Dark**), and Status-bar indicator / background mode.
-- **Quick View (`Ctrl+Shift+Q`):** Opens a compact view of current squad local times and Top 5 windows—also accessible from the top-bar status icon when enabled.
+- **Quick View (`Ctrl+Shift+Q`):** Opens a compact view of selected participants' **Teammates’ time** at the chosen start and Top 5 windows. The top-bar status icon (when enabled) also shows **Teammates’ time** for your full roster at the current time with their working-hour status.
 
 ---
 

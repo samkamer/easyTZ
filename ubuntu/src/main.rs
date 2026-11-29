@@ -16,17 +16,18 @@ use adw::gio;
 use adw::glib;
 use adw::prelude::*;
 use easytz_engine::{
-    Analysis, Member, PersonImpact, Tier, analyze, closest_start, current_status_relative,
-    hero_time_range, summary, zone, zone_names,
+    Analysis, Member, PersonImpact, Tier, analyze, closest_start, current_teammate_times,
+    hero_time_range, offset_text, summary, teammate_times_at, zone, zone_names,
 };
 use gtk::pango;
 use jiff::Timestamp;
-use jiff::civil::Date;
-use jiff::tz::TimeZone;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::{AmbiguousOffset, TimeZone};
 use roster_view::{RosterChange, SettingsChange, string_expression};
 use storage::{Data, Loaded, load, save};
 
 const APP_ID: &str = "io.github.samkamer.EasyTZ";
+const OFFSET_TOOLTIP: &str = "Time difference from the selected reference time zone.";
 const MIN_WINDOW_WIDTH: i32 = 360;
 const STACKED_WIDTH: f64 = 840.0;
 const COMPACT_WIDTH: f64 = 540.0;
@@ -87,6 +88,7 @@ struct Planner {
     reference_zones: Vec<String>,
     selected_slot: Option<usize>,
     selected_start: Option<Timestamp>,
+    date_step_wall_clock: Option<DateTime>,
     analysis: Option<Analysis>,
     analysis_error: Option<String>,
     storage_error: Option<String>,
@@ -109,6 +111,8 @@ struct Widgets {
     selection_label: gtk::Label,
     selection_actions: gtk::Box,
     date_label: gtk::Label,
+    date_previous: gtk::Button,
+    date_next: gtk::Button,
     calendar_button: gtk::MenuButton,
     date_calendar: gtk::Calendar,
     date_popover: gtk::Popover,
@@ -118,10 +122,12 @@ struct Widgets {
     timeline: gtk::DropDown,
     timeline_previous: gtk::Button,
     timeline_next: gtk::Button,
+    timeline_now: gtk::Button,
     timeline_note: gtk::Label,
     timeline_actions: gtk::Box,
     workspace: gtk::Box,
     ranked_host: gtk::Box,
+    tz_overview_host: gtk::Box,
     summary_host: gtk::Box,
     impact_host: gtk::Box,
 }
@@ -218,6 +224,7 @@ impl App {
             reference_zones,
             selected_slot: None,
             selected_start: initial,
+            date_step_wall_clock: None,
             analysis: None,
             analysis_error: None,
             storage_error,
@@ -310,6 +317,14 @@ impl App {
             .tooltip_text("Choose meeting date in the reference time zone")
             .build();
         calendar_button.update_property(&[gtk::accessible::Property::Label("Target meeting date")]);
+        let date_previous = gtk::Button::from_icon_name("go-previous-symbolic");
+        date_previous.set_tooltip_text(Some(
+            "Previous meeting date (unavailable today or earlier in the reference time zone)",
+        ));
+        date_previous.update_property(&[gtk::accessible::Property::Label("Previous meeting date")]);
+        let date_next = gtk::Button::from_icon_name("go-next-symbolic");
+        date_next.set_tooltip_text(Some("Next meeting date in the reference time zone"));
+        date_next.update_property(&[gtk::accessible::Property::Label("Next meeting date")]);
 
         let duration = gtk::DropDown::from_strings(&["30 minutes", "60 minutes", "90 minutes"]);
         duration.set_tooltip_text(Some("Elapsed meeting duration"));
@@ -336,9 +351,15 @@ impl App {
         let timeline_next = gtk::Button::from_icon_name("go-next-symbolic");
         timeline_next.set_tooltip_text(Some("Next half-hour start (Alt+Right)"));
         timeline_next.update_property(&[gtk::accessible::Property::Label("Next half-hour start")]);
+        let timeline_now = gtk::Button::with_label("Now");
+        timeline_now.set_tooltip_text(Some("Jump to current half-hour slot (Ctrl+T)"));
+        timeline_now.update_property(&[gtk::accessible::Property::Label(
+            "Jump to current half-hour slot",
+        )]);
         let timeline_note = wrapping_label("");
         timeline_note.add_css_class("dim-label");
         let ranked_host = vertical_box(12);
+        let tz_overview_host = vertical_box(12);
         let summary_host = vertical_box(12);
         let impact_host = vertical_box(12);
         let toasts = adw::ToastOverlay::new();
@@ -354,6 +375,8 @@ impl App {
             selection_label,
             selection_actions,
             date_label,
+            date_previous,
+            date_next,
             calendar_button,
             date_calendar,
             date_popover,
@@ -363,10 +386,12 @@ impl App {
             timeline,
             timeline_previous,
             timeline_next,
+            timeline_now,
             timeline_note,
             timeline_actions: horizontal_box(8),
             workspace: horizontal_box(16),
             ranked_host,
+            tz_overview_host,
             summary_host,
             impact_host,
         };
@@ -434,13 +459,22 @@ impl App {
         controls.set_row_spacing(6);
         controls.set_hexpand(true);
 
-        let date_control = control_box("Target meeting date", &self.widgets.calendar_button);
+        let date_controls = horizontal_box(4);
+        date_controls.append(&self.widgets.date_previous);
+        date_controls.append(&self.widgets.calendar_button);
+        date_controls.append(&self.widgets.date_next);
+        let date_control = control_box_labeled(
+            "Target meeting date",
+            &date_controls,
+            &self.widgets.calendar_button,
+        );
         let duration_control = control_box("Meeting duration", &self.widgets.duration);
 
         let timeline_controls = horizontal_box(4);
         timeline_controls.append(&self.widgets.timeline_previous);
         timeline_controls.append(&self.widgets.timeline);
         timeline_controls.append(&self.widgets.timeline_next);
+        timeline_controls.append(&self.widgets.timeline_now);
         let start_control =
             control_box_labeled("Start time", &timeline_controls, &self.widgets.timeline);
         let reference_control =
@@ -517,9 +551,10 @@ impl App {
         workspace.set_hexpand(true);
         let left_pane = vertical_box(16);
         left_pane.set_hexpand(false);
-        left_pane.set_width_request(380);
+        left_pane.set_width_request(254);
         left_pane.append(&self.widgets.summary_host);
         left_pane.append(&self.widgets.ranked_host);
+        left_pane.append(&self.widgets.tz_overview_host);
         let right_pane = vertical_box(16);
         right_pane.set_hexpand(true);
         right_pane.append(&self.widgets.impact_host);
@@ -655,6 +690,7 @@ impl App {
                         state.date = date;
                         state.selected_slot = None;
                         state.selected_start = None;
+                        state.date_step_wall_clock = None;
                         same
                     };
                     if same_month {
@@ -664,6 +700,15 @@ impl App {
                     announce(app, "Meeting date updated");
                 }
             });
+        });
+
+        let weak = Rc::downgrade(self);
+        self.widgets.date_previous.connect_clicked(move |_| {
+            upgrade(&weak, |app| step_date(app, -1));
+        });
+        let weak = Rc::downgrade(self);
+        self.widgets.date_next.connect_clicked(move |_| {
+            upgrade(&weak, |app| step_date(app, 1));
         });
 
         let weak = Rc::downgrade(self);
@@ -691,6 +736,7 @@ impl App {
                             state.data.prefs.reference = name;
                             state.reference = reference;
                             state.selected_slot = None;
+                            state.date_step_wall_clock = None;
                         }
                         persist(app);
                         refresh(app);
@@ -735,6 +781,10 @@ impl App {
         let weak = Rc::downgrade(self);
         self.widgets.timeline_next.connect_clicked(move |_| {
             upgrade(&weak, |app| step_timeline(app, 1));
+        });
+        let weak = Rc::downgrade(self);
+        self.widgets.timeline_now.connect_clicked(move |_| {
+            upgrade(&weak, go_to_current_time);
         });
         let weak = Rc::downgrade(self);
         self.widgets.banner.connect_button_clicked(move |_| {
@@ -927,6 +977,34 @@ fn current_app() -> Option<Rc<App>> {
     INSTANCE.with(|instance| instance.borrow().clone())
 }
 
+fn squad_selection(
+    roster: &[Member],
+    selected: &BTreeSet<String>,
+    squad: &str,
+    active: bool,
+) -> BTreeSet<String> {
+    let isolate = !active
+        && roster.iter().any(|member| member.is_self)
+        && roster.iter().any(|member| member.squad != squad)
+        && roster.iter().all(|member| selected.contains(&member.id));
+    if isolate {
+        return roster
+            .iter()
+            .filter(|member| member.squad == squad || member.is_self)
+            .map(|member| member.id.clone())
+            .collect();
+    }
+    let mut next = selected.clone();
+    for member in roster {
+        if active && (member.squad == squad || member.is_self) {
+            next.insert(member.id.clone());
+        } else if !active && member.squad == squad && !member.is_self {
+            next.remove(&member.id);
+        }
+    }
+    next
+}
+
 fn selected_members(state: &Planner) -> Vec<Member> {
     state
         .data
@@ -977,7 +1055,7 @@ fn refresh(app: &Rc<App>) {
             if selected_slot.is_some_and(|index| index >= analysis.slots.len()) {
                 selected_slot = None;
             }
-            if selected_slot.is_none() {
+            if selected_slot.is_none() && state.date_step_wall_clock.is_none() {
                 selected_slot = analysis.ranked.first().copied().or_else(|| {
                     analysis
                         .slots
@@ -1016,6 +1094,7 @@ fn update_squad_label(check: &gtk::CheckButton, squad: &str, count: usize, total
 fn render(app: &Rc<App>) {
     clear_box(&app.widgets.empty_host);
     clear_box(&app.widgets.ranked_host);
+    clear_box(&app.widgets.tz_overview_host);
     clear_box(&app.widgets.summary_host);
     clear_box(&app.widgets.impact_host);
     let state = app.state.borrow();
@@ -1039,6 +1118,13 @@ fn render(app: &Rc<App>) {
     app.widgets
         .date_label
         .set_text(&format_meeting_date(state.date));
+    let today = state.reference.to_datetime(Timestamp::now()).date();
+    app.widgets
+        .date_previous
+        .set_sensitive(can_step_date(state.date, -1, today));
+    app.widgets
+        .date_next
+        .set_sensitive(can_step_date(state.date, 1, today));
     if let Ok(dt) = glib::DateTime::from_utc(
         i32::from(state.date.year()),
         i32::from(state.date.month()),
@@ -1160,7 +1246,7 @@ fn render(app: &Rc<App>) {
             check.set_inconsistent(partial);
             check.set_active(count == ids.len());
             check.set_tooltip_text(Some(&format!(
-                "Select or deselect the entire {squad} squad"
+                "Select or deselect the {squad} squad. Selecting a squad includes Self; when everyone is selected, choose a squad to focus on it and Self."
             )));
             let weak = Rc::downgrade(app);
             let squad_name = squad.clone();
@@ -1170,21 +1256,12 @@ fn render(app: &Rc<App>) {
                         return;
                     }
                     let mut state = app.state.borrow_mut();
-                    let member_ids: Vec<String> = state
-                        .data
-                        .roster
-                        .iter()
-                        .filter(|m| m.squad == squad_name)
-                        .map(|m| m.id.clone())
-                        .collect();
-                    let active = check.is_active();
-                    for id in member_ids {
-                        if active {
-                            state.selected.insert(id);
-                        } else {
-                            state.selected.remove(&id);
-                        }
-                    }
+                    state.selected = squad_selection(
+                        &state.data.roster,
+                        &state.selected,
+                        &squad_name,
+                        check.is_active(),
+                    );
                     drop(state);
                     refresh(app);
                 });
@@ -1197,6 +1274,7 @@ fn render(app: &Rc<App>) {
 
     render_timeline(app, &state);
     render_ranked(app, &state);
+    render_tz_overview(app, &state);
     render_summary(app, &state);
     render_impact(app, &state);
 }
@@ -1355,6 +1433,83 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
     app.widgets.ranked_host.append(&group);
 }
 
+fn render_tz_overview(app: &Rc<App>, state: &Planner) {
+    let group = adw::PreferencesGroup::new();
+    group.set_title("Teammates’ time");
+    if state.data.roster.is_empty() {
+        group.set_description(Some("Local start time for each teammate in your roster."));
+        let row = plain_action_row();
+        row.set_activatable(false);
+        row.set_title("No teammates in roster");
+        row.set_subtitle(empty_analysis_text(state));
+        group.add(&row);
+    } else if let Some(meeting) = selected_impact_meeting(state) {
+        let ref_dt = state.reference.to_datetime(meeting.start);
+        let ref_clock = format!("{:02}:{:02}", ref_dt.hour(), ref_dt.minute());
+        let ref_off = offset_text(&state.reference, meeting.start);
+        group.set_description(Some(&format!(
+            "Local time at {ref_clock} ({ref_off}) across your roster."
+        )));
+        let entries = teammate_times_at(meeting.start, &state.reference, &state.data.roster);
+        if entries.is_empty() {
+            let row = plain_action_row();
+            row.set_activatable(false);
+            row.set_title("No valid time zones in roster");
+            row.set_subtitle("Check your teammates’ time zones in Manage Roster.");
+            group.add(&row);
+        } else {
+            let list = gtk::ListBox::new();
+            list.add_css_class("boxed-list");
+            list.set_selection_mode(gtk::SelectionMode::None);
+            for entry in entries {
+                let row = plain_action_row();
+                row.add_css_class("tz-overview-row");
+                row.set_activatable(false);
+                row.set_title(&entry.name);
+                row.set_tooltip_text(Some(&format!(
+                    "{} — {} ({})\n{}",
+                    entry.name,
+                    entry.tz.replace('_', " "),
+                    entry.offset_label,
+                    OFFSET_TOOLTIP
+                )));
+                let time_box = horizontal_box(6);
+                time_box.set_valign(gtk::Align::Center);
+                let clock = gtk::Label::new(Some(&entry.local_time));
+                clock.add_css_class("heading");
+                let day = gtk::Label::new(Some(&entry.weekday));
+                day.add_css_class("tier-pill");
+                time_box.append(&clock);
+                time_box.append(&day);
+                row.add_suffix(&time_box);
+                list.append(&row);
+            }
+            let scroll = gtk::ScrolledWindow::builder()
+                .child(&list)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .vscrollbar_policy(gtk::PolicyType::Automatic)
+                .min_content_height(220)
+                .max_content_height(220)
+                .build();
+            group.add(&scroll);
+        }
+    } else {
+        group.set_description(Some("Local start time for each teammate in your roster."));
+        let row = plain_action_row();
+        row.set_activatable(false);
+        row.set_title("No start time selected");
+        row.set_subtitle(
+            if state.analysis.is_some() && state.selected_slot.is_some() {
+                "This start falls in a DST gap. Choose an available start on the timeline."
+            } else {
+                empty_analysis_text(state)
+            },
+        );
+        group.add(&row);
+    }
+    app.widgets.tz_overview_host.append(&group);
+}
+
 fn fold_start_label(slot: &easytz_engine::Slot) -> Option<String> {
     slot.label
         .split_once(' ')
@@ -1468,6 +1623,7 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                     state.data.prefs.reference.replace('_', " ")
                 ));
                 reference_sub.add_css_class("dim-label");
+                reference_sub.set_tooltip_text(Some(OFFSET_TOOLTIP));
                 time_col.append(&time_big);
                 time_col.append(&reference_sub);
                 if let Some(fold_label) = fold_start_label(slot) {
@@ -1553,7 +1709,11 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
         None => {
             let row = plain_action_row();
             row.set_title("No meeting selected");
-            row.set_subtitle(empty_analysis_text(state));
+            if state.date_step_wall_clock.is_some() && state.analysis.is_some() {
+                row.set_subtitle("The previous start time does not exist on this date because of a DST gap. Choose another start time.");
+            } else {
+                row.set_subtitle(empty_analysis_text(state));
+            }
             group.add(&row);
             let action_row = adw::PreferencesRow::new();
             action_row.set_activatable(false);
@@ -1573,11 +1733,37 @@ fn person_impact_row(
     impact: Option<&PersonImpact>,
     selected: bool,
     view_mode: &str,
+    has_self: bool,
 ) -> adw::ActionRow {
     let row = plain_action_row();
-    row.add_css_class("impact-person");
+    let pinned = view_mode == "organizer";
+    row.add_css_class(if pinned {
+        "organizer-person"
+    } else {
+        "impact-person"
+    });
     row.set_title(&member.name);
+    if !pinned && !has_self && !member.is_self {
+        let action_label = format!(
+            "Mark {} as Self and use their reference time zone",
+            member.name
+        );
+        let organizer = gtk::Button::with_label("Me");
+        organizer.set_valign(gtk::Align::Center);
+        organizer.add_css_class("flat");
+        organizer.set_tooltip_text(Some(&action_label));
+        organizer.update_property(&[gtk::accessible::Property::Label(&action_label)]);
+        let weak = Rc::downgrade(app);
+        let id = member.id.clone();
+        organizer.connect_clicked(move |_| {
+            upgrade(&weak, |app| set_organizer(app, Some(&id)));
+        });
+        row.add_suffix(&organizer);
+    }
     let mut details = vec![member.city_label()];
+    if member.is_self && !pinned {
+        details.push("Self".to_owned());
+    }
     if view_mode != "zone" {
         details.push(member.tz.replace('_', " "));
     }
@@ -1587,6 +1773,7 @@ fn person_impact_row(
     let details = details.join(" · ");
     if let Some(person) = impact {
         row.set_subtitle(&format!("{}\n{details}", person.local_range));
+        row.set_tooltip_text(Some(OFFSET_TOOLTIP));
     } else {
         row.set_subtitle(&details);
     }
@@ -1662,9 +1849,14 @@ fn impact_group_row(app: &Rc<App>, state: &Planner, key: String) -> adw::Expande
 
 fn render_impact(app: &Rc<App>, state: &Planner) {
     let view_mode = state.data.prefs.roster_view.as_str();
-    let header = wrapping_label("Teammate impact · Only checked teammates count toward scoring");
-    header.add_css_class("caption-heading");
-    header.add_css_class("dim-label");
+    let title = wrapping_label("Teammate impact");
+    title.add_css_class("heading");
+    let description = wrapping_label("Only checked teammates count toward scoring.");
+    description.add_css_class("dim-label");
+    let title_col = vertical_box(6);
+    title_col.set_hexpand(true);
+    title_col.append(&title);
+    title_col.append(&description);
 
     let view_bar = horizontal_box(8);
     view_bar.set_valign(gtk::Align::Center);
@@ -1736,17 +1928,36 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
         });
         view_bar.append(&sort_dropdown);
     }
-    view_bar.set_halign(gtk::Align::Start);
+    view_bar.set_halign(gtk::Align::End);
+    let header_row = horizontal_box(12);
+    header_row.set_hexpand(true);
+    header_row.append(&title_col);
+    header_row.append(&view_bar);
+    app.widgets
+        .workspace
+        .bind_property("orientation", &header_row, "orientation")
+        .sync_create()
+        .build();
     app.widgets
         .workspace
         .bind_property("orientation", &view_bar, "orientation")
         .sync_create()
         .build();
-    let group = adw::PreferencesGroup::new();
-    let host = vertical_box(8);
-    host.append(&header);
-    host.append(&view_bar);
-    host.append(&group);
+    app.widgets
+        .workspace
+        .bind_property("orientation", &view_bar, "halign")
+        .transform_to(|_, orientation: gtk::Orientation| {
+            Some(if orientation == gtk::Orientation::Vertical {
+                gtk::Align::Start
+            } else {
+                gtk::Align::End
+            })
+        })
+        .sync_create()
+        .build();
+
+    let host = vertical_box(12);
+    host.append(&header_row);
 
     let meeting = selected_impact_meeting(state);
     let roster_preview = meeting.and_then(|meeting| roster_impact_preview(state, meeting));
@@ -1760,9 +1971,55 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
         .collect();
     let impact = |member: &Member| impacts.get(member.id.as_str()).map(|(_, person)| *person);
     let is_selected = |member: &Member| state.selected.contains(&member.id);
+    let self_member = state.data.roster.iter().find(|member| member.is_self);
     let member_row = |member: &Member| {
-        person_impact_row(app, member, impact(member), is_selected(member), view_mode)
+        person_impact_row(
+            app,
+            member,
+            impact(member),
+            is_selected(member),
+            view_mode,
+            self_member.is_some(),
+        )
     };
+    if let Some(member) = self_member {
+        let organizer_card = gtk::ListBox::new();
+        organizer_card.add_css_class("boxed-list");
+        organizer_card.add_css_class("organizer-card");
+        organizer_card.set_selection_mode(gtk::SelectionMode::None);
+
+        let header = plain_action_row();
+        header.add_css_class("organizer-header");
+        header.set_activatable(false);
+        header.set_title("You (Organizer)");
+        let action_label = format!("Clear Self marker for {}", member.name);
+        let unset = gtk::Button::with_label("Unset Me");
+        unset.set_valign(gtk::Align::Center);
+        unset.add_css_class("flat");
+        unset.set_tooltip_text(Some(&action_label));
+        unset.update_property(&[gtk::accessible::Property::Label(&action_label)]);
+        let weak = Rc::downgrade(app);
+        unset.connect_clicked(move |_| {
+            upgrade(&weak, |app| set_organizer(app, None));
+        });
+        header.add_suffix(&unset);
+        organizer_card.append(&header);
+
+        let row = person_impact_row(
+            app,
+            member,
+            impact(member),
+            is_selected(member),
+            "organizer",
+            true,
+        );
+        organizer_card.append(&row);
+        host.append(&organizer_card);
+    }
+
+    let roster_list = gtk::ListBox::new();
+    roster_list.add_css_class("boxed-list");
+    roster_list.set_selection_mode(gtk::SelectionMode::None);
     let mut people: Vec<_> = state.data.roster.iter().collect();
     people.sort_by_cached_key(|member| (member.name.to_lowercase(), member.id.as_str()));
 
@@ -1777,7 +2034,7 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                 empty_analysis_text(state)
             },
         );
-        group.add(&row);
+        roster_list.append(&row);
     }
 
     match view_mode {
@@ -1818,6 +2075,7 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                 let name = tz.replace('_', " ");
                 if let Some(first) = people.iter().find_map(|member| impact(member)) {
                     row.set_title(&format!("{name} ({})", first.offset_label));
+                    row.set_tooltip_text(Some(OFFSET_TOOLTIP));
                 } else {
                     row.set_title(&name);
                 }
@@ -1829,7 +2087,7 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                 for member in people {
                     row.add_row(&member_row(member));
                 }
-                group.add(&row);
+                roster_list.append(&row);
             }
         }
         "flat" => {
@@ -1845,7 +2103,7 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                 }),
             }
             for member in people {
-                group.add(&member_row(member));
+                roster_list.append(&member_row(member));
             }
         }
         _ => {
@@ -1873,7 +2131,7 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                     for member in people {
                         row.add_row(&member_row(member));
                     }
-                    group.add(&row);
+                    roster_list.append(&row);
                 };
             for squad in meeting.into_iter().flat_map(|meeting| &meeting.squads) {
                 if let Some(people) = squads.remove(squad.name.as_str()) {
@@ -1885,6 +2143,14 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
             }
         }
     }
+    let roster_scroll = gtk::ScrolledWindow::builder()
+        .child(&roster_list)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .min_content_height(560)
+        .max_content_height(560)
+        .build();
+    host.append(&roster_scroll);
     app.widgets.impact_host.append(&host);
 }
 
@@ -1976,6 +2242,98 @@ fn empty_analysis_text(state: &Planner) -> &'static str {
     }
 }
 
+fn shifted_date(date: Date, delta: i64) -> Option<Date> {
+    match delta.cmp(&0) {
+        std::cmp::Ordering::Less => date.yesterday().ok(),
+        std::cmp::Ordering::Equal => Some(date),
+        std::cmp::Ordering::Greater => date.tomorrow().ok(),
+    }
+}
+
+fn can_step_date(date: Date, delta: i64, today: Date) -> bool {
+    (delta >= 0 || date > today) && shifted_date(date, delta).is_some()
+}
+
+fn stepped_wall_clock(
+    date: Date,
+    wall_clock: DateTime,
+    previous_start: Option<Timestamp>,
+    reference: &TimeZone,
+    delta: i64,
+) -> Option<(DateTime, Option<Timestamp>)> {
+    let date = shifted_date(date, delta)?;
+    let wall_clock = date.at(
+        wall_clock.hour(),
+        wall_clock.minute(),
+        wall_clock.second(),
+        wall_clock.subsec_nanosecond(),
+    );
+    let previous_offset = previous_start.map(|start| start.to_zoned(reference.clone()).offset());
+    let ambiguous = reference.to_ambiguous_timestamp(wall_clock);
+    let start = match ambiguous.offset() {
+        AmbiguousOffset::Gap { .. } => None,
+        AmbiguousOffset::Fold { before, after }
+            if previous_offset == Some(after) && before != after =>
+        {
+            ambiguous.later().ok()
+        }
+        _ => ambiguous.earlier().ok(),
+    };
+    Some((wall_clock, start))
+}
+
+fn step_date(app: &Rc<App>, delta: i64) {
+    {
+        let mut state = app.state.borrow_mut();
+        let today = state.reference.to_datetime(Timestamp::now()).date();
+        if !can_step_date(state.date, delta, today) {
+            return;
+        }
+        let wall_clock = state.date_step_wall_clock.or_else(|| {
+            state
+                .selected_start
+                .map(|start| state.reference.to_datetime(start))
+        });
+        if let Some(wall_clock) = wall_clock {
+            let Some((wall_clock, start)) = stepped_wall_clock(
+                state.date,
+                wall_clock,
+                state.selected_start,
+                &state.reference,
+                delta,
+            ) else {
+                return;
+            };
+            state.date = wall_clock.date();
+            state.date_step_wall_clock = Some(wall_clock);
+            state.selected_start = start;
+        } else {
+            let Some(date) = shifted_date(state.date, delta) else {
+                return;
+            };
+            state.date = date;
+            state.date_step_wall_clock = None;
+            state.selected_start = None;
+        }
+        state.selected_slot = None;
+    }
+    refresh(app);
+    let gap = {
+        let state = app.state.borrow();
+        state.date_step_wall_clock.is_some()
+            && state.selected_start.is_none()
+            && state.analysis.is_some()
+    };
+    if gap {
+        announce(
+            app,
+            "Meeting date updated; the selected wall time is unavailable in a DST gap",
+        );
+    } else {
+        announce(app, "Meeting date updated");
+    }
+}
+
 fn select_slot(app: &Rc<App>, index: usize) {
     if app.updating.get() {
         return;
@@ -1995,6 +2353,7 @@ fn select_slot(app: &Rc<App>, index: usize) {
         let start = slot.meeting.as_ref().map(|meeting| meeting.start);
         state.selected_slot = Some(index);
         state.selected_start = start;
+        state.date_step_wall_clock = None;
     }
     app.updating.set(true);
     render(app);
@@ -2065,6 +2424,7 @@ fn go_to_current_time(app: &Rc<App>) {
         let start = closest_start(now, &state.reference, false);
         state.selected_slot = None;
         state.selected_start = start;
+        state.date_step_wall_clock = None;
         if let Some(start) = start {
             state.date = start.to_zoned(state.reference.clone()).date();
         }
@@ -2074,6 +2434,66 @@ fn go_to_current_time(app: &Rc<App>) {
         announce(app, "Current time slot selected");
     } else {
         announce(app, "Meeting date reset to the current slot’s date");
+    }
+}
+
+fn sync_organizer_reference(state: &mut Planner, name: String, reference: TimeZone) {
+    if state.data.prefs.reference != name {
+        state.data.prefs.reference = name;
+        state.reference = reference;
+        state.startup_warning = None;
+        state.selected_slot = None;
+        state.date_step_wall_clock = None;
+    }
+}
+
+fn set_organizer(app: &Rc<App>, id: Option<&str>) {
+    let (mut data, storage_blocked) = {
+        let state = app.state.borrow();
+        (state.data.clone(), state.storage_error.is_some())
+    };
+    let organizer = if let Some(id) = id {
+        let Some(member) = data.roster.iter().find(|member| member.id == id) else {
+            return;
+        };
+        let Ok(reference) = zone(&member.tz) else {
+            toast(app, "Could not use this teammate’s reference time zone");
+            return;
+        };
+        data.prefs.reference.clone_from(&member.tz);
+        Some((member.name.clone(), member.tz.clone(), reference))
+    } else {
+        None
+    };
+    for member in &mut data.roster {
+        member.is_self = id == Some(member.id.as_str());
+    }
+    if !storage_blocked && let Err(error) = save(&data) {
+        toast(app, &format!("Could not save the Self marker: {error}"));
+        return;
+    }
+    {
+        let mut state = app.state.borrow_mut();
+        if let Some(id) = id {
+            state.selected.insert(id.to_owned());
+        }
+        if let Some((_, name, reference)) = &organizer {
+            sync_organizer_reference(&mut state, name.clone(), reference.clone());
+        }
+        state.data = data;
+        if !storage_blocked {
+            state.save_error = None;
+        }
+    }
+    refresh(app);
+    let message = match organizer {
+        Some((person, name, _)) => format!("Marked {person} as Self · Reference time zone: {name}"),
+        None => "Cleared the Self marker".to_owned(),
+    };
+    if storage_blocked {
+        toast(app, &format!("{message} (this session only)"));
+    } else {
+        toast(app, &message);
     }
 }
 
@@ -2139,6 +2559,13 @@ fn open_roster(app: &Rc<App>) {
             let Some(app) = weak.upgrade() else {
                 return Err("The planner is no longer available".to_string());
             };
+            let organizer_reference = match &change {
+                RosterChange::Roster {
+                    organizer_reference: Some(name),
+                    ..
+                } => Some((name.clone(), zone(name)?)),
+                _ => None,
+            };
             let persist_data = !matches!(change, RosterChange::Selection(_));
             let storage_blocked = app.state.borrow().storage_error.is_some();
             if persist_data && !storage_blocked {
@@ -2156,10 +2583,16 @@ fn open_roster(app: &Rc<App>) {
                         }
                     }
                 }
+                if let Some((name, _)) = &organizer_reference {
+                    candidate.prefs.reference.clone_from(name);
+                }
                 save(&candidate)?;
             }
             {
                 let mut state = app.state.borrow_mut();
+                if let Some((name, reference)) = organizer_reference {
+                    sync_organizer_reference(&mut state, name, reference);
+                }
                 match change {
                     RosterChange::Selection(selected) => {
                         state.selected = selected;
@@ -2168,6 +2601,7 @@ fn open_roster(app: &Rc<App>) {
                         roster,
                         selected,
                         default_hours,
+                        ..
                     } => {
                         state.data.roster = roster;
                         state.selected = selected;
@@ -2252,6 +2686,7 @@ fn open_settings(app: &Rc<App>) {
                     state.startup_warning = None;
                     state.reference = reference;
                     state.selected_slot = None;
+                    state.date_step_wall_clock = None;
                 }
                 Err(error) => {
                     toast(
@@ -2457,25 +2892,16 @@ fn sync_indicator(app: &Rc<App>) {
 }
 
 fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
-    let mut squads: BTreeMap<String, (usize, usize, usize, Vec<String>)> = BTreeMap::new();
-    for member in &state.data.roster {
-        if !state.selected.contains(&member.id) {
-            continue;
-        }
-        let entry = squads.entry(member.squad.clone()).or_default();
-        let status = match current_status_relative(member, now, &state.reference) {
-            Ok((local, tier)) => {
-                match tier {
-                    Tier::Core => entry.0 += 1,
-                    Tier::Stretch => entry.1 += 1,
-                    Tier::Off => entry.2 += 1,
-                }
-                format!("{} · {} · {}", member.name, local, tier)
-            }
-            Err(error) => format!("{} · current time unavailable: {error}", member.name),
-        };
-        entry.3.push(status);
-    }
+    let teammates = current_teammate_times(now, &state.data.roster)
+        .into_iter()
+        .map(|entry| match entry.status {
+            Ok(tier) => format!(
+                "{} · {} {} · {tier}",
+                entry.name, entry.local_time, entry.weekday
+            ),
+            Err(error) => format!("{} · current time unavailable: {error}", entry.name),
+        })
+        .collect();
     let meetings = state
         .analysis
         .as_ref()
@@ -2506,7 +2932,7 @@ fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
         .unwrap_or_default();
     tray::Snapshot {
         heading: format!(
-            "Meeting date: {} · Reference: {} · {} min · {} selected{} · offsets relative to reference",
+            "Meeting date: {} · Reference: {} · {} min · {} selected{}",
             format_meeting_date(state.date),
             state.data.prefs.reference,
             state.data.prefs.duration,
@@ -2526,18 +2952,7 @@ fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
             .as_ref()
             .is_some_and(|analysis| analysis.historical),
         meetings,
-        squads: squads
-            .into_iter()
-            .map(
-                |(name, (working, stretch, off_hours, members))| tray::Squad {
-                    name,
-                    working,
-                    stretch,
-                    off_hours,
-                    members,
-                },
-            )
-            .collect(),
+        teammates,
     }
 }
 
@@ -2689,14 +3104,80 @@ fn show_quick_view(app: &Rc<App>) {
     let heading = wrapping_label(&snapshot.heading);
     heading.add_css_class("title-4");
     content.append(&heading);
-    let current_note =
-        wrapping_label("Current-time working-hour status, not full-duration meeting impact.");
-    current_note.add_css_class("dim-label");
-    content.append(&current_note);
-    let current_group = adw::PreferencesGroup::new();
-    current_group.set_title("Squads now");
-    let has_selected = !snapshot.squads.is_empty();
-    if !has_selected {
+    let teammates_group = adw::PreferencesGroup::new();
+    teammates_group.set_title("Teammates’ time");
+    let (has_selected, selected_meeting_info) = {
+        let state = app.state.borrow();
+        let selected = selected_members(&state);
+        let has_selected = !selected.is_empty();
+        let info = if selected.is_empty() {
+            None
+        } else {
+            selected_impact_meeting(&state).map(|meeting| {
+                let ref_dt = state.reference.to_datetime(meeting.start);
+                let ref_clock = format!("{:02}:{:02}", ref_dt.hour(), ref_dt.minute());
+                let ref_off = offset_text(&state.reference, meeting.start);
+                let entries = teammate_times_at(meeting.start, &state.reference, &selected);
+                let impacts: BTreeMap<&str, (Tier, bool)> = meeting
+                    .squads
+                    .iter()
+                    .flat_map(|squad| &squad.members)
+                    .map(|person| (person.id.as_str(), (person.tier, person.weekend)))
+                    .collect();
+                let items: Vec<_> = entries
+                    .into_iter()
+                    .map(|entry| {
+                        let impact = impacts.get(entry.id.as_str()).copied();
+                        (entry, impact)
+                    })
+                    .collect();
+                (ref_clock, ref_off, items)
+            })
+        };
+        (has_selected, info)
+    };
+    if let Some((ref_clock, ref_off, items)) = selected_meeting_info {
+        teammates_group.set_description(Some(&format!(
+            "Local time at {ref_clock} ({ref_off}) for selected participants."
+        )));
+        if items.is_empty() {
+            let row = plain_action_row();
+            row.set_title("No valid time zones selected");
+            row.set_subtitle("Check your teammates’ time zones in the planner.");
+            row.add_suffix(&planner_action("Open planner"));
+            teammates_group.add(&row);
+        } else {
+            for (entry, impact) in items {
+                let row = plain_action_row();
+                row.add_css_class("quick-view-teammate");
+                row.set_activatable(false);
+                row.set_title(&entry.name);
+                let status_suffix = match impact {
+                    Some((tier, true)) => format!(" · {tier} · Weekend"),
+                    Some((tier, false)) => format!(" · {tier}"),
+                    None => String::new(),
+                };
+                row.set_tooltip_text(Some(&format!(
+                    "{} — {} ({}){status_suffix}\n{}",
+                    entry.name,
+                    entry.tz.replace('_', " "),
+                    entry.offset_label,
+                    OFFSET_TOOLTIP
+                )));
+                let time_box = horizontal_box(6);
+                time_box.set_valign(gtk::Align::Center);
+                let clock = gtk::Label::new(Some(&entry.local_time));
+                clock.add_css_class("heading");
+                let day = gtk::Label::new(Some(&entry.weekday));
+                day.add_css_class("tier-pill");
+                time_box.append(&clock);
+                time_box.append(&day);
+                row.add_suffix(&time_box);
+                teammates_group.add(&row);
+            }
+        }
+    } else if !has_selected {
+        teammates_group.set_description(Some("Local start time for selected participants."));
         let row = plain_action_row();
         row.set_title("No selected teammates");
         row.set_subtitle(if app.state.borrow().data.roster.is_empty() {
@@ -2705,19 +3186,23 @@ fn show_quick_view(app: &Rc<App>) {
             "Select teammates in the planner to see local times."
         });
         row.add_suffix(&planner_action("Open planner"));
-        current_group.add(&row);
+        teammates_group.add(&row);
+    } else {
+        teammates_group.set_description(Some("Local start time for selected participants."));
+        let row = plain_action_row();
+        row.set_title("No start time selected");
+        let state = app.state.borrow();
+        row.set_subtitle(
+            if state.analysis.is_some() && state.selected_slot.is_some() {
+                "This start falls in a DST gap. Choose an available start in the planner."
+            } else {
+                empty_analysis_text(&state)
+            },
+        );
+        row.add_suffix(&planner_action("Open planner"));
+        teammates_group.add(&row);
     }
-    for squad in snapshot.squads {
-        let row = plain_expander_row();
-        row.set_title(&squad.label());
-        for member in squad.members {
-            let member_row = plain_action_row();
-            member_row.set_title(&member);
-            row.add_row(&member_row);
-        }
-        current_group.add(&row);
-    }
-    content.append(&current_group);
+    content.append(&teammates_group);
     let meetings_group = adw::PreferencesGroup::new();
     meetings_group.set_title(if snapshot.historical {
         "Historical meeting windows"
@@ -2858,6 +3343,108 @@ mod tests {
     use super::*;
 
     #[test]
+    fn squad_selection_isolates_with_self_and_allows_manual_self_exclusion() {
+        let member = |id: &str, squad: &str, is_self| Member {
+            id: id.into(),
+            name: id.into(),
+            squad: squad.into(),
+            city: String::new(),
+            tz: "UTC".into(),
+            email: None,
+            is_self,
+            hours: Default::default(),
+        };
+        let roster = [
+            member("me", "A", true),
+            member("a", "A", false),
+            member("b", "B", false),
+        ];
+        let ids = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+        let all = ids(&["me", "a", "b"]);
+        assert_eq!(
+            squad_selection(&roster, &all, "B", false),
+            ids(&["me", "b"])
+        );
+        assert_eq!(
+            squad_selection(&roster, &ids(&["me", "a"]), "A", false),
+            ids(&["me"])
+        );
+        assert_eq!(squad_selection(&roster, &ids(&["a"]), "B", true), all);
+        assert!(squad_selection(&roster, &ids(&["b"]), "B", false).is_empty());
+    }
+
+    #[test]
+    fn date_step_boundaries_use_the_reference_zone_today() {
+        let today: Date = "2026-11-29".parse().unwrap();
+        let yesterday = today.yesterday().unwrap();
+        let tomorrow = today.tomorrow().unwrap();
+        assert!(!can_step_date(today, -1, today));
+        assert!(!can_step_date(yesterday, -1, today));
+        assert!(can_step_date(yesterday, 1, today));
+        assert!(can_step_date(today, 1, today));
+        assert!(can_step_date(tomorrow, -1, today));
+        assert!(can_step_date(tomorrow, 1, today));
+    }
+
+    #[test]
+    fn date_steps_preserve_wall_clock_across_months_years_and_gaps() {
+        let utc = zone("UTC").unwrap();
+        let date: Date = "2026-12-31".parse().unwrap();
+        let start: Timestamp = "2026-12-31T23:30:00Z".parse().unwrap();
+        let wall_clock = utc.to_datetime(start);
+        let (next, next_start) =
+            stepped_wall_clock(date, wall_clock, Some(start), &utc, 1).unwrap();
+        assert_eq!(next, "2027-01-01T23:30:00".parse::<DateTime>().unwrap());
+        assert_eq!(next_start, Some("2027-01-01T23:30:00Z".parse().unwrap()));
+        let (previous, previous_start) =
+            stepped_wall_clock(next.date(), next, next_start, &utc, -1).unwrap();
+        assert_eq!(previous, wall_clock);
+        assert_eq!(previous_start, Some(start));
+
+        let new_york = zone("America/New_York").unwrap();
+        let date: Date = "2026-03-07".parse().unwrap();
+        let start: Timestamp = "2026-03-07T07:30:00Z".parse().unwrap();
+        let wall_clock = new_york.to_datetime(start);
+        let (gap, gap_start) =
+            stepped_wall_clock(date, wall_clock, Some(start), &new_york, 1).unwrap();
+        assert_eq!(gap, "2026-03-08T02:30:00".parse::<DateTime>().unwrap());
+        assert_eq!(gap_start, None);
+        let (after_gap, after_gap_start) =
+            stepped_wall_clock(gap.date(), gap, gap_start, &new_york, 1).unwrap();
+        assert_eq!(
+            after_gap,
+            "2026-03-09T02:30:00".parse::<DateTime>().unwrap()
+        );
+        assert_eq!(
+            after_gap_start,
+            Some("2026-03-09T06:30:00Z".parse().unwrap())
+        );
+    }
+
+    #[test]
+    fn date_steps_disambiguate_folds_from_the_previous_offset() {
+        let reference = zone("America/New_York").unwrap();
+        let date: Date = "2026-10-31".parse().unwrap();
+        let start: Timestamp = "2026-10-31T05:30:00Z".parse().unwrap();
+        let wall_clock = reference.to_datetime(start);
+        let (_, earlier) =
+            stepped_wall_clock(date, wall_clock, Some(start), &reference, 1).unwrap();
+        assert_eq!(earlier, Some("2026-11-01T05:30:00Z".parse().unwrap()));
+
+        let date: Date = "2026-11-02".parse().unwrap();
+        let start: Timestamp = "2026-11-02T06:30:00Z".parse().unwrap();
+        let wall_clock = reference.to_datetime(start);
+        let (fold, later) =
+            stepped_wall_clock(date, wall_clock, Some(start), &reference, -1).unwrap();
+        assert_eq!(later, Some("2026-11-01T06:30:00Z".parse().unwrap()));
+        let (_, standard) = stepped_wall_clock(fold.date(), fold, later, &reference, 1).unwrap();
+        assert_eq!(standard, Some(start));
+        let (_, later_again) =
+            stepped_wall_clock(date, wall_clock, standard, &reference, -1).unwrap();
+        assert_eq!(later_again, later);
+    }
+
+    #[test]
     fn meeting_actions_require_a_real_selected_member_and_available_start() {
         let date: Date = "2026-03-08".parse().unwrap();
         let now: Timestamp = "2026-03-08T14:00:00Z".parse().unwrap();
@@ -2892,6 +3479,7 @@ mod tests {
             reference_zones: Vec::new(),
             selected_slot: Some(valid),
             selected_start: None,
+            date_step_wall_clock: None,
             analysis: Some(analysis),
             analysis_error: None,
             storage_error: None,
@@ -3193,6 +3781,14 @@ mod tests {
             assert!(check(&rows()["Alice"]).is_active());
             assert!(!check(&rows()["Bob"]).is_active());
             assert!(rows()["Bob"].subtitle().unwrap().contains("Sun 10:00"));
+            let tz_rows: Vec<_> = descendants(app.widgets.tz_overview_host.upcast_ref())
+                .into_iter()
+                .filter(|w| w.has_css_class("tz-overview-row"))
+                .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+                .collect();
+            assert_eq!(tz_rows.len(), 2);
+            assert_eq!(tz_rows[0].title(), "Alice");
+            assert_eq!(tz_rows[1].title(), "Bob");
             let gap = {
                 let state = app.state.borrow();
                 assert_eq!(selected_impact_meeting(&state).unwrap().totals.count(), 1);
@@ -3221,6 +3817,32 @@ mod tests {
             assert!(state.selected.contains("bob"));
             assert_eq!(selected_impact_meeting(&state).unwrap().totals.count(), 1);
         }
+        app.state.borrow_mut().storage_error = Some("test: session only".into());
+        let buttons = |label: &str| {
+            descendants(app.widgets.impact_host.upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+                .filter(|button| button.label().as_deref() == Some(label))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(buttons("Me").len(), 2);
+        buttons("Me")[0].emit_clicked();
+        assert!(buttons("Me").is_empty());
+        assert_eq!(buttons("Unset Me").len(), 1);
+        assert_eq!(
+            app.state
+                .borrow()
+                .data
+                .roster
+                .iter()
+                .filter(|m| m.is_self)
+                .count(),
+            1
+        );
+        buttons("Unset Me")[0].emit_clicked();
+        assert_eq!(buttons("Me").len(), 2);
+        assert!(buttons("Unset Me").is_empty());
+        assert!(app.state.borrow().data.roster.iter().all(|m| !m.is_self));
     }
 
     #[test]
@@ -3259,6 +3881,7 @@ mod tests {
             reference_zones: Vec::new(),
             selected_slot: None,
             selected_start: None,
+            date_step_wall_clock: None,
             analysis: Some(analysis),
             analysis_error: None,
             storage_error: None,
@@ -3270,12 +3893,10 @@ mod tests {
             collapsed_impact_groups: BTreeSet::new(),
         };
         let snapshot = make_snapshot(&state, now);
-        assert!(snapshot.heading.contains("offsets relative to reference"));
-        assert_eq!(
-            snapshot.squads[0].label(),
-            "Team · Working 0 · Stretch 0 · Off-Hours 1"
-        );
-        assert!(snapshot.squads[0].members[0].contains("Sun 10:45 ref time +09:45"));
+        assert!(snapshot.heading.contains("Reference: America/New_York"));
+        assert_eq!(snapshot.teammates.len(), 1);
+        assert!(snapshot.teammates[0].contains("Kathmandu · 10:45 Sun · Off-Hours"));
+        assert!(!snapshot.teammates[0].contains("Offset"));
         assert!(snapshot.meetings[0].title.contains("Start UTC-04:00"));
         assert!(snapshot.meetings[1].title.contains("Start UTC-05:00"));
         assert_ne!(snapshot.meetings[0].start, snapshot.meetings[1].start);
@@ -3293,12 +3914,12 @@ mod tests {
         }
         let later: Timestamp = "2026-11-01T06:00:00Z".parse().unwrap();
         assert!(
-            make_snapshot(&state, later).squads[0].members[0].contains("Sun 11:45 ref time +10:45")
+            make_snapshot(&state, later).teammates[0].contains("Kathmandu · 11:45 Sun · Off-Hours")
         );
     }
 
     #[test]
-    fn snapshot_counts_current_working_stretch_and_off_hours_per_squad() {
+    fn snapshot_lists_all_roster_teammates_at_now_with_status_and_no_offset() {
         let now: Timestamp = "2026-11-27T10:00:00Z".parse().unwrap();
         let date: Date = "2026-11-27".parse().unwrap();
         let reference = zone("UTC").unwrap();
@@ -3337,6 +3958,7 @@ mod tests {
             reference_zones: Vec::new(),
             selected_slot: None,
             selected_start: None,
+            date_step_wall_clock: None,
             analysis: None,
             analysis_error: None,
             storage_error: None,
@@ -3348,22 +3970,19 @@ mod tests {
             collapsed_impact_groups: BTreeSet::new(),
         };
         let snapshot = make_snapshot(&state, now);
-        assert_eq!(snapshot.squads.len(), 2);
-        assert_eq!(
-            snapshot.squads[0].label(),
-            "Alpha · Working 1 · Stretch 1 · Off-Hours 1"
-        );
-        assert_eq!(snapshot.squads[0].members.len(), 4);
-        assert_eq!(
-            snapshot.squads[1].label(),
-            "Beta · Working 0 · Stretch 0 · Off-Hours 1"
-        );
-        assert_eq!(snapshot.squads[1].members.len(), 1);
+        assert_eq!(snapshot.teammates.len(), 6);
+        assert!(snapshot.teammates.iter().all(|row| !row.contains("Offset")));
+        assert_eq!(snapshot.teammates[0], "beta_off · 05:00 Fri · Off-Hours");
+        assert_eq!(snapshot.teammates[1], "off · 05:00 Fri · Off-Hours");
+        assert_eq!(snapshot.teammates[2], "unselected · 10:00 Fri · Working");
+        assert_eq!(snapshot.teammates[3], "working · 10:00 Fri · Working");
+        assert_eq!(snapshot.teammates[4], "stretch · 12:00 Fri · Stretch");
+        assert!(snapshot.teammates[5].starts_with("broken · current time unavailable:"));
     }
 
     #[test]
     #[ignore = "requires a graphical GTK session"]
-    fn quick_view_shows_squad_counts_and_activates_ranked_rows_without_open_button() {
+    fn quick_view_shows_selected_teammate_times_and_activates_ranked_rows_without_open_button() {
         fn descendants(widget: &gtk::Widget) -> Vec<gtk::Widget> {
             let mut widgets = Vec::new();
             let mut child = widget.first_child();
@@ -3384,16 +4003,28 @@ mod tests {
         let mut data = Data::default();
         data.prefs.indicator = false;
         data.prefs.reference = "UTC".into();
-        data.roster = vec![Member {
-            id: "alice".into(),
-            name: "Alice".into(),
-            squad: "Design".into(),
-            city: "London".into(),
-            tz: "UTC".into(),
-            email: None,
-            is_self: false,
-            hours: Default::default(),
-        }];
+        data.roster = vec![
+            Member {
+                id: "alice".into(),
+                name: "Alice".into(),
+                squad: "Design".into(),
+                city: "London".into(),
+                tz: "UTC".into(),
+                email: None,
+                is_self: false,
+                hours: Default::default(),
+            },
+            Member {
+                id: "bob".into(),
+                name: "Bob".into(),
+                squad: "Design".into(),
+                city: "Tokyo".into(),
+                tz: "Asia/Tokyo".into(),
+                email: None,
+                is_self: false,
+                hours: Default::default(),
+            },
+        ];
         let app = App::with_data(
             application,
             Ok(Loaded {
@@ -3405,6 +4036,7 @@ mod tests {
         {
             let mut state = app.state.borrow_mut();
             state.date = "2026-11-27".parse().unwrap();
+            state.selected = ["alice".to_owned()].into_iter().collect();
             state.selected_slot = None;
             state.selected_start = None;
         }
@@ -3421,16 +4053,13 @@ mod tests {
             .find(|win| win.title().as_deref() == Some("EasyTZ Quick View"))
             .unwrap();
         let all = descendants(quick.upcast_ref());
-        assert!(all.iter().any(|widget| {
-            widget
-                .downcast_ref::<adw::ExpanderRow>()
-                .is_some_and(|row| {
-                    let title = row.title();
-                    title.starts_with("Design · Working ")
-                        && title.contains(" · Stretch ")
-                        && title.contains(" · Off-Hours ")
-                })
-        }));
+        let qv_rows: Vec<_> = all
+            .iter()
+            .filter(|widget| widget.has_css_class("quick-view-teammate"))
+            .filter_map(|widget| widget.downcast_ref::<adw::ActionRow>())
+            .collect();
+        assert_eq!(qv_rows.len(), 1);
+        assert_eq!(qv_rows[0].title(), "Alice");
         assert!(!all.iter().any(|widget| {
             widget
                 .downcast_ref::<gtk::Button>()
@@ -3448,6 +4077,112 @@ mod tests {
         settle_layout();
         assert_eq!(app.state.borrow().selected_slot, Some(second_ranked));
         assert!(!quick.is_visible());
+        app.widgets.window.close();
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn planner_date_arrows_preserve_selection_and_respect_today() {
+        adw::init().unwrap();
+        let application = adw::Application::builder()
+            .application_id(APP_ID)
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(gio::Cancellable::NONE).unwrap();
+        let mut data = Data::default();
+        data.prefs.indicator = false;
+        data.prefs.reference = "America/New_York".into();
+        data.roster.push(Member {
+            id: "alice".into(),
+            name: "Alice".into(),
+            squad: "Design".into(),
+            city: "New York".into(),
+            tz: "America/New_York".into(),
+            email: None,
+            is_self: false,
+            hours: Default::default(),
+        });
+        let app = App::with_data(
+            application,
+            Ok(Loaded {
+                data,
+                warning: None,
+            }),
+        )
+        .unwrap();
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = "2026-03-07".parse().unwrap();
+            state.selected_slot = None;
+            state.selected_start = Some("2026-03-07T07:30:00Z".parse().unwrap());
+            state.date_step_wall_clock = None;
+        }
+        refresh(&app);
+        assert!(app.widgets.date_next.is_sensitive());
+        app.widgets.date_next.emit_clicked();
+        {
+            let state = app.state.borrow();
+            assert_eq!(state.date, "2026-03-08".parse().unwrap());
+            assert_eq!(state.selected_slot, None);
+            assert_eq!(state.selected_start, None);
+            assert_eq!(
+                state.date_step_wall_clock,
+                Some("2026-03-08T02:30:00".parse().unwrap())
+            );
+        }
+        app.widgets.date_next.emit_clicked();
+        {
+            let state = app.state.borrow();
+            assert_eq!(state.date, "2026-03-09".parse().unwrap());
+            assert_eq!(
+                state.selected_start,
+                Some("2026-03-09T06:30:00Z".parse().unwrap())
+            );
+            assert!(state.selected_slot.is_some());
+        }
+
+        let reference = app.state.borrow().reference.clone();
+        let today = reference.to_datetime(Timestamp::now()).date();
+        let start = today
+            .at(10, 30, 0, 0)
+            .to_zoned(reference.clone())
+            .unwrap()
+            .timestamp();
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = today;
+            state.selected_slot = None;
+            state.selected_start = Some(start);
+            state.date_step_wall_clock = None;
+        }
+        refresh(&app);
+        assert!(!app.widgets.date_previous.is_sensitive());
+        assert!(app.widgets.date_next.is_sensitive());
+        app.widgets.date_next.emit_clicked();
+        assert_eq!(app.state.borrow().date, today.tomorrow().unwrap());
+        assert!(app.widgets.date_previous.is_sensitive());
+        assert_eq!(
+            reference.to_datetime(app.state.borrow().selected_start.unwrap()),
+            today.tomorrow().unwrap().at(10, 30, 0, 0)
+        );
+        app.widgets.date_previous.emit_clicked();
+        assert_eq!(app.state.borrow().date, today);
+        assert!(!app.widgets.date_previous.is_sensitive());
+
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = today.yesterday().unwrap();
+            state.selected_slot = None;
+            state.selected_start = None;
+            state.date_step_wall_clock = None;
+        }
+        refresh(&app);
+        assert!(!app.widgets.date_previous.is_sensitive());
+        assert!(app.widgets.date_next.is_sensitive());
+        app.widgets.date_next.emit_clicked();
+        assert_eq!(app.state.borrow().date, today);
+        assert!(app.widgets.date_previous.tooltip_text().is_some());
+        assert!(app.widgets.date_next.tooltip_text().is_some());
         app.widgets.window.close();
     }
 
@@ -3565,7 +4300,7 @@ mod tests {
         let picked = glib::DateTime::from_utc(2026, 11, 29, 12, 0, 0.0).unwrap();
         widgets.date_calendar.select_day(&picked);
         assert_eq!(widgets.date_label.text(), "Sun 29 Nov 2026");
-        go_to_current_time(&app);
+        widgets.timeline_now.emit_clicked();
         assert_eq!(
             widgets.date_label.text(),
             format_meeting_date(app.state.borrow().date)

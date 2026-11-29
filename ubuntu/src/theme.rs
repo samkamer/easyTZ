@@ -159,7 +159,8 @@ alertdialog.theme-slate {
   background-color: #111827;
 }
 .theme-slate .hero-time-big,
-.theme-slate .qm-axis-day {
+.theme-slate .qm-axis-day,
+.theme-slate .organizer-header label.title {
   color: #38bdf8;
 }
 .theme-slate switch:checked {
@@ -170,6 +171,9 @@ alertdialog.theme-slate {
 .theme-slate list.boxed-list {
   background-color: #111827;
   border-color: #263248;
+}
+.theme-slate list.boxed-list.organizer-card {
+  border-color: rgba(56, 189, 248, 0.45);
 }
 .theme-slate .participants-panel {
   background-color: #1a2333;
@@ -280,13 +284,23 @@ preferencesgroup label.description {{
   font-size: 0.96em;
   font-weight: 600;
 }}
-.impact-person label.title {{
+.impact-person label.title,
+.organizer-person label.title {{
   font-size: 1.08em;
   font-weight: 700;
 }}
-.impact-person label.subtitle {{
+.impact-person label.subtitle,
+.organizer-person label.subtitle {{
   font-size: 0.98em;
   opacity: 0.88;
+}}
+.organizer-card {{
+  border: 1px solid alpha(@accent_color, 0.45);
+}}
+.organizer-header label.title {{
+  font-size: 0.92em;
+  font-weight: 700;
+  color: @accent_color;
 }}
 .tier-pill {{
   padding: 2px 9px;

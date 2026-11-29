@@ -1455,6 +1455,7 @@ impl Controller {
                 row.set_use_markup(false);
                 row.set_title(name);
                 row.set_subtitle(text);
+                row.set_tooltip_text(Some(crate::OFFSET_TOOLTIP));
                 row.set_activatable(false);
                 self.people_list.append(&row);
             }

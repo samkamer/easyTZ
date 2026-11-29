@@ -24,6 +24,7 @@ pub enum RosterChange {
         roster: Vec<Member>,
         selected: BTreeSet<String>,
         default_hours: Option<Hours>,
+        organizer_reference: Option<String>,
     },
 }
 
@@ -457,6 +458,7 @@ impl RosterController {
             .wrap(true)
             .build();
         primary_meta.add_css_class("roster-member-clock");
+        primary_meta.set_tooltip_text(Some(crate::OFFSET_TOOLTIP));
         let hours_meta = gtk::Label::builder()
             .label(format!(
                 "Working {}–{} · Stretch {}–{}",
@@ -544,6 +546,7 @@ impl RosterController {
                             roster: data.roster.clone(),
                             selected: selected.clone(),
                             default_hours: None,
+                            organizer_reference: None,
                         };
                         let _ = controller.commit(data, selected, change, "Teammate removed");
                     },
@@ -598,6 +601,7 @@ fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
                 roster: data.roster.clone(),
                 selected: selected.clone(),
                 default_hours: None,
+                organizer_reference: None,
             };
             let _ = controller.commit(data, selected, change, "Fictional demo roster loaded");
         }
@@ -850,6 +854,7 @@ fn show_member_editor(
                 return;
             }
             let mut data = controller.data.borrow().clone();
+            let organizer_reference = candidate.is_self.then(|| candidate.tz.clone());
             let mut moved_from = None;
             if candidate.is_self {
                 for existing_member in &mut data.roster {
@@ -879,18 +884,18 @@ fn show_member_editor(
                 status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
                 return;
             }
-            let selected = controller.selected.borrow().clone();
-            let selected = if is_edit {
-                selected
-            } else {
-                let mut selected = selected;
+            let mut selected = controller.selected.borrow().clone();
+            if !is_edit || organizer_reference.is_some() {
                 selected.insert(original.id.clone());
-                selected
-            };
+            }
+            if let Some(reference) = &organizer_reference {
+                data.prefs.reference.clone_from(reference);
+            }
             let change = RosterChange::Roster {
                 roster: data.roster.clone(),
                 selected: selected.clone(),
                 default_hours: None,
+                organizer_reference,
             };
             let success_msg = match (is_edit, moved_from) {
                 (true, Some(prev)) => format!("Teammate updated (Self moved from {prev})"),
@@ -1165,6 +1170,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                 roster: data.roster.clone(),
                 selected: selected.clone(),
                 default_hours: restored_hours,
+                organizer_reference: None,
             };
             match controller.commit(data, selected, change, "Roster merged successfully") {
                 Ok(()) => {
@@ -1208,6 +1214,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                 roster: data.roster.clone(),
                 selected: selected.clone(),
                 default_hours: restored_hours,
+                organizer_reference: None,
             };
             let preview = dialog.clone();
             let preview_status = status.clone();

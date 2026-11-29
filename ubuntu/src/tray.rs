@@ -14,29 +14,12 @@ pub struct Snapshot {
     pub heading: String,
     pub historical: bool,
     pub meetings: Vec<Window>,
-    pub squads: Vec<Squad>,
+    pub teammates: Vec<String>,
 }
 
 pub struct Window {
     pub start: Timestamp,
     pub title: String,
-}
-
-pub struct Squad {
-    pub name: String,
-    pub working: usize,
-    pub stretch: usize,
-    pub off_hours: usize,
-    pub members: Vec<String>,
-}
-
-impl Squad {
-    pub fn label(&self) -> String {
-        format!(
-            "{} · Working {} · Stretch {} · Off-Hours {}",
-            self.name, self.working, self.stretch, self.off_hours
-        )
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,16 +109,11 @@ impl Tray for Indicator {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let snapshot = &self.snapshot;
-        let mut current = vec![note("Current-time statuses (not meeting duration)")];
-        if snapshot.squads.is_empty() {
-            current.push(note("No selected teammates"));
+        let mut current = vec![note("Current local time (not meeting duration)")];
+        if snapshot.teammates.is_empty() {
+            current.push(note("No teammates in roster"));
         } else {
-            current.extend(
-                snapshot
-                    .squads
-                    .iter()
-                    .map(|squad| submenu(&squad.label(), squad.members.iter().map(note).collect())),
-            );
+            current.extend(snapshot.teammates.iter().map(note));
         }
         let windows = if snapshot.meetings.is_empty() {
             vec![note("No ranked windows")]
@@ -154,7 +132,7 @@ impl Tray for Indicator {
             } else {
                 &snapshot.heading
             }),
-            submenu("Current squad times", current),
+            submenu("Teammates’ time", current),
             submenu(
                 if snapshot.historical {
                     "Historical meeting windows"
@@ -228,13 +206,7 @@ mod tests {
             snapshot: Snapshot {
                 heading: "2026-11-01 · America/New_York · 60 min".to_owned(),
                 historical: true,
-                squads: vec![Squad {
-                    name: "Squad_A".to_owned(),
-                    working: 1,
-                    stretch: 2,
-                    off_hours: 3,
-                    members: vec!["Member_A · 09:00 · Working".to_owned()],
-                }],
+                teammates: vec!["Member_A · 09:00 Sun · Working".to_owned()],
                 meetings: vec![
                     Window {
                         start,
@@ -249,13 +221,9 @@ mod tests {
         };
         let menu = tray.menu();
         assert!(!menu_item(&menu, "2026-11-01 · America/New__York · 60 min").enabled);
-        let current_menu = children(&menu, "Current squad times");
-        assert!(!menu_item(current_menu, "Current-time statuses (not meeting duration)").enabled);
-        let current = children(
-            current_menu,
-            "Squad__A · Working 1 · Stretch 2 · Off-Hours 3",
-        );
-        assert!(!menu_item(current, "Member__A · 09:00 · Working").enabled);
+        let current_menu = children(&menu, "Teammates’ time");
+        assert!(!menu_item(current_menu, "Current local time (not meeting duration)").enabled);
+        assert!(!menu_item(current_menu, "Member__A · 09:00 Sun · Working").enabled);
         let meetings_menu = children(&menu, "Historical meeting windows");
         assert!(
             meetings_menu
@@ -288,13 +256,7 @@ mod tests {
             snapshot: Snapshot::default(),
         }
         .menu();
-        assert!(
-            !menu_item(
-                children(&menu, "Current squad times"),
-                "No selected teammates"
-            )
-            .enabled
-        );
+        assert!(!menu_item(children(&menu, "Teammates’ time"), "No teammates in roster").enabled);
         assert!(
             !menu_item(
                 children(&menu, "Ranked meeting windows"),

@@ -218,7 +218,7 @@ impl Heatmap {
                 } else {
                     format!("{} — Unscored", bar.local_range)
                 };
-                tooltip.set_text(Some(&text));
+                tooltip.set_text(Some(&format!("{text}\n{}", crate::OFFSET_TOOLTIP)));
                 true
             }
         });
