@@ -105,6 +105,14 @@ impl fmt::Display for Tier {
     }
 }
 
+pub fn normalize_zone_name(name: &str) -> &str {
+    if name == "Asia/Calcutta" {
+        "Asia/Kolkata"
+    } else {
+        name
+    }
+}
+
 pub fn zone(name: &str) -> Result<TimeZone, String> {
     let (name, bytes) =
         jiff_tzdb::get(name).ok_or_else(|| format!("Unsupported time zone: {name}"))?;
@@ -112,7 +120,7 @@ pub fn zone(name: &str) -> Result<TimeZone, String> {
 }
 
 pub fn zone_names() -> impl Iterator<Item = &'static str> {
-    jiff_tzdb::available()
+    jiff_tzdb::available().filter(|&name| name != "Asia/Calcutta")
 }
 
 #[derive(Clone, Copy)]
@@ -547,6 +555,47 @@ pub fn analyze(
     })
 }
 
+pub fn analyze_next_24_hours(
+    now: Timestamp,
+    reference: &TimeZone,
+    duration: u16,
+    members: &[Member],
+) -> Result<Analysis, String> {
+    let horizon = now
+        .checked_add(SignedDuration::from_secs(24 * 60 * 60))
+        .map_err(|e| e.to_string())?;
+    let first_date = reference.to_datetime(now).date();
+    let last_date = reference.to_datetime(horizon).date();
+    let mut date = first_date.min(last_date);
+    let final_date = first_date.max(last_date);
+    let mut slots = BTreeMap::new();
+    loop {
+        let analysis = analyze(date, reference, duration, members, false, now)?;
+        for mut slot in analysis.slots {
+            let Some(meeting) = slot.meeting.as_ref() else {
+                continue;
+            };
+            let start = meeting.start;
+            if start < now || start >= horizon {
+                continue;
+            }
+            slot.label = local_label(reference, start);
+            slot.is_past = false;
+            slot.is_now = start == now;
+            slots.entry(start).or_insert(slot);
+        }
+        if date == final_date {
+            break;
+        }
+        date = date.checked_add(1.days()).map_err(|e| e.to_string())?;
+    }
+    Ok(Analysis {
+        slots: slots.into_values().collect(),
+        ranked: Vec::new(),
+        historical: false,
+    })
+}
+
 fn compare_meetings(a: &Meeting, b: &Meeting) -> std::cmp::Ordering {
     b.totals
         .score()
@@ -679,6 +728,7 @@ mod tests {
             city: String::new(),
             tz: tz.into(),
             email: None,
+            is_self: false,
             hours: Hours {
                 core_start: core.0.into(),
                 core_end: core.1.into(),
@@ -701,8 +751,12 @@ mod tests {
 
     #[test]
     fn bundled_zones_and_validation() {
-        assert!(zone_names().any(|name| name == "Asia/Calcutta"));
+        assert!(!zone_names().any(|name| name == "Asia/Calcutta"));
+        assert!(zone_names().any(|name| name == "Asia/Kolkata"));
+        assert_eq!(normalize_zone_name("Asia/Calcutta"), "Asia/Kolkata");
+        assert_eq!(normalize_zone_name("Asia/Kolkata"), "Asia/Kolkata");
         assert!(zone("Asia/Calcutta").is_ok());
+        assert!(zone("Asia/Kolkata").is_ok());
         assert!(zone("Not/A_Zone").is_err());
         let mut m = member("A", "S", "UTC", ("09:00", "17:00"), ("08:00", "18:00"));
         m.hours.core_end = "09:00".into();
@@ -1529,6 +1583,214 @@ mod tests {
         assert_eq!(
             closest_start(timestamp("2026-11-28T00:00:00Z"), &utc, false),
             Some(timestamp("2026-11-28T00:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn next_24_hours_standard_boundaries_seconds_and_durations() {
+        let utc = zone("UTC").unwrap();
+        let now = timestamp("2026-11-27T10:00:00Z");
+        for duration in [30, 60, 90] {
+            let result = analyze_next_24_hours(now, &utc, duration, &[]).unwrap();
+            assert_eq!(result.slots.len(), 48);
+            assert!(result.ranked.is_empty());
+            assert!(!result.historical);
+            assert!(result.slots.iter().all(|slot| !slot.is_past));
+            assert!(result.slots[0].is_now);
+            assert_eq!(result.slots[0].label, "Fri 2026-11-27 10:00 UTC+00:00");
+            assert_eq!(
+                result.slots.last().unwrap().label,
+                "Sat 2026-11-28 09:30 UTC+00:00"
+            );
+            let first = result.slots[0].meeting.as_ref().unwrap();
+            assert_eq!(first.start, now);
+            assert_eq!(
+                first.end,
+                now.checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
+                    .unwrap()
+            );
+            let last = result.slots.last().unwrap().meeting.as_ref().unwrap();
+            assert_eq!(last.start, timestamp("2026-11-28T09:30:00Z"));
+            if duration == 30 {
+                assert_eq!(last.end, timestamp("2026-11-28T10:00:00Z"));
+            } else {
+                assert!(last.end > timestamp("2026-11-28T10:00:00Z"));
+            }
+            assert!(result.slots.windows(2).all(|pair| {
+                pair[0].meeting.as_ref().unwrap().start < pair[1].meeting.as_ref().unwrap().start
+            }));
+            assert!(result.slots.iter().all(|slot| {
+                let meeting = slot.meeting.as_ref().unwrap();
+                meeting.start >= now && meeting.start < timestamp("2026-11-28T10:00:00Z")
+            }));
+        }
+        let seconds =
+            analyze_next_24_hours(timestamp("2026-11-27T10:00:01Z"), &utc, 60, &[]).unwrap();
+        assert_eq!(seconds.slots.len(), 48);
+        assert!(!seconds.slots[0].is_now);
+        assert_eq!(
+            seconds.slots[0].meeting.as_ref().unwrap().start,
+            timestamp("2026-11-27T10:30:00Z")
+        );
+        assert_eq!(
+            seconds
+                .slots
+                .last()
+                .unwrap()
+                .meeting
+                .as_ref()
+                .unwrap()
+                .start,
+            timestamp("2026-11-28T10:00:00Z")
+        );
+        assert!(analyze_next_24_hours(now, &utc, 45, &[]).is_err());
+    }
+
+    #[test]
+    fn next_24_hours_spring_gap_and_fall_fold() {
+        let ny = zone("America/New_York").unwrap();
+        let spring =
+            analyze_next_24_hours(timestamp("2026-03-08T05:45:00Z"), &ny, 60, &[]).unwrap();
+        assert_eq!(spring.slots.len(), 48);
+        assert_eq!(spring.slots[0].label, "Sun 2026-03-08 01:00 UTC-05:00");
+        assert_eq!(
+            spring.slots.last().unwrap().label,
+            "Mon 2026-03-09 01:30 UTC-04:00"
+        );
+        assert!(
+            spring
+                .slots
+                .iter()
+                .all(|slot| !slot.label.contains("Sun 2026-03-08 02:"))
+        );
+        let fall = analyze_next_24_hours(timestamp("2026-11-01T04:45:00Z"), &ny, 30, &[]).unwrap();
+        assert_eq!(fall.slots.len(), 48);
+        let labels: Vec<&str> = fall.slots.iter().map(|slot| slot.label.as_str()).collect();
+        assert_eq!(
+            &labels[..4],
+            [
+                "Sun 2026-11-01 01:00 UTC-04:00",
+                "Sun 2026-11-01 01:30 UTC-04:00",
+                "Sun 2026-11-01 01:00 UTC-05:00",
+                "Sun 2026-11-01 01:30 UTC-05:00",
+            ]
+        );
+        assert_eq!(
+            fall.slots.last().unwrap().meeting.as_ref().unwrap().start,
+            timestamp("2026-11-02T04:30:00Z")
+        );
+        assert!(fall.slots.windows(2).all(|pair| {
+            pair[0].meeting.as_ref().unwrap().start < pair[1].meeting.as_ref().unwrap().start
+        }));
+    }
+
+    #[test]
+    fn next_24_hours_half_and_quarter_hour_reference_zones() {
+        for (name, now, first, last, offset) in [
+            (
+                "Asia/Kolkata",
+                "2026-11-27T04:59:30Z",
+                "2026-11-27T05:00:00Z",
+                "2026-11-28T04:30:00Z",
+                "+05:30",
+            ),
+            (
+                "Asia/Kathmandu",
+                "2026-11-27T04:44:30Z",
+                "2026-11-27T04:45:00Z",
+                "2026-11-28T04:15:00Z",
+                "+05:45",
+            ),
+        ] {
+            let tz = zone(name).unwrap();
+            let result = analyze_next_24_hours(timestamp(now), &tz, 90, &[]).unwrap();
+            assert_eq!(result.slots.len(), 48);
+            assert_eq!(
+                result.slots[0].label,
+                format!("Fri 2026-11-27 10:30 UTC{offset}")
+            );
+            assert_eq!(
+                result.slots[0].meeting.as_ref().unwrap().start,
+                timestamp(first)
+            );
+            assert_eq!(
+                result.slots.last().unwrap().meeting.as_ref().unwrap().start,
+                timestamp(last)
+            );
+        }
+    }
+
+    #[test]
+    fn next_24_hours_skipped_reference_date() {
+        let apia = zone("Pacific/Apia").unwrap();
+        let result =
+            analyze_next_24_hours(timestamp("2011-12-29T22:00:00Z"), &apia, 30, &[]).unwrap();
+        assert_eq!(result.slots.len(), 48);
+        assert_eq!(result.slots[0].label, "Thu 2011-12-29 12:00 UTC-10:00");
+        assert_eq!(
+            result.slots.last().unwrap().label,
+            "Sat 2011-12-31 11:30 UTC+14:00"
+        );
+        assert!(
+            result
+                .slots
+                .iter()
+                .all(|slot| { !slot.label.contains("2011-12-30") && slot.meeting.is_some() })
+        );
+    }
+
+    #[test]
+    fn next_24_hours_weekend_and_group_score_parity() {
+        let utc = zone("UTC").unwrap();
+        let members = [
+            member("UTC", "A", "UTC", ("23:00", "01:00"), ("23:00", "01:00")),
+            member(
+                "Kathmandu",
+                "A",
+                "Asia/Kathmandu",
+                ("00:00", "09:00"),
+                ("00:00", "09:00"),
+            ),
+            member(
+                "New York",
+                "B",
+                "America/New_York",
+                ("18:00", "20:00"),
+                ("18:00", "20:00"),
+            ),
+        ];
+        let now = timestamp("2026-11-27T22:45:00Z");
+        let result = analyze_next_24_hours(now, &utc, 60, &members).unwrap();
+        for slot in &result.slots {
+            let meeting = slot.meeting.as_ref().unwrap();
+            let date = utc.to_datetime(meeting.start).date();
+            let day = analyze(date, &utc, 60, &members, true, now).unwrap();
+            let expected = day
+                .slots
+                .iter()
+                .filter_map(|slot| slot.meeting.as_ref())
+                .find(|expected| expected.start == meeting.start)
+                .unwrap();
+            assert_eq!(summary(meeting, "UTC", 60), summary(expected, "UTC", 60));
+        }
+        let weekend = slot(&result, "Fri 2026-11-27 23:30 UTC+00:00");
+        assert_eq!(
+            (
+                weekend.totals.core,
+                weekend.totals.stretch,
+                weekend.totals.off,
+                weekend.totals.weekend,
+                weekend.totals.score()
+            ),
+            (1, 0, 2, 2, Some(33))
+        );
+        assert_eq!(weekend.squads[0].totals.score(), Some(0));
+        assert_eq!(weekend.squads[1].totals.score(), Some(100));
+        assert!(
+            weekend.squads[0]
+                .members
+                .iter()
+                .all(|person| person.tier == Tier::Off && person.weekend)
         );
     }
 

@@ -158,7 +158,8 @@ alertdialog.theme-slate {
 .theme-slate expanderrow .header {
   background-color: #111827;
 }
-.theme-slate .hero-time-big {
+.theme-slate .hero-time-big,
+.theme-slate .qm-axis-day {
   color: #38bdf8;
 }
 .theme-slate switch:checked {
@@ -354,6 +355,23 @@ preferencesgroup label.description {{
 }}
 .roster-remove-btn:hover {{
   color: @error_color;
+}}
+.qm-slot-btn {{
+  padding: 2px 1px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 6px;
+}}
+.qm-axis-label {{
+  font-size: 0.74em;
+  font-variant-numeric: tabular-nums;
+}}
+.qm-axis-day {{
+  font-weight: 700;
+  color: @accent_color;
+}}
+.qm-empty-prompt {{
+  padding: 10px 14px;
 }}
 ",
         working_bg = p.working_bg,

@@ -170,17 +170,51 @@ pub fn show<'a>(
     reference_name: &str,
     members: impl IntoIterator<Item = &'a Member>,
 ) -> Option<adw::Dialog> {
+    show_guarded(parent, meeting, reference, reference_name, members, || {
+        Ok(())
+    })
+}
+
+pub fn show_guarded<'a>(
+    parent: &adw::ApplicationWindow,
+    meeting: &Meeting,
+    reference: &TimeZone,
+    reference_name: &str,
+    members: impl IntoIterator<Item = &'a Member>,
+    guard: impl Fn() -> Result<(), String> + 'static,
+) -> Option<adw::Dialog> {
+    show_guarded_on(
+        parent,
+        parent,
+        meeting,
+        reference,
+        reference_name,
+        members,
+        guard,
+    )
+}
+
+pub fn show_guarded_on<'a>(
+    window: &adw::ApplicationWindow,
+    present_on: &impl IsA<gtk::Widget>,
+    meeting: &Meeting,
+    reference: &TimeZone,
+    reference_name: &str,
+    members: impl IntoIterator<Item = &'a Member>,
+    guard: impl Fn() -> Result<(), String> + 'static,
+) -> Option<adw::Dialog> {
     let guests = Guests::from_members(members);
     if guests.prefills.is_empty() && guests.missing.is_empty() {
         return None;
     }
-    let parent_weak = parent.downgrade();
+    let parent_weak = window.downgrade();
     let dialog = draft_dialog(
         meeting.start,
         meeting.end,
         reference,
         reference_name,
         guests,
+        guard,
         move |url, done| {
             let Some(parent) = parent_weak.upgrade() else {
                 done(false);
@@ -195,7 +229,7 @@ pub fn show<'a>(
             );
         },
     );
-    dialog.present(Some(parent));
+    dialog.present(Some(present_on));
     Some(dialog)
 }
 
@@ -205,6 +239,7 @@ fn draft_dialog(
     reference: &TimeZone,
     reference_name: &str,
     guests: Guests<'_>,
+    guard: impl Fn() -> Result<(), String> + 'static,
     launch: impl Fn(&str, LaunchResult) + 'static,
 ) -> adw::Dialog {
     let title = adw::EntryRow::builder()
@@ -290,6 +325,8 @@ fn draft_dialog(
         .title("Schedule meeting")
         .content_width(560)
         .content_height(560)
+        .width_request(320)
+        .height_request(360)
         .child(&toolbar)
         .build();
 
@@ -315,6 +352,10 @@ fn draft_dialog(
     });
     open.connect_clicked(move |button| {
         if !button.is_sensitive() {
+            return;
+        }
+        if let Err(error) = guard() {
+            set_status(&status, &error, true);
             return;
         }
         let emails = if include.is_active() {
@@ -361,7 +402,7 @@ fn draft_dialog(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easytz_engine::Hours;
+    use easytz_engine::{Hours, Totals};
 
     fn member(name: &str, email: Option<&str>) -> Member {
         Member {
@@ -371,6 +412,7 @@ mod tests {
             city: String::new(),
             tz: "UTC".to_owned(),
             email: email.map(str::to_owned),
+            is_self: false,
             hours: Hours::default(),
         }
     }
@@ -480,6 +522,7 @@ mod tests {
                     member("Ada", Some("ada@example.org")),
                     member("Cam", None),
                 ]),
+                || Ok(()),
                 move |url, done| {
                     requests.borrow_mut().push(url.to_owned());
                     done(true);
@@ -539,5 +582,187 @@ mod tests {
         assert!(open.is_sensitive());
         dialog.close();
         window.close();
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn expired_drafts_never_reach_the_launcher_and_retry_is_allowed() {
+        use std::{
+            cell::{Cell, RefCell},
+            rc::Rc,
+        };
+
+        fn find<T: IsA<gtk::Widget>>(
+            root: &gtk::Widget,
+            matches: &impl Fn(&T) -> bool,
+        ) -> Option<T> {
+            if let Some(widget) = root.downcast_ref::<T>().filter(|widget| matches(*widget)) {
+                return Some(widget.clone());
+            }
+            let mut child = root.first_child();
+            while let Some(widget) = child {
+                if let Some(found) = find(&widget, matches) {
+                    return Some(found);
+                }
+                child = widget.next_sibling();
+            }
+            None
+        }
+
+        const EXPIRED: &str = "This time has passed. Choose a new time before opening the draft.";
+
+        adw::init().unwrap();
+        let start = stamp("2026-11-01T05:30:00Z");
+        let end = stamp("2026-11-01T06:30:00Z");
+        let clock = Rc::new(Cell::new(stamp("2026-11-01T05:00:00Z")));
+        let guard_calls = Rc::new(Cell::new(0_u32));
+        let launches = Rc::new(Cell::new(0_u32));
+        let urls = Rc::new(RefCell::new(Vec::new()));
+        let guard = {
+            let clock = clock.clone();
+            let guard_calls = guard_calls.clone();
+            move || {
+                guard_calls.set(guard_calls.get() + 1);
+                if clock.get() < start {
+                    Ok(())
+                } else {
+                    Err(EXPIRED.to_owned())
+                }
+            }
+        };
+        let launch = {
+            let launches = launches.clone();
+            let urls = urls.clone();
+            move |url: &str, done: LaunchResult| {
+                launches.set(launches.get() + 1);
+                urls.borrow_mut().push(url.to_owned());
+                done(true);
+            }
+        };
+        let dialog = draft_dialog(
+            start,
+            end,
+            &easytz_engine::zone("America/New_York").unwrap(),
+            "America/New_York",
+            Guests::from_members(&[member("Ada", Some("ada@example.org"))]),
+            guard,
+            launch,
+        );
+        let window = adw::Window::new();
+        window.set_default_size(360, 600);
+        window.present();
+        dialog.present(Some(&window));
+        let root = dialog.child().unwrap();
+        let open = find(&root, &|button: &gtk::Button| {
+            button.label().as_deref() == Some("Open Google Calendar")
+        })
+        .unwrap();
+        let close = find(&root, &|button: &gtk::Button| {
+            button.label().as_deref() == Some("Close")
+        })
+        .unwrap();
+        let status = || {
+            find(&root, &|label: &gtk::Label| label.text() == EXPIRED)
+                .map(|label| label.text().to_string())
+        };
+
+        clock.set(stamp("2026-11-01T05:31:00Z"));
+        open.emit_clicked();
+        assert_eq!(guard_calls.get(), 1);
+        assert_eq!(launches.get(), 0);
+        assert_eq!(status().as_deref(), Some(EXPIRED));
+        assert!(open.is_sensitive());
+        open.emit_clicked();
+        assert_eq!(guard_calls.get(), 2);
+        assert_eq!(launches.get(), 0);
+        assert!(urls.borrow().is_empty());
+
+        clock.set(stamp("2026-11-01T05:29:00Z"));
+        open.emit_clicked();
+        assert_eq!(guard_calls.get(), 3);
+        assert_eq!(launches.get(), 1);
+        assert!(urls.borrow()[0].starts_with(CALENDAR_DRAFT));
+        assert!(open.is_sensitive());
+
+        clock.set(stamp("2026-11-01T05:31:00Z"));
+        open.emit_clicked();
+        assert_eq!(guard_calls.get(), 4);
+        assert_eq!(launches.get(), 1);
+        assert_eq!(status().as_deref(), Some(EXPIRED));
+
+        close.emit_clicked();
+        assert_eq!(guard_calls.get(), 4);
+        assert_eq!(launches.get(), 1);
+        window.close();
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn guarded_entry_point_stops_expired_drafts_before_launch() {
+        use std::{cell::Cell, rc::Rc};
+
+        fn find<T: IsA<gtk::Widget>>(
+            root: &gtk::Widget,
+            matches: &impl Fn(&T) -> bool,
+        ) -> Option<T> {
+            if let Some(widget) = root.downcast_ref::<T>().filter(|widget| matches(*widget)) {
+                return Some(widget.clone());
+            }
+            let mut child = root.first_child();
+            while let Some(widget) = child {
+                if let Some(found) = find(&widget, matches) {
+                    return Some(found);
+                }
+                child = widget.next_sibling();
+            }
+            None
+        }
+
+        adw::init().unwrap();
+        let application = adw::Application::new(
+            Some("io.github.samkamer.EasyTZ.CalendarTest"),
+            gio::ApplicationFlags::NON_UNIQUE,
+        );
+        application.register(gio::Cancellable::NONE).unwrap();
+        let parent = adw::ApplicationWindow::new(&application);
+        parent.present();
+        let guard_calls = Rc::new(Cell::new(0_u32));
+        let guard = {
+            let guard_calls = guard_calls.clone();
+            move || {
+                guard_calls.set(guard_calls.get() + 1);
+                Err("This time has passed.".to_owned())
+            }
+        };
+        let dialog = show_guarded(
+            &parent,
+            &Meeting {
+                start: stamp("2026-11-01T05:30:00Z"),
+                end: stamp("2026-11-01T06:30:00Z"),
+                local_range: String::new(),
+                totals: Totals::default(),
+                squads: Vec::new(),
+            },
+            &easytz_engine::zone("America/New_York").unwrap(),
+            "America/New_York",
+            &[member("Ada", Some("ada@example.org"))],
+            guard,
+        )
+        .unwrap();
+        let root = dialog.child().unwrap();
+        let open = find(&root, &|button: &gtk::Button| {
+            button.label().as_deref() == Some("Open Google Calendar")
+        })
+        .unwrap();
+        open.emit_clicked();
+        assert_eq!(guard_calls.get(), 1);
+        assert!(
+            find(&root, &|label: &gtk::Label| label.text()
+                == "This time has passed.")
+            .is_some()
+        );
+        assert!(open.is_sensitive());
+        dialog.close();
+        parent.close();
     }
 }

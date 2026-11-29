@@ -8,8 +8,8 @@ use std::{
 
 use adw::prelude::*;
 use easytz_engine::{
-    Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
-    plan_merge, validate_roster, zone, zone_names,
+    Hours, Import, Member, current_status_relative, export_roster, normalized_name, offset_minutes,
+    parse_import, plan_merge, validate_roster, zone, zone_names,
 };
 use gtk::{gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
@@ -118,9 +118,11 @@ pub fn show(
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&body));
     let dialog = adw::Dialog::builder()
-        .title("Manage roster")
+        .title("Roster")
         .content_width(880)
         .content_height(720)
+        .width_request(320)
+        .height_request(360)
         .child(&toolbar)
         .build();
 
@@ -410,7 +412,12 @@ impl RosterController {
     }
 
     fn member_row(self: &Rc<Self>, member: &Member, reference: Option<&TimeZone>) -> gtk::Widget {
-        let check = gtk::CheckButton::with_label(&member.name);
+        let label = if member.is_self {
+            format!("{} (Self)", member.name)
+        } else {
+            member.name.clone()
+        };
+        let check = gtk::CheckButton::with_label(&label);
         check.set_active(self.selected.borrow().contains(&member.id));
         check.set_hexpand(true);
         if self.focus_member_id.borrow().as_deref() == Some(member.id.as_str()) {
@@ -602,6 +609,7 @@ fn fictional_roster(hours: Hours) -> Vec<Member> {
     vec![
         Member {
             email: None,
+            is_self: false,
             id: "demo-river".to_owned(),
             name: "River Example".to_owned(),
             squad: "Fictional Aurora".to_owned(),
@@ -611,6 +619,7 @@ fn fictional_roster(hours: Hours) -> Vec<Member> {
         },
         Member {
             email: None,
+            is_self: false,
             id: "demo-sky".to_owned(),
             name: "Sky Example".to_owned(),
             squad: "Fictional Aurora".to_owned(),
@@ -620,6 +629,7 @@ fn fictional_roster(hours: Hours) -> Vec<Member> {
         },
         Member {
             email: None,
+            is_self: false,
             id: "demo-indigo".to_owned(),
             name: "Indigo Example".to_owned(),
             squad: "Fictional Borealis".to_owned(),
@@ -683,6 +693,7 @@ fn show_member_editor(
         let data = controller.data.borrow();
         Member {
             email: None,
+            is_self: false,
             id: next_member_id(&data.roster),
             name: String::new(),
             squad: String::new(),
@@ -691,9 +702,26 @@ fn show_member_editor(
             hours: data.prefs.default_hours.clone(),
         }
     });
+    let current_other_self = controller
+        .data
+        .borrow()
+        .roster
+        .iter()
+        .find(|item| item.is_self && item.id != member.id)
+        .map(|item| item.name.clone());
     let name = preference_input("Full name", &member.name);
     let squad = preference_input("Squad", &member.squad);
     let city = preference_input("City or label (optional)", &member.city);
+    let is_self_row = adw::SwitchRow::builder()
+        .title("This is me (Self)")
+        .subtitle(match &current_other_self {
+            Some(other) => format!(
+                "Auto-added to Quick Meeting. Currently Self: {other} (turning this on moves Self here)."
+            ),
+            None => "Auto-added as the default participant when Quick Meeting opens.".to_owned(),
+        })
+        .active(member.is_self)
+        .build();
     let (calendar_group, email, remove_email) = calendar_email_controls(member.email.is_some());
     let mut zones: Vec<String> = zone_names().map(str::to_owned).collect();
     if !zones.iter().any(|zone| zone == &member.tz) {
@@ -725,6 +753,7 @@ fn show_member_editor(
     details_group.add(&squad);
     details_group.add(&city);
     details_group.add(&zone);
+    details_group.add(&is_self_row);
 
     let hours_group = adw::PreferencesGroup::builder()
         .title("Working hours (24h local time)")
@@ -768,6 +797,8 @@ fn show_member_editor(
             "Add teammate"
         })
         .content_width(560)
+        .width_request(320)
+        .height_request(360)
         .child(&toolbar)
         .build();
     cancel.connect_clicked({
@@ -795,6 +826,7 @@ fn show_member_editor(
                     &email.text(),
                     remove_email.is_active(),
                 ),
+                is_self: is_self_row.is_active(),
                 id: original.id.clone(),
                 name: name.text().trim().to_owned(),
                 squad: squad.text().trim().to_owned(),
@@ -818,6 +850,15 @@ fn show_member_editor(
                 return;
             }
             let mut data = controller.data.borrow().clone();
+            let mut moved_from = None;
+            if candidate.is_self {
+                for existing_member in &mut data.roster {
+                    if existing_member.is_self && existing_member.id != candidate.id {
+                        existing_member.is_self = false;
+                        moved_from = Some(existing_member.name.clone());
+                    }
+                }
+            }
             if is_edit {
                 let Some(position) = data.roster.iter().position(|item| item.id == candidate.id)
                 else {
@@ -851,16 +892,15 @@ fn show_member_editor(
                 selected: selected.clone(),
                 default_hours: None,
             };
-            match controller.commit(
-                data,
-                selected,
-                change,
-                if is_edit {
-                    "Teammate updated"
-                } else {
-                    "Teammate added and selected"
-                },
-            ) {
+            let success_msg = match (is_edit, moved_from) {
+                (true, Some(prev)) => format!("Teammate updated (Self moved from {prev})"),
+                (false, Some(prev)) => {
+                    format!("Teammate added and selected (Self moved from {prev})")
+                }
+                (true, None) => "Teammate updated".to_owned(),
+                (false, None) => "Teammate added and selected".to_owned(),
+            };
+            match controller.commit(data, selected, change, &success_msg) {
                 Ok(()) => {
                     status.remove_css_class("error");
                     dialog.close();
@@ -924,25 +964,60 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     let current = controller.data.borrow().clone();
     let merge_plan = plan_merge(&current.roster, &import.roster);
     let replace_validation = validate_roster(&import.roster);
+    let current_self = current
+        .roster
+        .iter()
+        .find(|m| m.is_self)
+        .map(|m| m.name.as_str());
+    let incoming_self = import
+        .roster
+        .iter()
+        .find(|m| m.is_self)
+        .map(|m| m.name.as_str());
+    let has_explicit_clears = !import.cleared_emails.is_empty() || !import.cleared_self.is_empty();
     let summary = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
         .selectable(true)
         .build();
     let mut text = format!("Preview: {} imported teammate(s).\n", import.roster.len());
+    let mut self_moved_pair: Option<(String, String)> = None;
     match &merge_plan {
-        Ok(merge) => text.push_str(&format!(
-            "Merge: {} new, {} updated. Existing IDs and selections are preserved; new teammates are selected.\n",
-            merge.added.len(),
-            merge.updated
-        )),
+        Ok(merge) => {
+            text.push_str(&format!(
+                "Merge: {} new, {} updated. Existing IDs and selections are preserved; new teammates are selected.\n",
+                merge.added.len(),
+                merge.updated
+            ));
+            if let Some((old_name, new_name)) = &merge.self_moved {
+                text.push_str(&format!(
+                    "Self conflict: {old_name} is currently marked Self, while the import marks {new_name} as Self. Confirm moving Self below to merge.\n"
+                ));
+                self_moved_pair = Some((old_name.clone(), new_name.clone()));
+            }
+        }
         Err(error) => text.push_str(&format!(
             "Merge unavailable: {error}\nCorrect conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n"
         )),
     }
     match &replace_validation {
-        Ok(()) => text
-            .push_str("Replace: discard the current roster and select every imported teammate.\n"),
+        Ok(()) => {
+            text.push_str(
+                "Replace: discard the current roster and select every imported teammate.\n",
+            );
+            match (current_self, incoming_self) {
+                (Some(old_name), None) => text.push_str(&format!(
+                    "Note: Replace removes the Self marker from {old_name} (no Self in imported file).\n"
+                )),
+                (Some(old_name), Some(new_name)) if old_name != new_name => text.push_str(&format!(
+                    "Note: Replace moves the Self marker from {old_name} to {new_name}.\n"
+                )),
+                (None, Some(new_name)) => text.push_str(&format!(
+                    "Note: Replace marks {new_name} as Self.\n"
+                )),
+                _ => {}
+            }
+        }
         Err(error) => text.push_str(&format!("Replace unavailable: {error}\n")),
     }
     if !import.notes.is_empty() {
@@ -962,6 +1037,19 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     } else {
         restore.set_tooltip_text(Some("This file contains no default hours"));
     }
+    let confirm_self_move = gtk::CheckButton::with_label(
+        &self_moved_pair
+            .as_ref()
+            .map(|(old_name, new_name)| {
+                format!("Confirm moving Self from {old_name} to {new_name}")
+            })
+            .unwrap_or_default(),
+    );
+    confirm_self_move.set_visible(self_moved_pair.is_some());
+    let apply_clears = gtk::CheckButton::with_label(
+        "Also clear existing email or Self flags where explicitly removed in this file",
+    );
+    apply_clears.set_visible(has_explicit_clears && merge_plan.is_ok());
     let privacy = gtk::Label::builder()
         .label("Nothing changes until you confirm Merge or Replace. Replace overwrites the current roster.")
         .xalign(0.0)
@@ -971,7 +1059,15 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     let status = gtk::Label::builder().xalign(0.0).wrap(true).build();
     let merge = gtk::Button::with_label("Merge with current roster");
     merge.add_css_class("suggested-action");
-    merge.set_sensitive(merge_plan.is_ok());
+    merge.set_sensitive(merge_plan.is_ok() && self_moved_pair.is_none());
+    if self_moved_pair.is_some() {
+        confirm_self_move.connect_toggled({
+            let merge = merge.clone();
+            move |check| {
+                merge.set_sensitive(check.is_active());
+            }
+        });
+    }
     let replace = gtk::Button::with_label("Replace entire roster");
     replace.add_css_class("destructive-action");
     replace.set_sensitive(replace_validation.is_ok());
@@ -990,6 +1086,8 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     set_margins(&body, 20);
     body.append(&summary_scroll);
     body.append(&restore);
+    body.append(&confirm_self_move);
+    body.append(&apply_clears);
     body.append(&privacy);
     body.append(&actions);
     body.append(&status);
@@ -1000,6 +1098,8 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     let dialog = adw::Dialog::builder()
         .title("Import preview")
         .content_width(680)
+        .width_request(320)
+        .height_request(360)
         .child(&toolbar)
         .build();
     cancel.connect_clicked({
@@ -1015,12 +1115,13 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
         let dialog = dialog.downgrade();
         let import = import.clone();
         let restore = restore.clone();
+        let apply_clears = apply_clears.clone();
         let status = status.clone();
         move |_| {
             let Some(controller) = controller.upgrade() else { return };
             let Some(dialog) = dialog.upgrade() else { return };
             let mut data = controller.data.borrow().clone();
-            let merge = match plan_merge(&data.roster, &import.roster) {
+            let mut merge = match plan_merge(&data.roster, &import.roster) {
                 Ok(merge) => merge,
                 Err(error) => {
                     status.set_label(&format!(
@@ -1029,6 +1130,26 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                     return;
                 }
             };
+            if apply_clears.is_active() {
+                for incoming in &import.roster {
+                    let cleared_email = import.cleared_emails.contains(&incoming.id);
+                    let cleared_self = import.cleared_self.contains(&incoming.id);
+                    if !cleared_email && !cleared_self {
+                        continue;
+                    }
+                    if let Some(target) = merge.roster.iter_mut().find(|m| {
+                        m.id == incoming.id
+                            || normalized_name(&m.name) == normalized_name(&incoming.name)
+                    }) {
+                        if cleared_email {
+                            target.email = None;
+                        }
+                        if cleared_self {
+                            target.is_self = false;
+                        }
+                    }
+                }
+            }
             let mut selected = controller.selected.borrow().clone();
             selected.extend(merge.added.iter().cloned());
             data.roster = merge.roster;

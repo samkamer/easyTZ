@@ -32,6 +32,10 @@ fn legacy_id(ids: &mut HashSet<String>) -> String {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Member {
@@ -44,6 +48,8 @@ pub struct Member {
     pub tz: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
+    #[serde(rename = "self", default, skip_serializing_if = "is_false")]
+    pub is_self: bool,
     #[serde(flatten)]
     pub hours: Hours,
 }
@@ -85,11 +91,7 @@ impl Member {
     pub fn city_label(&self) -> String {
         let city = self.city.trim();
         if city.is_empty() || city == "_" || city.eq_ignore_ascii_case("none") {
-            self.tz
-                .rsplit('/')
-                .next()
-                .unwrap_or(&self.tz)
-                .replace('_', " ")
+            "Not shared".into()
         } else {
             city.into()
         }
@@ -182,6 +184,7 @@ fn validate_text(field: &str, value: &str, required: bool) -> Result<(), String>
 
 pub fn validate_roster(members: &[Member]) -> Result<(), String> {
     let mut ids = HashSet::with_capacity(members.len());
+    let mut saw_self = false;
     for (index, member) in members.iter().enumerate() {
         member
             .validate()
@@ -193,6 +196,15 @@ pub fn validate_roster(members: &[Member]) -> Result<(), String> {
                 member.id
             ));
         }
+        if member.is_self {
+            if saw_self {
+                return Err(format!(
+                    "Roster record {}: multiple teammates marked as Self",
+                    index + 1
+                ));
+            }
+            saw_self = true;
+        }
     }
     Ok(())
 }
@@ -202,6 +214,8 @@ pub struct Import {
     pub roster: Vec<Member>,
     pub default_hours: Option<Hours>,
     pub notes: Vec<String>,
+    pub cleared_emails: Vec<String>,
+    pub cleared_self: Vec<String>,
 }
 
 #[derive(Default)]
@@ -266,6 +280,8 @@ struct ImportMember {
     city: Field<String>,
     tz: Field<String>,
     email: Option<serde_json::Value>,
+    #[serde(rename = "self")]
+    is_self: Option<serde_json::Value>,
     core_start: Field<String>,
     core_end: Field<String>,
     stretch_start: Field<String>,
@@ -327,10 +343,12 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
     }
     let mut roster = Vec::with_capacity(rows.len());
     let mut notes = Vec::new();
+    let mut cleared_emails = Vec::new();
+    let mut cleared_self = Vec::new();
     for (index, Object(row)) in rows.into_iter().enumerate() {
         let mut missing = Vec::new();
         let tz = match row.tz {
-            Field::Present(value) => value.trim().to_owned(),
+            Field::Present(value) => crate::normalize_zone_name(value.trim()).to_owned(),
             Field::Missing => {
                 return Err(format!(
                     "Roster record {}: missing required time zone (tz). Provide a valid IANA time zone; EasyTZ does not substitute UTC.",
@@ -360,9 +378,14 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             .to_owned();
         let email = match row.email {
             None => None,
+            Some(serde_json::Value::Null) => {
+                cleared_emails.push(id.clone());
+                None
+            }
             Some(serde_json::Value::String(value)) if !value.chars().any(char::is_control) => {
                 let value = value.trim();
                 if value.is_empty() {
+                    cleared_emails.push(id.clone());
                     None
                 } else {
                     validate_email(value)
@@ -377,6 +400,21 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
                 ));
             }
         };
+        let is_self = match row.is_self {
+            None => false,
+            Some(serde_json::Value::Bool(value)) => {
+                if !value {
+                    cleared_self.push(id.clone());
+                }
+                value
+            }
+            Some(_) => {
+                return Err(format!(
+                    "Roster record {}: self: Expected true or false",
+                    index + 1
+                ));
+            }
+        };
         roster.push(Member {
             id,
             name,
@@ -384,6 +422,7 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             city,
             tz,
             email,
+            is_self,
             hours: Hours {
                 core_start: row.core_start.or_note(
                     "coreStart",
@@ -423,6 +462,8 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
         roster,
         default_hours,
         notes,
+        cleared_emails,
+        cleared_self,
     })
 }
 
@@ -452,9 +493,10 @@ pub struct Merge {
     pub roster: Vec<Member>,
     pub added: Vec<String>,
     pub updated: usize,
+    pub self_moved: Option<(String, String)>,
 }
 
-fn normalized_name(name: &str) -> String {
+pub fn normalized_name(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
@@ -485,6 +527,9 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
     let mut added = Vec::new();
     let mut added_names = HashSet::new();
     let mut matched = HashSet::new();
+    let current_self_index = current.iter().position(|member| member.is_self);
+    let mut new_self_index: Option<usize> = None;
+
     for member in incoming {
         let normalized = normalized_name(&member.name);
         let id_match = ids.get(member.id.as_str()).copied();
@@ -529,8 +574,9 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
             name: member.name.trim().to_owned(),
             squad: member.squad.trim().to_owned(),
             city: member.city.trim().to_owned(),
-            tz: member.tz.trim().to_owned(),
+            tz: crate::normalize_zone_name(member.tz.trim()).to_owned(),
             email: member.email.clone(),
+            is_self: member.is_self,
             hours: member.hours.clone(),
         };
         if let Some(index) = target {
@@ -540,12 +586,16 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
                     current[index].name, current[index].id
                 )));
             }
+            if trimmed.is_self {
+                new_self_index = Some(index);
+            }
             roster[index] = Member {
                 id: current[index].id.clone(),
                 email: trimmed
                     .email
                     .clone()
                     .or_else(|| current[index].email.clone()),
+                is_self: trimmed.is_self || current[index].is_self,
                 ..trimmed
             };
         } else {
@@ -555,14 +605,28 @@ pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, Stri
                     trimmed.name
                 )));
             }
+            let next_idx = roster.len();
+            if trimmed.is_self {
+                new_self_index = Some(next_idx);
+            }
             added.push(trimmed.id.clone());
             roster.push(trimmed);
         }
     }
+
+    let mut self_moved = None;
+    if let (Some(old_idx), Some(new_idx)) = (current_self_index, new_self_index)
+        && old_idx != new_idx
+    {
+        roster[old_idx].is_self = false;
+        self_moved = Some((current[old_idx].name.clone(), roster[new_idx].name.clone()));
+    }
+
     Ok(Merge {
         roster,
         added,
         updated: matched.len(),
+        self_moved,
     })
 }
 
@@ -579,6 +643,7 @@ mod tests {
             city: "_".into(),
             tz: "America/New_York".into(),
             email: None,
+            is_self: false,
             hours: Hours::default(),
         }
     }
@@ -768,7 +833,7 @@ mod tests {
         for city in ["", "_", " NoNe ", "  "] {
             let mut row = member("id", "Ada");
             row.city = city.into();
-            assert_eq!(row.city_label(), "New York");
+            assert_eq!(row.city_label(), "Not shared");
             assert_eq!(row.city, city);
         }
         let mut row = member("id", "Ada");
@@ -781,18 +846,21 @@ mod tests {
         let hours = Hours::default();
         let mut ada = member("id", "Ada");
         ada.tz = "Asia/Calcutta".into();
-        let roster = vec![ada];
-        let raw = serde_json::to_vec(&roster).unwrap();
+        let input_roster = vec![ada.clone()];
+        ada.tz = "Asia/Kolkata".into();
+        let expected_roster = vec![ada];
+        let raw = serde_json::to_vec(&input_roster).unwrap();
         let decoded = parse_import(&raw, &hours).unwrap();
-        assert_eq!(decoded.roster, roster);
+        assert_eq!(decoded.roster, expected_roster);
         assert!(decoded.default_hours.is_none());
         assert!(decoded.notes.is_empty());
-        let rc02 =
-            serde_json::to_vec(&json!({"exportedAt": "2026-01-01T00:00:00Z", "roster": roster}))
-                .unwrap();
-        assert_eq!(parse_import(&rc02, &hours).unwrap().roster, roster);
+        let rc02 = serde_json::to_vec(
+            &json!({"exportedAt": "2026-01-01T00:00:00Z", "roster": input_roster}),
+        )
+        .unwrap();
+        assert_eq!(parse_import(&rc02, &hours).unwrap().roster, expected_roster);
 
-        for members in [&roster[..], &[]] {
+        for members in [&expected_roster[..], &[]] {
             let payload = export_roster(members, &hours).unwrap();
             let json: serde_json::Value = serde_json::from_slice(&payload).unwrap();
             assert_eq!(json["version"], 1);
@@ -930,5 +998,48 @@ mod tests {
         let duplicates = [member("1", "Ada"), member("2", "Ada")];
         assert!(plan_merge(&duplicates, &[member("x", "Ada")]).is_err());
         assert!(plan_merge(&duplicates, &[member("2", "Ada")]).is_ok());
+    }
+
+    #[test]
+    fn self_marker_is_unique_and_merge_reports_conflicts() {
+        let hours = Hours::default();
+        let mut ada = member("1", "Ada");
+        ada.is_self = true;
+        let mut bob = member("2", "Bob");
+        assert!(validate_roster(&[ada.clone(), bob.clone()]).is_ok());
+
+        bob.is_self = true;
+        assert!(validate_roster(&[ada.clone(), bob.clone()]).is_err());
+
+        let exported = export_roster(&[ada.clone()], &hours).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
+        assert_eq!(json["roster"][0]["self"], true);
+        let parsed = parse_import(&exported, &hours).unwrap();
+        assert!(parsed.roster[0].is_self);
+
+        let multi = br#"[{"id":"1","name":"Ada","tz":"UTC","self":true},{"id":"2","name":"Bob","tz":"UTC","self":true}]"#;
+        assert!(parse_import(multi, &hours).is_err());
+        let bad_type = br#"[{"id":"1","name":"Ada","tz":"UTC","self":"yes"}]"#;
+        assert!(parse_import(bad_type, &hours).is_err());
+
+        let explicit_clear = br#"[{"id":"1","name":"Ada","tz":"UTC","email":"","self":false}]"#;
+        let parsed_clear = parse_import(explicit_clear, &hours).unwrap();
+        assert_eq!(parsed_clear.cleared_emails, vec!["1"]);
+        assert_eq!(parsed_clear.cleared_self, vec!["1"]);
+
+        let legacy_no_self = br#"[{"id":"1","name":"Ada","tz":"UTC"}]"#;
+        let parsed_legacy = parse_import(legacy_no_self, &hours).unwrap();
+        assert!(parsed_legacy.cleared_self.is_empty());
+        let merged_legacy = plan_merge(&[ada.clone()], &parsed_legacy.roster).unwrap();
+        assert!(merged_legacy.roster[0].is_self);
+        assert!(merged_legacy.self_moved.is_none());
+
+        let merged_move = plan_merge(&[ada, member("2", "Bob")], &[bob]).unwrap();
+        assert_eq!(
+            merged_move.self_moved,
+            Some(("Ada".to_owned(), "Bob".to_owned()))
+        );
+        assert!(!merged_move.roster[0].is_self);
+        assert!(merged_move.roster[1].is_self);
     }
 }

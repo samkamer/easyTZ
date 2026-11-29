@@ -5,7 +5,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use easytz_engine::{Hours, Member, validate_roster, zone};
+use easytz_engine::{Hours, Member, normalize_zone_name, validate_roster, zone};
 use serde::{Deserialize, Serialize};
 
 const APP_ID: &str = "io.github.samkamer.EasyTZ";
@@ -39,6 +39,7 @@ impl Default for Prefs {
         let reference = system
             .iana_name()
             .filter(|name| zone(name).is_ok())
+            .map(normalize_zone_name)
             .unwrap_or("UTC")
             .to_owned();
         Self {
@@ -97,6 +98,10 @@ fn load_from(path: &Path) -> Result<Loaded, String> {
     };
     let mut data: Data = serde_json::from_slice(&bytes)
         .map_err(|error| format!("Saved EasyTZ data is unreadable: {error}"))?;
+    data.prefs.reference = normalize_zone_name(&data.prefs.reference).to_owned();
+    for member in &mut data.roster {
+        member.tz = normalize_zone_name(&member.tz).to_owned();
+    }
     let mut warning = None;
     if let Err(error) = zone(&data.prefs.reference) {
         warning = Some(format!(
@@ -330,6 +335,30 @@ mod tests {
                 & 0o777,
             0o700
         );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn legacy_calcutta_zone_normalizes_to_kolkata_on_load() {
+        let directory = test_dir("normalize-kolkata");
+        let path = directory.join("data.json");
+        let mut data = Data::default();
+        data.prefs.reference = "Asia/Calcutta".to_owned();
+        data.roster.push(Member {
+            id: "m1".into(),
+            name: "Asha".into(),
+            squad: "Core".into(),
+            city: "_".into(),
+            tz: "Asia/Calcutta".into(),
+            email: None,
+            is_self: false,
+            hours: Hours::default(),
+        });
+        fs::write(&path, serde_json::to_vec(&data).unwrap()).unwrap();
+        let loaded = load_from(&path).unwrap();
+        assert_eq!(loaded.data.prefs.reference, "Asia/Kolkata");
+        assert_eq!(loaded.data.roster[0].tz, "Asia/Kolkata");
+        assert_eq!(loaded.data.roster[0].city_label(), "Not shared");
         fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -1,5 +1,6 @@
 mod calendar;
 mod heatmap;
+mod quick_meeting;
 mod roster_view;
 mod storage;
 mod theme;
@@ -107,11 +108,10 @@ struct Widgets {
     squad_flow: gtk::FlowBox,
     selection_label: gtk::Label,
     selection_actions: gtk::Box,
-    date_entry: gtk::Entry,
+    date_label: gtk::Label,
     calendar_button: gtk::MenuButton,
     date_calendar: gtk::Calendar,
     date_popover: gtk::Popover,
-    date_error: gtk::Label,
     reference_dropdown: gtk::DropDown,
     duration: gtk::DropDown,
     heatmap: heatmap::Heatmap,
@@ -135,6 +135,7 @@ struct App {
     roster_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     settings_dialog: RefCell<Option<glib::WeakRef<adw::PreferencesDialog>>>,
     quick_window: RefCell<Option<glib::WeakRef<adw::Window>>>,
+    quick_meeting_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     calendar_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     squad_checks: RefCell<BTreeMap<String, gtk::CheckButton>>,
     reload_css: RefCell<Option<Rc<dyn Fn()>>>,
@@ -261,6 +262,10 @@ impl App {
         brand.append(&subtitle);
         header.set_title_widget(Some(&brand));
 
+        let quick_meeting_button = gtk::Button::with_label("Quick meeting");
+        quick_meeting_button.set_tooltip_text(Some(
+            "Plan a one-off meeting in the next 24 hours without changing your roster (Ctrl+M)",
+        ));
         let quick_button = gtk::Button::with_label("Quick view");
         quick_button.set_tooltip_text(Some("Current squad times and ranked meeting windows"));
         let settings_button = gtk::Button::from_icon_name("emblem-system-symbolic");
@@ -285,27 +290,26 @@ impl App {
         selection_label.add_css_class("dim-label");
         let selection_actions = horizontal_box(8);
 
-        let date_entry = gtk::Entry::new();
-        date_entry.set_placeholder_text(Some("YYYY-MM-DD"));
-        date_entry.set_max_length(10);
-        date_entry.set_width_chars(10);
-        date_entry.set_max_width_chars(12);
-        date_entry.set_tooltip_text(Some("Meeting date in the reference time zone"));
-        date_entry.set_input_purpose(gtk::InputPurpose::FreeForm);
+        let date_label = gtk::Label::builder()
+            .label(format_meeting_date(date))
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(pango::EllipsizeMode::End)
+            .build();
+        let date_icon = gtk::Image::from_icon_name("x-office-calendar-symbolic");
+        let date_button_content = horizontal_box(8);
+        date_button_content.append(&date_label);
+        date_button_content.append(&date_icon);
         let date_calendar = gtk::Calendar::new();
         let date_popover = gtk::Popover::new();
         date_popover.set_child(Some(&date_calendar));
         let calendar_button = gtk::MenuButton::builder()
-            .icon_name("x-office-calendar-symbolic")
+            .child(&date_button_content)
             .popover(&date_popover)
-            .tooltip_text("Pick meeting date from calendar")
+            .hexpand(true)
+            .tooltip_text("Choose meeting date in the reference time zone")
             .build();
-        calendar_button.update_property(&[gtk::accessible::Property::Label("Choose meeting date")]);
-        let date_error = error_label();
-        date_error.set_visible(false);
-        date_entry.update_relation(&[gtk::accessible::Relation::DescribedBy(&[
-            date_error.upcast_ref()
-        ])]);
+        calendar_button.update_property(&[gtk::accessible::Property::Label("Target meeting date")]);
 
         let duration = gtk::DropDown::from_strings(&["30 minutes", "60 minutes", "90 minutes"]);
         duration.set_tooltip_text(Some("Elapsed meeting duration"));
@@ -349,11 +353,10 @@ impl App {
             squad_flow,
             selection_label,
             selection_actions,
-            date_entry,
+            date_label,
             calendar_button,
             date_calendar,
             date_popover,
-            date_error,
             reference_dropdown,
             duration,
             heatmap,
@@ -376,14 +379,15 @@ impl App {
             roster_dialog: RefCell::new(None),
             settings_dialog: RefCell::new(None),
             quick_window: RefCell::new(None),
+            quick_meeting_dialog: RefCell::new(None),
             calendar_dialog: RefCell::new(None),
             squad_checks: RefCell::new(BTreeMap::new()),
             reload_css: RefCell::new(None),
         });
         *app_weak_slot.borrow_mut() = Rc::downgrade(&app);
         install_stylesheet(&app);
-        app.build_layout(&header, &quick_button);
-        app.connect_controls(&quick_button, &settings_button);
+        app.build_layout(&header, &quick_button, &quick_meeting_button);
+        app.connect_controls(&quick_button, &quick_meeting_button, &settings_button);
         apply_theme(&app);
         if indicator_enabled {
             start_indicator(&app);
@@ -391,7 +395,12 @@ impl App {
         Ok(app)
     }
 
-    fn build_layout(self: &Rc<Self>, header: &adw::HeaderBar, quick_button: &gtk::Button) {
+    fn build_layout(
+        self: &Rc<Self>,
+        header: &adw::HeaderBar,
+        quick_button: &gtk::Button,
+        quick_meeting_button: &gtk::Button,
+    ) {
         let content = vertical_box(14);
         content.set_margin_top(12);
         content.set_margin_bottom(24);
@@ -412,8 +421,11 @@ impl App {
         top_title.set_hexpand(true);
         top_title.add_css_class("title-4");
         top_header.append(&top_title);
-        quick_button.set_valign(gtk::Align::Center);
-        top_header.append(quick_button);
+        let top_actions = horizontal_box(8);
+        top_actions.set_valign(gtk::Align::Center);
+        top_actions.append(quick_meeting_button);
+        top_actions.append(quick_button);
+        top_header.append(&top_actions);
         top_card.append(&top_header);
 
         let controls = gtk::Grid::new();
@@ -422,14 +434,7 @@ impl App {
         controls.set_row_spacing(6);
         controls.set_hexpand(true);
 
-        self.widgets.date_entry.set_hexpand(true);
-        let date_row = horizontal_box(4);
-        date_row.set_hexpand(true);
-        date_row.append(&self.widgets.date_entry);
-        date_row.append(&self.widgets.calendar_button);
-        let date_control =
-            control_box_labeled("Target meeting date", &date_row, &self.widgets.date_entry);
-        date_control.append(&self.widgets.date_error);
+        let date_control = control_box("Target meeting date", &self.widgets.calendar_button);
         let duration_control = control_box("Meeting duration", &self.widgets.duration);
 
         let timeline_controls = horizontal_box(4);
@@ -585,6 +590,7 @@ impl App {
             }
             if columns == 1 {
                 stack_at(&breakpoint, &top_header);
+                stack_at(&breakpoint, &top_actions);
                 stack_at(&breakpoint, &participant_buttons);
                 manage_button.set_halign(gtk::Align::Start);
                 breakpoint.add_setter(&content, "spacing", Some(&10i32.to_value()));
@@ -622,21 +628,15 @@ impl App {
     fn connect_controls(
         self: &Rc<Self>,
         quick_button: &gtk::Button,
+        quick_meeting_button: &gtk::Button,
         settings_button: &gtk::Button,
     ) {
         let weak = Rc::downgrade(self);
         settings_button.connect_clicked(move |_| upgrade(&weak, open_settings));
         let weak = Rc::downgrade(self);
         quick_button.connect_clicked(move |_| upgrade(&weak, show_quick_view));
-
         let weak = Rc::downgrade(self);
-        self.widgets.date_entry.connect_activate(move |_| {
-            upgrade(&weak, commit_date);
-        });
-        let date_focus = gtk::EventControllerFocus::new();
-        let weak = Rc::downgrade(self);
-        date_focus.connect_leave(move |_| upgrade(&weak, commit_date));
-        self.widgets.date_entry.add_controller(date_focus);
+        quick_meeting_button.connect_clicked(move |_| upgrade(&weak, open_quick_meeting));
 
         let weak = Rc::downgrade(self);
         self.widgets.date_calendar.connect_day_selected(move |cal| {
@@ -648,14 +648,18 @@ impl App {
                 if let Ok(date) =
                     Date::new(dt.year() as i16, dt.month() as i8, dt.day_of_month() as i8)
                 {
-                    {
+                    let same_month = {
                         let mut state = app.state.borrow_mut();
+                        let same =
+                            state.date.year() == date.year() && state.date.month() == date.month();
                         state.date = date;
                         state.selected_slot = None;
                         state.selected_start = None;
+                        same
+                    };
+                    if same_month {
+                        app.widgets.date_popover.popdown();
                     }
-                    app.widgets.date_popover.popdown();
-                    set_date_error(app, None);
                     refresh(app);
                     announce(app, "Meeting date updated");
                 }
@@ -800,7 +804,7 @@ fn horizontal_box(spacing: i32) -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Horizontal, spacing)
 }
 
-fn max_width_breakpoint(width: f64) -> adw::Breakpoint {
+pub(crate) fn max_width_breakpoint(width: f64) -> adw::Breakpoint {
     adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
         width,
@@ -808,7 +812,7 @@ fn max_width_breakpoint(width: f64) -> adw::Breakpoint {
     ))
 }
 
-fn stack_at(breakpoint: &adw::Breakpoint, container: &gtk::Box) {
+pub(crate) fn stack_at(breakpoint: &adw::Breakpoint, container: &gtk::Box) {
     breakpoint.add_setter(
         container,
         "orientation",
@@ -816,7 +820,7 @@ fn stack_at(breakpoint: &adw::Breakpoint, container: &gtk::Box) {
     );
 }
 
-fn compact_dropdown(dropdown: &gtk::DropDown) {
+pub(crate) fn compact_dropdown(dropdown: &gtk::DropDown) {
     dropdown.set_list_factory(dropdown.factory().as_ref());
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
@@ -839,7 +843,7 @@ fn compact_dropdown(dropdown: &gtk::DropDown) {
     dropdown.set_factory(Some(&factory));
 }
 
-fn legend_item(swatch_class: &str, text: &str) -> gtk::Box {
+pub(crate) fn legend_item(swatch_class: &str, text: &str) -> gtk::Box {
     let item = horizontal_box(5);
     item.set_valign(gtk::Align::Center);
     let swatch = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -871,11 +875,11 @@ fn metric_tile(value: &str, label: &str, css_class: Option<&str>) -> gtk::Box {
     tile
 }
 
-fn control_box<W: IsA<gtk::Widget>>(title: &str, widget: &W) -> gtk::Box {
+pub(crate) fn control_box<W: IsA<gtk::Widget>>(title: &str, widget: &W) -> gtk::Box {
     control_box_labeled(title, widget, widget)
 }
 
-fn control_box_labeled<C: IsA<gtk::Widget>, T: IsA<gtk::Widget>>(
+pub(crate) fn control_box_labeled<C: IsA<gtk::Widget>, T: IsA<gtk::Widget>>(
     title: &str,
     content: &C,
     target: &T,
@@ -898,13 +902,6 @@ fn wrapping_label(text: &str) -> gtk::Label {
     label.set_xalign(0.0);
     label.set_wrap(true);
     label.set_wrap_mode(pango::WrapMode::WordChar);
-    label
-}
-
-fn error_label() -> gtk::Label {
-    let label = wrapping_label("");
-    label.add_css_class("error");
-    label.add_css_class("caption");
     label
 }
 
@@ -1039,9 +1036,9 @@ fn render(app: &Rc<App>) {
     app.widgets.brand_subtitle.set_text(&subtitle);
     app.widgets.brand_subtitle.set_tooltip_text(Some(&subtitle));
 
-    if !app.widgets.date_error.is_visible() {
-        app.widgets.date_entry.set_text(&state.date.to_string());
-    }
+    app.widgets
+        .date_label
+        .set_text(&format_meeting_date(state.date));
     if let Ok(dt) = glib::DateTime::from_utc(
         i32::from(state.date.year()),
         i32::from(state.date.month()),
@@ -2057,53 +2054,8 @@ fn invert_selection(app: &Rc<App>) {
     refresh(app);
 }
 
-fn commit_date(app: &Rc<App>) {
-    if app.updating.get() {
-        return;
-    }
-    let text = app.widgets.date_entry.text();
-    if text == app.state.borrow().date.to_string() {
-        set_date_error(app, None);
-        return;
-    }
-    match text.parse::<Date>() {
-        Ok(date) if text == date.to_string() => {
-            set_date_error(app, None);
-            {
-                let mut state = app.state.borrow_mut();
-                state.date = date;
-                state.selected_slot = None;
-                state.selected_start = None;
-            }
-            refresh(app);
-            announce(app, "Meeting date updated");
-        }
-        _ => {
-            let message = "Enter a valid date as YYYY-MM-DD or choose one from the calendar.";
-            set_date_error(app, Some(message));
-            app.widgets
-                .window
-                .announce(message, gtk::AccessibleAnnouncementPriority::Medium);
-        }
-    }
-}
-
-fn set_date_error(app: &App, message: Option<&str>) {
-    let invalid = message.is_some();
-    app.widgets.date_error.set_text(message.unwrap_or_default());
-    app.widgets.date_error.set_visible(invalid);
-    if invalid {
-        app.widgets.date_entry.add_css_class("error");
-    } else {
-        app.widgets.date_entry.remove_css_class("error");
-    }
-    app.widgets
-        .date_entry
-        .update_state(&[gtk::accessible::State::Invalid(if invalid {
-            gtk::AccessibleInvalidState::True
-        } else {
-            gtk::AccessibleInvalidState::False
-        })]);
+fn format_meeting_date(date: Date) -> String {
+    date.strftime("%a %d %b %Y").to_string()
 }
 
 fn go_to_current_time(app: &Rc<App>) {
@@ -2117,13 +2069,41 @@ fn go_to_current_time(app: &Rc<App>) {
             state.date = start.to_zoned(state.reference.clone()).date();
         }
     }
-    set_date_error(app, None);
     refresh(app);
     if app.state.borrow().selected_start.is_some() && app.state.borrow().selected_slot.is_some() {
         announce(app, "Current time slot selected");
     } else {
         announce(app, "Meeting date reset to the current slot’s date");
     }
+}
+
+fn open_quick_meeting(app: &Rc<App>) {
+    if app
+        .quick_meeting_dialog
+        .borrow()
+        .as_ref()
+        .and_then(glib::WeakRef::upgrade)
+        .is_some()
+    {
+        return;
+    }
+    let (roster, reference_name, slate) = {
+        let state = app.state.borrow();
+        let high_contrast = adw::StyleManager::default().is_high_contrast();
+        (
+            state.data.roster.clone(),
+            state.data.prefs.reference.clone(),
+            theme::is_slate(&state.data.prefs.theme, high_contrast),
+        )
+    };
+    let dialog = quick_meeting::show(&app.widgets.window, &roster, &reference_name, slate);
+    let weak = Rc::downgrade(app);
+    dialog.connect_closed(move |_| {
+        upgrade(&weak, |app| {
+            *app.quick_meeting_dialog.borrow_mut() = None;
+        });
+    });
+    *app.quick_meeting_dialog.borrow_mut() = Some(dialog.downgrade());
 }
 
 fn open_roster(app: &Rc<App>) {
@@ -2408,6 +2388,14 @@ fn apply_theme(app: &Rc<App>) {
         apply_slate_class(&window, &theme_name);
     }
     if let Some(dialog) = app
+        .quick_meeting_dialog
+        .borrow()
+        .as_ref()
+        .and_then(glib::WeakRef::upgrade)
+    {
+        apply_slate_class(&dialog, &theme_name);
+    }
+    if let Some(dialog) = app
         .calendar_dialog
         .borrow()
         .as_ref()
@@ -2519,7 +2507,7 @@ fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
     tray::Snapshot {
         heading: format!(
             "Meeting date: {} · Reference: {} · {} min · {} selected{} · offsets relative to reference",
-            state.date,
+            format_meeting_date(state.date),
             state.data.prefs.reference,
             state.data.prefs.duration,
             state.selected.len(),
@@ -2850,6 +2838,13 @@ fn install_actions(app: &Rc<App>) {
     app.application
         .set_accels_for_action("app.quick-view", &["<Control><Shift>q"]);
 
+    let quick_meeting_action = gio::SimpleAction::new("quick-meeting", None);
+    let weak = Rc::downgrade(app);
+    quick_meeting_action.connect_activate(move |_, _| upgrade(&weak, open_quick_meeting));
+    app.application.add_action(&quick_meeting_action);
+    app.application
+        .set_accels_for_action("app.quick-meeting", &["<Control>m"]);
+
     let quit = gio::SimpleAction::new("quit", None);
     let application = app.application.clone();
     quit.connect_activate(move |_, _| application.quit());
@@ -2875,6 +2870,7 @@ mod tests {
             city: "New York".into(),
             tz: "America/New_York".into(),
             email: None,
+            is_self: false,
             hours: Default::default(),
         });
         let analysis = analyze(date, &reference, 30, &data.roster, true, now).unwrap();
@@ -2953,6 +2949,7 @@ mod tests {
             city: "New York".into(),
             tz: "America/New_York".into(),
             email: None,
+            is_self: false,
             hours: Default::default(),
         });
         let app = App::with_data(
@@ -2987,13 +2984,15 @@ mod tests {
             })
             .unwrap();
         assert!(quick.ancestor(adw::HeaderBar::static_type()).is_none());
-        let title_row = quick.parent().and_downcast::<gtk::Box>().unwrap();
+        let top_actions = quick.parent().and_downcast::<gtk::Box>().unwrap();
+        let title_row = top_actions.parent().and_downcast::<gtk::Box>().unwrap();
         let title = title_row
             .first_child()
             .and_downcast::<gtk::Label>()
             .unwrap();
         assert_eq!(title.text(), "Meeting Pain Scale Across Timezones");
         assert_eq!(title_row.orientation(), gtk::Orientation::Vertical);
+        assert_eq!(top_actions.orientation(), gtk::Orientation::Vertical);
         assert!(!all.iter().any(|widget| {
             widget
                 .downcast_ref::<gtk::CheckButton>()
@@ -3155,6 +3154,7 @@ mod tests {
                 tz: "America/New_York".into(),
                 email: None,
                 hours: Default::default(),
+                is_self: false,
             })
             .collect();
         let app = App::with_data(
@@ -3235,6 +3235,7 @@ mod tests {
             city: "Kathmandu".into(),
             tz: "Asia/Kathmandu".into(),
             email: None,
+            is_self: false,
             hours: Default::default(),
         };
         let mut data = Data::default();
@@ -3308,6 +3309,7 @@ mod tests {
             city: String::new(),
             tz: tz.into(),
             email: None,
+            is_self: false,
             hours: Default::default(),
         };
         let mut data = Data::default();
@@ -3389,6 +3391,7 @@ mod tests {
             city: "London".into(),
             tz: "UTC".into(),
             email: None,
+            is_self: false,
             hours: Default::default(),
         }];
         let app = App::with_data(
@@ -3503,6 +3506,7 @@ mod tests {
             city: "A very long city name ".repeat(12),
             tz: "America/Argentina/ComodRivadavia".into(),
             email: None,
+            is_self: false,
             hours: Default::default(),
         });
         refresh(&app);
@@ -3554,13 +3558,18 @@ mod tests {
             now + 1 < model.n_items()
         );
 
-        widgets.date_entry.set_text("not a date");
-        commit_date(&app);
-        refresh(&app);
-        assert!(widgets.date_error.is_visible());
-        assert_eq!(widgets.date_entry.text(), "not a date");
+        assert_eq!(
+            widgets.date_label.text(),
+            format_meeting_date(app.state.borrow().date)
+        );
+        let picked = glib::DateTime::from_utc(2026, 11, 29, 12, 0, 0.0).unwrap();
+        widgets.date_calendar.select_day(&picked);
+        assert_eq!(widgets.date_label.text(), "Sun 29 Nov 2026");
         go_to_current_time(&app);
-        assert!(!widgets.date_error.is_visible());
+        assert_eq!(
+            widgets.date_label.text(),
+            format_meeting_date(app.state.borrow().date)
+        );
 
         app.state.borrow_mut().data.roster[0].tz = "Not/A_Zone".into();
         refresh(&app);
