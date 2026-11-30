@@ -970,6 +970,44 @@ fn show_member_editor(
     dialog.present(Some(parent));
 }
 
+const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+
+fn read_bounded_stream(
+    stream: &impl IsA<gio::InputStream>,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let read = stream
+            .read(&mut chunk, gio::Cancellable::NONE)
+            .map_err(|error| format!("the file could not be read: {error}"))?;
+        if read == 0 {
+            break;
+        }
+        if bytes.len().saturating_add(read) > max_bytes {
+            return Err("the file exceeds the 10 MiB limit".to_owned());
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+    }
+    Ok(bytes)
+}
+
+fn read_bounded_import(file: &gio::File, max_bytes: usize) -> Result<Vec<u8>, String> {
+    if let Ok(info) = file.query_info(
+        gio::FILE_ATTRIBUTE_STANDARD_SIZE,
+        gio::FileQueryInfoFlags::NONE,
+        gio::Cancellable::NONE,
+    ) && info.size() > max_bytes as i64
+    {
+        return Err("the file exceeds the 10 MiB limit".to_owned());
+    }
+    let stream = file
+        .read(gio::Cancellable::NONE)
+        .map_err(|error| format!("the file could not be read: {error}"))?;
+    read_bounded_stream(&stream, max_bytes)
+}
+
 fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
     let filter = gtk::FileFilter::new();
     filter.set_name(Some("JSON roster"));
@@ -987,41 +1025,24 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
             let Some(controller) = controller.upgrade() else { return };
             let Some(parent) = parent.upgrade() else { return };
             match result {
-                Ok(file) => {
-                    const MAX_IMPORT_BYTES: i64 = 10 * 1024 * 1024;
-                    if let Ok(info) = file.query_info(
-                        gio::FILE_ATTRIBUTE_STANDARD_SIZE,
-                        gio::FileQueryInfoFlags::NONE,
-                        gio::Cancellable::NONE,
-                    ) && info.size() > MAX_IMPORT_BYTES
-                    {
-                        controller.set_status(
-                            "Import was not applied because the file exceeds the 10 MiB limit.",
-                            true,
-                        );
-                        return;
-                    }
-                    match file.load_contents(gio::Cancellable::NONE) {
-                        Ok((bytes, _)) => match parse_import(
-                            &bytes,
-                            &controller.data.borrow().prefs.default_hours,
-                        ) {
-                            Ok(import) => show_import_preview(&parent, &controller, import),
-                            Err(error) => controller.set_status(
-                                &format!(
-                                    "Import was not applied: {error}. Correct the JSON file and preview it again."
-                                ),
-                                true,
-                            ),
-                        },
+                Ok(file) => match read_bounded_import(&file, MAX_IMPORT_BYTES) {
+                    Ok(bytes) => match parse_import(
+                        &bytes,
+                        &controller.data.borrow().prefs.default_hours,
+                    ) {
+                        Ok(import) => show_import_preview(&parent, &controller, import),
                         Err(error) => controller.set_status(
                             &format!(
-                                "Import was not applied because the file could not be read: {error}"
+                                "Import was not applied: {error}. Correct the JSON file and preview it again."
                             ),
                             true,
                         ),
-                    }
-                }
+                    },
+                    Err(error) => controller.set_status(
+                        &format!("Import was not applied because {error}."),
+                        true,
+                    ),
+                },
                 Err(error) if error.matches(gtk::DialogError::Dismissed) => {}
                 Err(error) => controller.set_status(&format!("File chooser failed: {error}"), true),
             }
@@ -1963,5 +1984,42 @@ mod tests {
             roster.iter().map(|m| m.tz.as_str()).collect();
         assert!(zones.len() >= 6);
         assert!(roster.iter().all(|m| !m.is_self && m.email.is_none()));
+    }
+
+    #[test]
+    fn bounded_import_rejects_oversized_files_and_reads_within_limit() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "easytz-import-bound-{}-{stamp}.json",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"0123456789abcdef").unwrap();
+        let file = super::gio::File::for_path(&path);
+        assert_eq!(
+            super::read_bounded_import(&file, 16).unwrap(),
+            b"0123456789abcdef"
+        );
+        let err = super::read_bounded_import(&file, 15).unwrap_err();
+        assert!(err.contains("10 MiB limit"));
+        std::fs::remove_file(&path).unwrap();
+
+        let stream = super::gio::MemoryInputStream::from_bytes(&gtk::glib::Bytes::from_static(
+            b"0123456789abcdef",
+        ));
+        assert_eq!(
+            super::read_bounded_stream(&stream, 16).unwrap(),
+            b"0123456789abcdef"
+        );
+        let stream_over = super::gio::MemoryInputStream::from_bytes(
+            &gtk::glib::Bytes::from_static(b"0123456789abcdef"),
+        );
+        assert!(
+            super::read_bounded_stream(&stream_over, 15)
+                .unwrap_err()
+                .contains("10 MiB limit")
+        );
     }
 }

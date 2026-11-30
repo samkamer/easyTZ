@@ -4,6 +4,12 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd -- "$root"
 
+maintainer=${DEB_MAINTAINER-Samir Kamerkar <samir.kamerkar@gmail.com>}
+if [[ "$maintainer" != *[![:space:]]* || "$maintainer" == *[[:cntrl:]]* ]]; then
+    printf '%s\n' 'error: DEB_MAINTAINER must be a non-empty single line without control characters' >&2
+    exit 1
+fi
+
 app_id=io.github.samkamer.EasyTZ
 version=$(cargo metadata --locked --no-deps --format-version=1 | python3 -c '
 import json, sys
@@ -11,7 +17,6 @@ print(next(pkg["version"] for pkg in json.load(sys.stdin)["packages"] if pkg["na
 ')
 arch=$(dpkg --print-architecture)
 host=$(rustc -vV | awk '$1 == "host:" {print $2}')
-maintainer=${DEB_MAINTAINER:-Samir Kamerkar <samir.kamerkar@gmail.com>}
 
 cargo build --locked --release --package easytz --target "$host" --target-dir "$root/target"
 

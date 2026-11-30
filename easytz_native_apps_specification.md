@@ -221,6 +221,10 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
 3. **Ubuntu MVP and release:** Implement roster management, squad and participant selection, ranked windows with squad and named impacts, timeline, Quick Meeting, Calendar handoff, local persistence, sharing, and the supported status-bar quick view. Test accessibility, packaging, upgrades, backups, and DST scenarios.
 4. **Android and iOS apps:** Adapt the squad-first and Quick Meeting workflows for touch, test file transfer and sharing, and verify parity with Ubuntu using the same engine rules and time-zone data.
 5. **Later improvements:** Plan calendar Free/Busy or automatic sync separately if desired.
+   - **Internationalization:** Externalize user-facing strings and support translations, plural forms, locale-aware date/time formatting, and right-to-left layouts; test accessible text and packaging of translation resources.
+   - **Security & privacy TODOs:**
+     - Evaluate optional at-rest encryption for `data.json` (e.g., OS keyring / Secret Service integration or user-passphrase encryption) to reduce reliance on OS full-disk / home-directory encryption.
+     - Add an optional clipboard auto-clear / TTL (clearing the clipboard only if unchanged) after using **Copy guest emails** in the Schedule meeting dialog.
 
 **Deferred maintenance / refactoring notes:** Once the Ubuntu UI stabilizes, consider splitting `ubuntu/src/main.rs` into focused submodules (`app`, `views`, `actions`, `dialogs`), selectively splitting `engine/src/roster.rs`'s `parse_import` and `plan_merge`, and adopting incremental row diffing if rosters grow large enough to warrant it.
 

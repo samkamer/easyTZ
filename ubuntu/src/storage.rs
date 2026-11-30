@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File, OpenOptions},
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 const APP_ID: &str = "io.github.samkamer.EasyTZ";
 const DATA_FILE: &str = "data.json";
+const MAX_DATA_BYTES: u64 = 25 * 1024 * 1024;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,17 +87,35 @@ fn data_file() -> Result<PathBuf, String> {
     Ok(base.join(APP_ID).join(DATA_FILE))
 }
 
-fn load_from(path: &Path) -> Result<Loaded, String> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Loaded {
-                data: Data::default(),
-                warning: None,
-                first_launch: true,
-            });
-        }
+fn read_bounded(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, String> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("Cannot read saved EasyTZ data: {error}")),
+    };
+    if let Ok(meta) = file.metadata()
+        && meta.is_file()
+        && meta.len() > max_bytes
+    {
+        return Err("Saved EasyTZ data exceeds the 25 MiB size limit".to_owned());
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Cannot read saved EasyTZ data: {error}"))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err("Saved EasyTZ data exceeds the 25 MiB size limit".to_owned());
+    }
+    Ok(Some(bytes))
+}
+
+fn load_from(path: &Path) -> Result<Loaded, String> {
+    let Some(bytes) = read_bounded(path, MAX_DATA_BYTES)? else {
+        return Ok(Loaded {
+            data: Data::default(),
+            warning: None,
+            first_launch: true,
+        });
     };
     let mut data: Data = serde_json::from_slice(&bytes)
         .map_err(|error| format!("Saved EasyTZ data is unreadable: {error}"))?;
@@ -124,6 +143,9 @@ fn save_to(data: &Data, path: &Path) -> Result<(), String> {
     validate(data)?;
     let bytes = serde_json::to_vec_pretty(data)
         .map_err(|error| format!("Cannot serialize EasyTZ data: {error}"))?;
+    if bytes.len() as u64 > MAX_DATA_BYTES {
+        return Err("The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates".to_owned());
+    }
     let parent = path
         .parent()
         .ok_or_else(|| "EasyTZ storage path has no parent directory".to_owned())?;
@@ -368,6 +390,57 @@ mod tests {
         assert_eq!(loaded.data.prefs.reference, "Asia/Kolkata");
         assert_eq!(loaded.data.roster[0].tz, "Asia/Kolkata");
         assert_eq!(loaded.data.roster[0].city_label(), "Not shared");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn storage_limit_allows_boundary_and_rejects_larger_save_without_replacing() {
+        let directory = test_dir("size-boundary");
+        let path = directory.join("data.json");
+        let mut data = Data::default();
+        data.roster.push(Member {
+            id: "m1".into(),
+            name: "Ada".into(),
+            squad: "Core".into(),
+            city: String::new(),
+            tz: "UTC".into(),
+            email: None,
+            is_self: false,
+            hours: Hours::default(),
+        });
+        let baseline = serde_json::to_vec_pretty(&data).unwrap().len();
+        let city_len = MAX_DATA_BYTES as usize - baseline;
+        data.roster[0].city = "a".repeat(city_len);
+        save_to(&data, &path).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_DATA_BYTES);
+        assert_eq!(load_from(&path).unwrap().data, data);
+
+        data.roster[0].city.push('b');
+        assert_eq!(
+            save_to(&data, &path).unwrap_err(),
+            "The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates"
+        );
+        let loaded = load_from(&path).unwrap();
+        assert_eq!(loaded.data.roster[0].city.len(), city_len);
+        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_DATA_BYTES);
+        OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(b" ")
+            .unwrap();
+        assert!(load_from(&path).err().unwrap().contains("25 MiB"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn oversized_data_file_is_rejected_without_reading_unbounded() {
+        let directory = test_dir("oversized");
+        let path = directory.join("data.json");
+        fs::write(&path, vec![b' '; 64]).unwrap();
+        assert!(read_bounded(&path, 64).unwrap().is_some());
+        let err = read_bounded(&path, 63).unwrap_err();
+        assert!(err.contains("size limit"));
         fs::remove_dir_all(directory).unwrap();
     }
 }

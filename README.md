@@ -9,7 +9,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It rank
 Download the `.deb` package from [GitHub Releases](https://github.com/samkamer/easyTZ/releases) and install it:
 
 ```bash
-sudo apt install ./easytz_1.0.0_amd64.deb
+sudo apt install ./easytz_1.0.1_amd64.deb
 ```
 
 Launch **EasyTZ** from the application grid or run `easytz` from a terminal.
@@ -22,9 +22,15 @@ sudo apt remove easytz
 
 Local roster data and preferences live in `~/.local/share/io.github.samkamer.EasyTZ/data.json` and are left intact on uninstall.
 
+### Security & privacy notes
+
+- **Local data at rest:** EasyTZ stores your roster (names, time zones, working hours, and optional calendar email addresses) in plaintext JSON protected by private directory and file permissions (`0700` / `0600`). It relies on operating-system full-disk encryption (FDE) or home-directory encryption to protect data at rest.
+- **Clipboard persistence:** Choosing **Copy guest emails** in the Schedule meeting dialog places teammate email addresses on your desktop clipboard until overwritten; desktop clipboard managers may retain copied entries in their history.
+- **Google Calendar handoff:** Guest email prefilling in the draft URL is opt-in (off by default); opting in adds addresses to the opened URL, which may appear in browser history.
+
 ### Ubuntu support notes
 
-- **Ubuntu 26.04 (amd64):** Tested on GNOME Wayland.
+- **Ubuntu 26.04 (amd64):** Version 1.0.0 was tested on GNOME Wayland; a full session has not been reverified for 1.0.1.
 - **Ubuntu 24.04 (amd64):** Version 0.1.1 installed in an isolated Noble container and launched under Xvfb with Ubuntu's GTK 4.14.5 and libadwaita 1.5.0. Full 24.04 GNOME/Wayland verification and Snap packaging are targeted for v1.5.
 - **Status-bar quick view:** Uses `StatusNotifierItem`. On Ubuntu GNOME, top-bar icons require `gnome-shell-ubuntu-extensions` (included on standard Ubuntu desktop) or an AppIndicator extension. If unavailable, the in-app **Quick view** button provides the same view.
 
