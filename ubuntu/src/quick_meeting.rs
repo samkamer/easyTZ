@@ -2939,7 +2939,33 @@ mod tests {
             Rc::new(move || time.get())
         };
         let (dialog, weak) = build(&window, &roster, "Europe/London", false, clock);
+        let context = glib::MainContext::default();
+        let wait_until = |message: &str, ready: &dyn Fn() -> bool| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while !ready() {
+                assert!(std::time::Instant::now() < deadline, "{message}");
+                if !context.iteration(false) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+        };
         dialog.present(Some(&window));
+        wait_until("dialog did not map", &|| dialog.is_mapped());
+        let frames = Rc::new(Cell::new(0));
+        dialog.add_tick_callback({
+            let frames = frames.clone();
+            move |_, _| {
+                frames.set(frames.get() + 1);
+                if frames.get() == 2 {
+                    glib::ControlFlow::Break
+                } else {
+                    glib::ControlFlow::Continue
+                }
+            }
+        });
+        wait_until("dialog did not advance through a frame", &|| {
+            frames.get() == 2
+        });
         let controller = weak.upgrade().unwrap();
 
         assert_eq!(controller.session.borrow().participants().len(), 1);
@@ -2966,12 +2992,16 @@ mod tests {
         assert!(!controller.schedule.is_sensitive());
         assert_eq!(controller.start_dropdown.selected(), 0);
 
+        let closed = Rc::new(Cell::new(false));
+        dialog.connect_closed({
+            let closed = closed.clone();
+            move |_| closed.set(true)
+        });
         drop(controller);
         dialog.force_close();
-        let context = glib::MainContext::default();
-        while context.pending() {
-            context.iteration(false);
-        }
-        assert!(weak.upgrade().is_none());
+        wait_until("dialog did not emit closed", &|| closed.get());
+        wait_until("controller retained after dialog closed", &|| {
+            weak.upgrade().is_none()
+        });
     }
 }
