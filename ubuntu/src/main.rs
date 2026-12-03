@@ -2077,7 +2077,6 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                     state.data.prefs.reference.replace('_', " "),
                 ));
                 reference_sub.add_css_class("dim-label");
-                reference_sub.set_tooltip_text(Some(OFFSET_TOOLTIP));
                 time_col.append(&time_big);
                 time_col.append(&reference_sub);
                 if let Some(fold_label) = fold_start_label(slot) {
