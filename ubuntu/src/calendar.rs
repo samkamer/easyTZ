@@ -1,4 +1,4 @@
-use std::{collections::HashSet, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc, time::Duration};
 
 use adw::prelude::*;
 use easytz_engine::{Meeting, Member, validate_email};
@@ -9,8 +9,145 @@ use crate::{horizontal_box, vertical_box, wrapping_label};
 
 const CALENDAR_DRAFT: &str = "https://calendar.google.com/calendar/render?action=TEMPLATE";
 const MAX_DRAFT_URL_BYTES: usize = 2000;
+const CLIPBOARD_CLEAR_DELAY: Duration = Duration::from_secs(60);
+const GUEST_EMAILS_COPIED: &str = "Guest emails copied. Clipboard will clear in 60 seconds.";
+const GUEST_EMAILS_CLEARED: &str = "Guest emails cleared from clipboard.";
 type LaunchResult = Box<dyn FnOnce(bool)>;
 type GuestGuard = Rc<dyn Fn() -> Result<(), String>>;
+
+struct PendingClear<C, T> {
+    generation: u64,
+    token: C,
+    timer: Option<T>,
+}
+
+struct ClipboardAutoClear<C, T> {
+    generation: u64,
+    pending: Option<PendingClear<C, T>>,
+}
+
+impl<C, T> ClipboardAutoClear<C, T> {
+    const fn new() -> Self {
+        Self {
+            generation: 0,
+            pending: None,
+        }
+    }
+
+    fn schedule(
+        &mut self,
+        token: C,
+        mut cancel: impl FnMut(T),
+        start_timer: impl FnOnce(u64) -> T,
+    ) -> u64 {
+        if let Some(pending) = self.pending.take()
+            && let Some(timer) = pending.timer
+        {
+            cancel(timer);
+        }
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
+        self.pending = Some(PendingClear {
+            generation,
+            token,
+            timer: None,
+        });
+        let timer = start_timer(generation);
+        if let Some(pending) = self.pending.as_mut() {
+            if pending.generation == generation {
+                pending.timer = Some(timer);
+            } else {
+                cancel(timer);
+            }
+        } else {
+            cancel(timer);
+        }
+        generation
+    }
+
+    fn take_due(&mut self, generation: u64) -> Option<C> {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.generation == generation)
+        {
+            self.pending.take().map(|pending| pending.token)
+        } else {
+            None
+        }
+    }
+}
+
+struct ClipboardToken {
+    clipboard: glib::WeakRef<gdk::Clipboard>,
+    provider: glib::WeakRef<gdk::ContentProvider>,
+    status: glib::WeakRef<gtk::Label>,
+}
+
+thread_local! {
+    static GUEST_CLIPBOARD: RefCell<ClipboardAutoClear<ClipboardToken, glib::SourceId>> =
+        const { RefCell::new(ClipboardAutoClear::new()) };
+}
+
+fn clear_if_unchanged(
+    clipboard: &gdk::Clipboard,
+    expected: &glib::WeakRef<gdk::ContentProvider>,
+) -> bool {
+    let Some(expected) = expected.upgrade() else {
+        return false;
+    };
+    if !clipboard.is_local() || clipboard.content().as_ref() != Some(&expected) {
+        return false;
+    }
+    clipboard.set_content(gdk::ContentProvider::NONE).is_ok()
+}
+
+fn finish_guest_clipboard_clear(generation: u64) {
+    let token = GUEST_CLIPBOARD.with(|slot| slot.borrow_mut().take_due(generation));
+    let Some(token) = token else {
+        return;
+    };
+    let Some(clipboard) = token.clipboard.upgrade() else {
+        return;
+    };
+    if clear_if_unchanged(&clipboard, &token.provider)
+        && let Some(status) = token.status.upgrade()
+        && status.text() == GUEST_EMAILS_COPIED
+    {
+        set_status(&status, GUEST_EMAILS_CLEARED, false);
+    }
+}
+
+fn copy_guest_emails_with_delay(emails: &str, status: &gtk::Label, delay: Duration) {
+    let Some(display) = gdk::Display::default() else {
+        set_status(status, "Could not access the clipboard.", true);
+        return;
+    };
+    let clipboard = display.clipboard();
+    let provider = gdk::ContentProvider::for_value(&emails.to_value());
+    if clipboard.set_content(Some(&provider)).is_err() {
+        set_status(status, "Could not access the clipboard.", true);
+        return;
+    }
+    let token = ClipboardToken {
+        clipboard: clipboard.downgrade(),
+        provider: provider.downgrade(),
+        status: status.downgrade(),
+    };
+    GUEST_CLIPBOARD.with(|slot| {
+        slot.borrow_mut()
+            .schedule(token, glib::SourceId::remove, |generation| {
+                glib::timeout_add_local_once(delay, move || {
+                    finish_guest_clipboard_clear(generation);
+                })
+            });
+    });
+    set_status(status, GUEST_EMAILS_COPIED, false);
+}
+
+fn copy_guest_emails(emails: &str, status: &gtk::Label) {
+    copy_guest_emails_with_delay(emails, status, CLIPBOARD_CLEAR_DELAY);
+}
 
 struct Guest<'a> {
     name: &'a str,
@@ -337,12 +474,7 @@ fn draft_dialog(
                 set_status(&status, &error, true);
                 return;
             }
-            if let Some(display) = gdk::Display::default() {
-                display.clipboard().set_text(&emails);
-                set_status(&status, "Guest emails copied.", false);
-            } else {
-                set_status(&status, "Could not access the clipboard.", true);
-            }
+            copy_guest_emails(&emails, &status);
         }
     });
     open.connect_clicked(move |button| {
@@ -610,7 +742,7 @@ mod tests {
         }
 
         const EXPIRED: &str = "This time has passed. Choose a new time before opening the draft.";
-        const COPIED: &str = "Guest emails copied.";
+        const COPIED: &str = GUEST_EMAILS_COPIED;
 
         adw::init().unwrap();
         let start = stamp("2026-11-01T05:30:00Z");
@@ -834,5 +966,63 @@ mod tests {
         assert!(find(&root, &|label: &gtk::Label| label.text() == REOPEN).is_some());
         dialog.close();
         parent.close();
+    }
+
+    #[test]
+    fn clipboard_auto_clear_cancels_previous_timer_and_ignores_stale_generation() {
+        let mut tracker = ClipboardAutoClear::new();
+        let mut cancelled = Vec::new();
+        let first = tracker.schedule("ada@example.org", |id| cancelled.push(id), |_| 10_u32);
+        let second = tracker.schedule("eli@example.org", |id| cancelled.push(id), |_| 20_u32);
+        assert_ne!(first, second);
+        assert_eq!(cancelled, [10]);
+        assert_eq!(tracker.take_due(first), None);
+        assert_eq!(tracker.take_due(second), Some("eli@example.org"));
+        assert_eq!(tracker.take_due(second), None);
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn guest_clipboard_auto_clears_and_preserves_changed_clipboard() {
+        use std::time::Instant;
+
+        fn pump_until(timeout: Duration, predicate: impl Fn() -> bool) -> bool {
+            let context = glib::MainContext::default();
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                while context.iteration(false) {}
+                if predicate() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            while context.iteration(false) {}
+            predicate()
+        }
+
+        adw::init().unwrap();
+        let clipboard = gdk::Display::default().unwrap().clipboard();
+        let status = wrapping_label("");
+
+        copy_guest_emails_with_delay(
+            "ada@example.org, eli@example.org",
+            &status,
+            Duration::from_millis(60),
+        );
+        assert_eq!(status.text(), GUEST_EMAILS_COPIED);
+        assert!(clipboard.is_local());
+        assert!(clipboard.content().is_some());
+        assert!(pump_until(Duration::from_secs(1), || {
+            clipboard.content().is_none()
+        }));
+        assert_eq!(status.text(), GUEST_EMAILS_CLEARED);
+
+        copy_guest_emails_with_delay("ada@example.org", &status, Duration::from_millis(60));
+        clipboard.set_text("user notes");
+        let user_provider = clipboard.content().unwrap();
+        let _ = pump_until(Duration::from_millis(120), || false);
+        assert_eq!(clipboard.content().as_ref(), Some(&user_provider));
+        assert_eq!(status.text(), GUEST_EMAILS_COPIED);
+        let _ = clipboard.set_content(gdk::ContentProvider::NONE);
     }
 }

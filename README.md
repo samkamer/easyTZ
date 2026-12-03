@@ -25,7 +25,7 @@ Local roster data and preferences live in `~/.local/share/io.github.samkamer.Eas
 ### Security & privacy notes
 
 - **Local data at rest:** EasyTZ stores your roster (names, time zones, working hours, and optional calendar email addresses) in plaintext JSON protected by private directory and file permissions (`0700` / `0600`). It relies on operating-system full-disk encryption (FDE) or home-directory encryption to protect data at rest.
-- **Clipboard persistence:** Choosing **Copy guest emails** in the Schedule meeting dialog places teammate email addresses on your desktop clipboard until overwritten; desktop clipboard managers may retain copied entries in their history.
+- **Clipboard persistence:** Choosing **Copy guest emails** in the Schedule meeting dialog copies teammate email addresses to your desktop clipboard and automatically clears the clipboard after 60 seconds if unchanged; desktop clipboard managers may still retain copied entries in their history.
 - **Google Calendar handoff:** Guest email prefilling in the draft URL is opt-in (off by default); opting in adds addresses to the opened URL, which may appear in browser history.
 
 ### Ubuntu support notes

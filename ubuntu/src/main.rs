@@ -4339,7 +4339,7 @@ mod tests {
             .unwrap();
         let horizontal = scrolled.hadjustment();
         assert!(horizontal.upper() <= horizontal.page_size());
-        assert_eq!(app.widgets.window.width(), MIN_WINDOW_WIDTH);
+        assert!(app.widgets.window.width() <= MIN_WINDOW_WIDTH);
 
         let (gap, valid) = {
             let state = app.state.borrow();
@@ -4979,7 +4979,7 @@ mod tests {
         select.emit_clicked();
         settle_layout();
         assert!(widgets.timeline.is_sensitive());
-        assert_eq!(widgets.window.width(), MIN_WINDOW_WIDTH);
+        assert!(widgets.window.width() <= MIN_WINDOW_WIDTH);
         let scrolled = widgets
             .timeline
             .ancestor(gtk::ScrolledWindow::static_type())

@@ -49,7 +49,7 @@ On first launch, EasyTZ uses your system time zone as the default reference zone
 4. **Inspect teammates’ time & squad impact:** Review **Teammates’ time** for a quick name-by-name local clock and weekday check across your roster, and expand any squad under **Impact** to verify each person's local range, tier, and weekend status.
 5. **Share or schedule:**
    - Click **Copy summary** (`Ctrl+Shift+C`) to copy a formatted breakdown to your clipboard.
-   - Click **Schedule meeting** to preview the event title, exact reference-zone time, and optional guest emails before opening a draft in Google Calendar. Note that **Copy guest emails** leaves addresses on the desktop clipboard until overwritten; clipboard managers may retain them in their history.
+   - Click **Schedule meeting** to preview the event title, exact reference-zone time, and optional guest emails before opening a draft in Google Calendar. Note that **Copy guest emails** automatically clears the clipboard after 60 seconds if unchanged, though desktop clipboard managers may retain copied entries in their history.
 
 ---
 

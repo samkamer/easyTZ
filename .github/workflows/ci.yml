@@ -40,10 +40,14 @@ jobs:
 
       - name: Run GTK workflow tests
         run: |
+          failed=0
           for t in $(cargo test -p easytz --locked -- --ignored --list | grep ': test' | sed 's/: test//'); do
             echo "Running $t"
-            xvfb-run -a cargo test -p easytz --locked -- --ignored --exact "$t"
+            if ! xvfb-run -a cargo test -p easytz --locked -- --ignored --exact "$t"; then
+              failed=1
+            fi
           done
+          exit "$failed"
 
       - name: Build .deb package
         run: ./ubuntu/build-deb.sh
