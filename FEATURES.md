@@ -29,7 +29,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
   - **Meeting duration:** `30`, `60`, or `90` minutes.
   - **Start time:** Dropdown with previous/next stepping (`Alt+Left` / `Alt+Right`) and **Now** button (`Ctrl+T`).
 - **Squad-wise & named impact breakdown:**
-  - **Top 5 windows:** Ranked upcoming candidates with one-click selection.
+  - **Top 5 windows:** Ranked upcoming candidates with one-click selection; expanding a window shows selected participants grouped by IANA time zone with their local date and time range.
   - **Teammates’ time:** Local start time (`HH:MM`) and weekday badge for every teammate in your roster, sorted by offset then name, with zone and relative offset in hover tooltips.
   - **Selected meeting summary:** Reference start/end, calendar date, reference UTC offset (including DST transitions), UTC instant, overall score, and tier counts.
   - **Impact by squad / zone / flat list:** Defaults to **By Squad**; most affected squads ordered first by unrounded average contribution; expandable rows list each attendee's full name, local range, tier pill, and local weekend badge.
@@ -40,7 +40,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
 ## 3. Quick Meeting (Next 24 Hours, `Ctrl+M`)
 
 - **Session-only ad-hoc planner:** Separate dialog (`640 px` compact width, responsive stacking on narrow screens) for immediate or next-24-hour meetings without altering the saved roster or main planner selection.
-- **Auto-added Self teammate:** Automatically copies a valid **Self** teammate from the roster into the session with their configured hours, zone, and optional email (or shows an empty-state prompt that focuses Name when no Self exists).
+- **Auto-added Self teammate:** Automatically copies a valid **Self** teammate from the roster into the session with their configured hours, zone, and optional email (or shows an empty-state prompt that focuses Name when no Self exists). **Include me in this meeting** can exclude or reinclude Self for this session without changing the saved roster.
 - **4-hour availability heatmap viewport:** Shows an 8-slot rolling window over `[now, now + 24h)` with clamped Prev/Next pan buttons, direct slot click, keyboard navigation (`Left`/`Right`/`Home`/`End`/`Enter`/`Space`), midnight/day transition labels, and DST fold UTC offsets.
 - **Coherent date & start controls:** 2×2 control grid (**Meeting date**, **Reference time zone**, **Duration**, **Start time**) that filters eligible dates within the next 24 hours and handles midnight rollover cleanly.
 - **Side-by-side participant builder:**

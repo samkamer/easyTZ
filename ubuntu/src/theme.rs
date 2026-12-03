@@ -331,6 +331,14 @@ preferencesgroup label.description {{
   border-color: {weekend_border};
   color: {weekend_fg};
 }}
+.participant-pill {{
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.82em;
+  font-weight: 600;
+  opacity: 0.9;
+}}
 .legend-swatch {{
   min-width: 11px;
   min-height: 11px;

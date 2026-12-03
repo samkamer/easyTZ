@@ -16,9 +16,9 @@ use adw::gio;
 use adw::glib;
 use adw::prelude::*;
 use easytz_engine::{
-    Analysis, Member, PersonImpact, Tier, analyze, closest_start, current_teammate_times,
-    evaluate_slot, hero_time_range, offset_text, summary, teammate_times_at, utc_label, zone,
-    zone_names,
+    Analysis, Member, PersonImpact, Tier, TimeZoneParticipant, analyze, closest_start,
+    current_teammate_times, evaluate_slot, hero_time_range, meeting_timezone_groups, offset_text,
+    summary, teammate_times_at, utc_label, zone, zone_names,
 };
 use gtk::pango;
 use jiff::Timestamp;
@@ -32,6 +32,7 @@ const OFFSET_TOOLTIP: &str = "Time difference from the selected reference time z
 const MIN_WINDOW_WIDTH: i32 = 360;
 const STACKED_WIDTH: f64 = 840.0;
 const COMPACT_WIDTH: f64 = 540.0;
+const RANKED_TZ_PREVIEW_LIMIT: usize = 3;
 const APP_LOGO_SVG: &[u8] = include_bytes!("../io.github.samkamer.EasyTZ.svg");
 
 fn install_stylesheet(app: &Rc<App>) {
@@ -99,6 +100,8 @@ struct Planner {
     last_published_minute: i64,
     last_analyzed_today: Date,
     collapsed_impact_groups: BTreeSet<String>,
+    expanded_ranked_windows: BTreeMap<Timestamp, bool>,
+    expanded_ranked_tz_lists: BTreeSet<(Timestamp, String)>,
 }
 
 struct Widgets {
@@ -251,6 +254,8 @@ impl App {
             last_published_minute: i64::MIN,
             last_analyzed_today: today,
             collapsed_impact_groups: BTreeSet::new(),
+            expanded_ranked_windows: BTreeMap::new(),
+            expanded_ranked_tz_lists: BTreeSet::new(),
         };
 
         let window = adw::ApplicationWindow::builder()
@@ -1405,7 +1410,7 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
         group.set_description(Some(if analysis.historical {
             "Historical results · not upcoming recommendations"
         } else {
-            "Best eligible starts · check one to select it or expand for squad impact"
+            "Best eligible starts · check one to select it or expand for participants by time zone"
         }));
         if analysis.ranked.is_empty() {
             let row = plain_action_row();
@@ -1442,7 +1447,25 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
             row.set_title(&title);
             row.set_subtitle(&totals_text(&meeting.totals));
             let selected = state.selected_slot == Some(slot_index);
-            row.set_expanded(selected);
+            let expanded = state
+                .expanded_ranked_windows
+                .get(&meeting.start)
+                .copied()
+                .unwrap_or(selected);
+            row.set_expanded(expanded);
+            let start_key = meeting.start;
+            let weak_expand = Rc::downgrade(app);
+            row.connect_expanded_notify(move |expander| {
+                if let Some(app) = weak_expand.upgrade() {
+                    if app.updating.get() {
+                        return;
+                    }
+                    app.state
+                        .borrow_mut()
+                        .expanded_ranked_windows
+                        .insert(start_key, expander.is_expanded());
+                }
+            });
             let select = gtk::CheckButton::new();
             select.set_valign(gtk::Align::Center);
             select.set_active(selected);
@@ -1459,16 +1482,7 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
                 }
             });
             row.add_suffix(&select);
-            for squad in &meeting.squads {
-                let squad_row = plain_action_row();
-                squad_row.set_title(&format!(
-                    "{} · {}",
-                    squad.name,
-                    score_text(squad.totals.score())
-                ));
-                squad_row.set_subtitle(&totals_text(&squad.totals));
-                row.add_row(&squad_row);
-            }
+            append_ranked_timezone_rows(app, state, meeting, &row);
             group.add(&row);
         }
     } else {
@@ -1478,6 +1492,232 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
         group.add(&row);
     }
     app.widgets.ranked_host.append(&group);
+}
+
+fn previewed_participants(
+    participants: &[TimeZoneParticipant],
+    limit: usize,
+    revealed: bool,
+) -> &[TimeZoneParticipant] {
+    if revealed {
+        participants
+    } else {
+        &participants[..participants.len().min(limit)]
+    }
+}
+
+fn compact_name(display_name: &str) -> String {
+    let base = match display_name.rfind(" (") {
+        Some(idx) if display_name.ends_with(')') => &display_name[..idx],
+        _ => display_name,
+    };
+    let first = base.split_whitespace().next().unwrap_or(base);
+    match display_name.rfind(" (") {
+        Some(idx) if display_name.ends_with(')') => format!("{first}{}", &display_name[idx..]),
+        _ => first.to_owned(),
+    }
+}
+
+fn participant_badge_label(participant: &TimeZoneParticipant) -> String {
+    let tier = match participant.tier {
+        Tier::Core => "Working",
+        Tier::Stretch => "Stretch",
+        Tier::Off => "Off-Hours",
+    };
+    let close = if participant.weekend {
+        " · Weekend"
+    } else {
+        ""
+    };
+    format!(
+        "{} · {tier}{close}",
+        compact_name(&participant.display_name)
+    )
+}
+
+fn participant_a11y_label(participant: &TimeZoneParticipant) -> String {
+    let tier = match participant.tier {
+        Tier::Core => "working",
+        Tier::Stretch => "stretch",
+        Tier::Off => "off-hours",
+    };
+    let close = if participant.weekend { ", weekend" } else { "" };
+    format!("{}, {tier}{close}", participant.display_name)
+}
+
+fn repopulate_participant_flow(
+    flow: &gtk::FlowBox,
+    participants: &[TimeZoneParticipant],
+    limit: usize,
+    revealed: bool,
+) {
+    while let Some(child) = flow.first_child() {
+        flow.remove(&child);
+    }
+    for participant in previewed_participants(participants, limit, revealed) {
+        let pill = gtk::Label::new(Some(&participant_badge_label(participant)));
+        pill.set_valign(gtk::Align::Center);
+        pill.set_xalign(0.0);
+        pill.set_ellipsize(pango::EllipsizeMode::End);
+        pill.set_max_width_chars(28);
+        pill.add_css_class("participant-pill");
+        pill.add_css_class(match participant.tier {
+            Tier::Core => "tier-core",
+            Tier::Stretch => "tier-stretch",
+            Tier::Off => "tier-off",
+        });
+        if participant.weekend {
+            pill.remove_css_class("tier-off");
+            pill.add_css_class("tier-wknd");
+        }
+        pill.update_property(&[gtk::accessible::Property::Label(&participant_a11y_label(
+            participant,
+        ))]);
+        pill.set_tooltip_text(Some(&participant_a11y_label(participant)));
+        flow.insert(&pill, -1);
+    }
+}
+
+fn append_ranked_timezone_rows(
+    app: &Rc<App>,
+    state: &Planner,
+    meeting: &easytz_engine::Meeting,
+    expander: &adw::ExpanderRow,
+) {
+    let groups = meeting_timezone_groups(meeting);
+    for group in groups {
+        let total = group.participants.len();
+        let zone_display = group.tz.replace('_', " ");
+        let count_text = if total == 1 {
+            "1 person".to_owned()
+        } else {
+            format!("{total} people")
+        };
+
+        let zone_label = wrapping_label(&zone_display);
+        zone_label.set_hexpand(true);
+        zone_label.set_width_chars(1);
+        zone_label.add_css_class("ranked-tz-name");
+
+        let count_label = gtk::Label::new(Some(&count_text));
+        count_label.set_valign(gtk::Align::Start);
+        count_label.add_css_class("caption");
+        count_label.add_css_class("dim-label");
+
+        let header = horizontal_box(8);
+        header.append(&zone_label);
+        header.append(&count_label);
+
+        let range_label = wrapping_label(&group.local_range);
+        range_label.set_width_chars(1);
+        range_label.add_css_class("caption");
+        range_label.add_css_class("dim-label");
+        range_label.add_css_class("numeric");
+
+        let key = (meeting.start, group.tz.clone());
+        let revealed = state.expanded_ranked_tz_lists.contains(&key);
+        let participants_flow = gtk::FlowBox::new();
+        participants_flow.set_halign(gtk::Align::Start);
+        participants_flow.set_selection_mode(gtk::SelectionMode::None);
+        participants_flow.set_min_children_per_line(1);
+        participants_flow.set_max_children_per_line(2);
+        participants_flow.set_column_spacing(4);
+        participants_flow.set_row_spacing(4);
+        participants_flow.add_css_class("ranked-tz-participants");
+        repopulate_participant_flow(
+            &participants_flow,
+            &group.participants,
+            RANKED_TZ_PREVIEW_LIMIT,
+            revealed,
+        );
+
+        let body = vertical_box(4);
+        body.set_margin_top(8);
+        body.set_margin_bottom(8);
+        body.set_margin_start(12);
+        body.set_margin_end(12);
+        body.append(&header);
+        body.append(&range_label);
+        body.append(&participants_flow);
+
+        if total > RANKED_TZ_PREVIEW_LIMIT {
+            let toggle = gtk::Button::with_label(&if revealed {
+                "Show fewer".to_owned()
+            } else {
+                format!("Show all {total}")
+            });
+            toggle.add_css_class("flat");
+            toggle.add_css_class("ranked-tz-toggle");
+            toggle.set_halign(gtk::Align::Start);
+            toggle.set_can_shrink(true);
+            let a11y_label = if revealed {
+                format!("Show fewer participants in {zone_display}")
+            } else {
+                format!("Show all {total} participants in {zone_display}")
+            };
+            toggle.update_property(&[gtk::accessible::Property::Label(&a11y_label)]);
+            toggle.update_state(&[gtk::accessible::State::Expanded(Some(revealed))]);
+            toggle.update_relation(&[gtk::accessible::Relation::Controls(&[
+                participants_flow.upcast_ref()
+            ])]);
+
+            let weak = Rc::downgrade(app);
+            let participants = group.participants;
+            let zone_display_cb = zone_display;
+            let participants_flow_cb = participants_flow.clone();
+            toggle.connect_clicked(move |button| {
+                let Some(app) = weak.upgrade() else {
+                    return;
+                };
+                let next_revealed = {
+                    let mut st = app.state.borrow_mut();
+                    if st.expanded_ranked_tz_lists.contains(&key) {
+                        st.expanded_ranked_tz_lists.remove(&key);
+                        false
+                    } else {
+                        st.expanded_ranked_tz_lists.insert(key.clone());
+                        true
+                    }
+                };
+                repopulate_participant_flow(
+                    &participants_flow_cb,
+                    &participants,
+                    RANKED_TZ_PREVIEW_LIMIT,
+                    next_revealed,
+                );
+                button.set_label(&if next_revealed {
+                    "Show fewer".to_owned()
+                } else {
+                    format!("Show all {total}")
+                });
+                let next_a11y = if next_revealed {
+                    format!("Show fewer participants in {zone_display_cb}")
+                } else {
+                    format!("Show all {total} participants in {zone_display_cb}")
+                };
+                button.update_property(&[gtk::accessible::Property::Label(&next_a11y)]);
+                button.update_state(&[gtk::accessible::State::Expanded(Some(next_revealed))]);
+                participants_flow_cb.announce(
+                    &if next_revealed {
+                        format!("Showing all {total} participants in {zone_display_cb}")
+                    } else {
+                        format!(
+                            "Showing {RANKED_TZ_PREVIEW_LIMIT} of {total} participants in {zone_display_cb}"
+                        )
+                    },
+                    gtk::AccessibleAnnouncementPriority::Medium,
+                );
+            });
+            body.append(&toggle);
+        }
+
+        let row = adw::PreferencesRow::builder()
+            .activatable(false)
+            .child(&body)
+            .build();
+        row.add_css_class("ranked-tz-row");
+        expander.add_row(&row);
+    }
 }
 
 fn render_tz_overview(app: &Rc<App>, state: &Planner) {
@@ -3483,6 +3723,7 @@ fn install_actions(app: &Rc<App>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use easytz_engine::Hours;
 
     #[test]
     fn squad_selection_isolates_with_self_and_allows_manual_self_exclusion() {
@@ -3631,6 +3872,8 @@ mod tests {
             last_published_minute: i64::MIN,
             last_analyzed_today: date,
             collapsed_impact_groups: BTreeSet::new(),
+            expanded_ranked_windows: BTreeMap::new(),
+            expanded_ranked_tz_lists: BTreeSet::new(),
         };
         assert!(selected_action_meeting(&state).is_some());
         for slot in [None, Some(gap), Some(usize::MAX)] {
@@ -4035,6 +4278,8 @@ mod tests {
             last_published_minute: i64::MIN,
             last_analyzed_today: date,
             collapsed_impact_groups: BTreeSet::new(),
+            expanded_ranked_windows: BTreeMap::new(),
+            expanded_ranked_tz_lists: BTreeSet::new(),
         };
         let snapshot = make_snapshot(&state, now);
         assert!(snapshot.heading.contains("Reference: America/New_York"));
@@ -4112,6 +4357,8 @@ mod tests {
             last_published_minute: i64::MIN,
             last_analyzed_today: date,
             collapsed_impact_groups: BTreeSet::new(),
+            expanded_ranked_windows: BTreeMap::new(),
+            expanded_ranked_tz_lists: BTreeSet::new(),
         };
         let snapshot = make_snapshot(&state, now);
         assert_eq!(snapshot.teammates.len(), 6);
@@ -4485,6 +4732,183 @@ mod tests {
             widgets.workspace.orientation(),
             gtk::Orientation::Horizontal
         );
-        widgets.window.close();
+    }
+
+    #[test]
+    fn ranked_participant_helpers_format_and_preview_correctly() {
+        let make = |name: &str, tier: Tier, weekend: bool| TimeZoneParticipant {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            display_name: name.to_owned(),
+            city: "Not shared".to_owned(),
+            squad: "Core".to_owned(),
+            tier,
+            weekend,
+        };
+        let mut disambiguated = make("Ada Lovelace", Tier::Core, false);
+        disambiguated.display_name = "Ada Lovelace (Core)".to_owned();
+        assert_eq!(compact_name(&disambiguated.display_name), "Ada (Core)");
+        assert_eq!(
+            participant_badge_label(&make("Bob Ray", Tier::Stretch, false)),
+            "Bob · Stretch"
+        );
+        assert_eq!(
+            participant_badge_label(&make("Cam", Tier::Off, true)),
+            "Cam · Off-Hours · Weekend"
+        );
+        let three = vec![
+            make("Ada", Tier::Core, false),
+            make("Bob", Tier::Stretch, false),
+            make("Cam", Tier::Off, false),
+        ];
+        assert_eq!(
+            previewed_participants(&three, 3, false)
+                .iter()
+                .map(|p| p.display_name.as_str())
+                .collect::<Vec<_>>(),
+            ["Ada", "Bob", "Cam"]
+        );
+        let five = vec![
+            make("Ada", Tier::Core, false),
+            make("Bob", Tier::Stretch, false),
+            make("Cam", Tier::Off, false),
+            make("Dan", Tier::Core, false),
+            make("Eli", Tier::Core, false),
+        ];
+        assert_eq!(previewed_participants(&five, 3, false).len(), 3);
+        assert_eq!(previewed_participants(&five, 3, false)[2].id, "Cam");
+        assert_eq!(previewed_participants(&five, 3, true).len(), 5);
+    }
+
+    fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.clone()];
+        while let Some(w) = stack.pop() {
+            out.push(w.clone());
+            let mut child = w.first_child();
+            while let Some(c) = child {
+                child = c.next_sibling();
+                stack.push(c);
+            }
+        }
+        out
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn ranked_windows_group_selected_participants_by_timezone_and_preserve_reveal() {
+        adw::init().unwrap();
+        let application = adw::Application::builder()
+            .application_id("io.github.samkamer.EasyTZ.RankedTzTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(gio::Cancellable::NONE).unwrap();
+        let mut data = Data::default();
+        data.prefs.reference = "UTC".into();
+        for (id, name, tz) in [
+            ("m1", "Ada", "UTC"),
+            ("m2", "Bob", "UTC"),
+            ("m3", "Cam", "UTC"),
+            ("m4", "Dan", "UTC"),
+            ("m5", "Eli", "UTC"),
+            ("m6", "Fay", "Europe/London"),
+            ("m7", "Unselected", "Asia/Tokyo"),
+        ] {
+            let hours = match id {
+                "m1" => Hours {
+                    core_start: "09:00".into(),
+                    core_end: "17:00".into(),
+                    stretch_start: "07:00".into(),
+                    stretch_end: "20:00".into(),
+                },
+                "m2" => Hours {
+                    core_start: "06:00".into(),
+                    core_end: "07:00".into(),
+                    stretch_start: "07:00".into(),
+                    stretch_end: "20:00".into(),
+                },
+                _ => Hours::default(),
+            };
+            data.roster.push(Member {
+                id: id.into(),
+                name: name.into(),
+                squad: "Core".into(),
+                city: "_".into(),
+                tz: tz.into(),
+                email: None,
+                is_self: false,
+                hours,
+            });
+        }
+        let app = App::with_data(
+            application,
+            Ok(Loaded {
+                data,
+                warning: None,
+                first_launch: false,
+            }),
+        )
+        .unwrap();
+        app.state.borrow_mut().selected.remove("m7");
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = "2026-03-09".parse().unwrap();
+            state.selected_start = Some("2026-03-09T09:30:00Z".parse().unwrap());
+            state.selected_slot = None;
+        }
+        refresh(&app);
+
+        let ranked_host = app.widgets.ranked_host.upcast_ref::<gtk::Widget>();
+        let tz_rows: Vec<gtk::Widget> = descendants(ranked_host)
+            .into_iter()
+            .filter(|w| w.has_css_class("ranked-tz-row"))
+            .collect();
+        assert!(!tz_rows.is_empty());
+        let text_in = |w: &gtk::Widget| -> String {
+            descendants(w)
+                .into_iter()
+                .filter_map(|c| c.downcast::<gtk::Label>().ok())
+                .map(|l| l.text().to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let combined: String = tz_rows.iter().map(text_in).collect::<Vec<_>>().join("\n");
+        assert!(combined.contains("Europe/London"));
+        assert!(combined.contains("UTC"));
+        assert!(!combined.contains("Asia/Tokyo"));
+        assert!(!combined.contains("Unselected"));
+        assert!(combined.contains("Ada · Working"));
+        assert!(combined.contains("Bob · Stretch"));
+        assert!(combined.contains("Cam · Working"));
+        assert!(!combined.contains("Dan · Working"));
+        assert!(!combined.contains("Eli · Working"));
+
+        let toggle = descendants(ranked_host)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .find(|b| b.has_css_class("ranked-tz-toggle"))
+            .unwrap();
+        assert_eq!(toggle.label().as_deref(), Some("Show all 5"));
+        toggle.grab_focus();
+        toggle.emit_clicked();
+        assert_eq!(toggle.label().as_deref(), Some("Show fewer"));
+        let revealed_text = descendants(ranked_host)
+            .into_iter()
+            .filter(|w| w.has_css_class("ranked-tz-participants"))
+            .flat_map(|w| descendants(&w))
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .map(|l| l.text().to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(revealed_text.contains("Dan · Working"));
+        assert!(revealed_text.contains("Eli · Working"));
+
+        refresh(&app);
+        let refreshed_toggle = descendants(ranked_host)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .find(|b| b.has_css_class("ranked-tz-toggle"))
+            .unwrap();
+        assert_eq!(refreshed_toggle.label().as_deref(), Some("Show fewer"));
     }
 }
