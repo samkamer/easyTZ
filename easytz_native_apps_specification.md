@@ -246,7 +246,7 @@ Quick Meeting is a separate, session-only dialog for planning an immediate or ne
 
 - A teammate record may carry an optional `self` flag (`bool`, omitted or `false` by default). At most one teammate in a roster may have `self = true`.
 - In Add/Edit Teammate, allow marking the teammate as **This is me (Self)** or clearing it. Marking a new teammate as Self replaces any previous Self marker (with clear feedback); clearing it leaves no Self teammate.
-- When Quick Meeting opens and a valid Self teammate exists in the saved roster, copy that teammate into the session automatically using their configured working hours, time zone, and optional email (without displaying the email in the Participants list). Allow removing Self from that Quick Meeting session without changing the roster's Self flag.
+- When Quick Meeting opens and a valid Self teammate exists in the saved roster, copy that teammate into the session automatically using their configured working hours, time zone, and optional email (without displaying the email in the Participants list). Allow excluding or reincluding Self via **Include me in this meeting**, checked by default, without removing the participant or changing the saved roster. Excluded Self is omitted from scoring and Calendar guests; when nobody is included, disable scheduling and show a clear message. Preserve the selected start if it remains eligible. Allow removing Self from that Quick Meeting session without changing the roster's Self flag.
 - If no Self teammate exists, Quick Meeting opens with an empty participant list, an unscored state with scheduling disabled, and a clear prompt in the empty heatmap viewport to add a participant (activating the prompt focuses the Name entry).
 
 ### 13.2 Layout and Width

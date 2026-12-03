@@ -83,6 +83,7 @@ pub struct Session {
     focused: Option<Timestamp>,
     date_rollover: Option<Date>,
     self_name: Option<String>,
+    include_self: bool,
     dirty: bool,
 }
 
@@ -105,6 +106,7 @@ impl Session {
             focused: None,
             date_rollover: None,
             self_name: None,
+            include_self: true,
             dirty: false,
         };
         if let Some(self_member) = roster
@@ -130,6 +132,22 @@ impl Session {
         self.participants
             .iter()
             .map(|participant| &participant.member)
+            .filter(|member| !member.is_self || self.include_self)
+    }
+
+    fn validate_guest_snapshot(&self, snapshot: &[Member]) -> Result<(), String> {
+        if self.members().eq(snapshot.iter()) {
+            Ok(())
+        } else {
+            Err("Participants changed. Reopen the draft from Quick Meeting.".to_owned())
+        }
+    }
+
+    fn set_include_self(&mut self, include: bool) {
+        if self.include_self != include {
+            self.include_self = include;
+            self.dirty = true;
+        }
     }
 
     #[cfg(test)]
@@ -247,6 +265,9 @@ impl Session {
             .retain(|participant| participant.member.id != id);
         let removed = before != self.participants.len();
         if removed {
+            if !self.participants.iter().any(|entry| entry.member.is_self) {
+                self.include_self = true;
+            }
             self.dirty = true;
         }
         removed
@@ -519,8 +540,13 @@ impl Session {
             self.date_rollover = None;
             return;
         }
-        let previous_date = self.selected_date;
         let members: Vec<Member> = self.members().cloned().collect();
+        if members.is_empty() {
+            self.starts.clear();
+            self.date_rollover = None;
+            return;
+        }
+        let previous_date = self.selected_date;
         match analyze_next_24_hours(now, &self.reference, self.duration, &members) {
             Ok(analysis) => {
                 self.starts = eligible_starts(analysis, now);
@@ -599,7 +625,7 @@ impl Session {
     }
 
     pub fn choice(&self) -> Choice<'_> {
-        if self.participants.is_empty() {
+        if self.members().next().is_none() {
             return Choice::NoParticipants;
         }
         if let Some(index) = self.selected_index() {
@@ -619,7 +645,12 @@ impl Session {
         self.recompute(now);
         match self.choice() {
             Choice::Ready(meeting) => Ok(meeting.clone()),
-            Choice::NoParticipants => Err("Add at least one participant before scheduling.".into()),
+            Choice::NoParticipants if self.participants.is_empty() => {
+                Err("Add at least one participant before scheduling.".into())
+            }
+            Choice::NoParticipants => {
+                Err("Include at least one participant before scheduling.".into())
+            }
             Choice::Unselected => Err("Choose a start time before scheduling.".into()),
             Choice::Expired(start) => Err(expired_text(start, &self.reference)),
         }
@@ -635,6 +666,7 @@ impl Session {
         self.viewport_anchor = None;
         self.focused = None;
         self.date_rollover = None;
+        self.include_self = true;
         self.dirty = false;
     }
 }
@@ -1062,8 +1094,18 @@ struct SlotView {
     selected: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct ParticipantRow {
+    id: String,
+    name: String,
+    subtitle: String,
+    is_self: bool,
+}
+
 struct View {
-    participants: Vec<(String, String, String)>,
+    participants: Vec<ParticipantRow>,
+    included_count: usize,
+    include_self: bool,
     dates: Vec<Date>,
     date_labels: Vec<String>,
     selected_date_index: u32,
@@ -1103,8 +1145,11 @@ impl View {
 
         let selected_ts = session.selected;
         let slice = session.viewport_slice();
+        let included_count = session.members().count();
         let viewport_range = if session.participants().is_empty() {
             "Add a participant to score start times".to_owned()
+        } else if included_count == 0 {
+            "No participants selected".to_owned()
         } else {
             viewport_range_label(slice, reference)
         };
@@ -1143,8 +1188,13 @@ impl View {
         let (choice, choice_text, fairness, people) = match session.choice() {
             Choice::NoParticipants => (
                 ChoiceKind::NoParticipants,
-                "Add at least one participant to score start times. Scheduling is off until then."
-                    .to_owned(),
+                if session.participants().is_empty() {
+                    "Add at least one participant to score start times. Scheduling is off until then."
+                        .to_owned()
+                } else {
+                    "No participants selected. Include yourself or add someone to score start times."
+                        .to_owned()
+                },
                 None,
                 Vec::new(),
             ),
@@ -1185,14 +1235,15 @@ impl View {
             participants: session
                 .participants()
                 .iter()
-                .map(|participant| {
-                    (
-                        participant.member.id.clone(),
-                        participant.member.name.clone(),
-                        participant_subtitle(participant),
-                    )
+                .map(|participant| ParticipantRow {
+                    id: participant.member.id.clone(),
+                    name: participant.member.name.clone(),
+                    subtitle: participant_subtitle(participant),
+                    is_self: participant.member.is_self,
                 })
                 .collect(),
+            included_count,
+            include_self: session.include_self,
             dates,
             date_labels,
             selected_date_index,
@@ -1228,7 +1279,7 @@ struct Controller {
     last_dates: RefCell<Vec<Date>>,
     last_date_labels: RefCell<Vec<String>>,
     last_labels: RefCell<Vec<String>>,
-    last_participants: RefCell<Vec<(String, String, String)>>,
+    last_participants: RefCell<Vec<ParticipantRow>>,
     last_people: RefCell<Vec<(String, String)>>,
     timer: RefCell<Option<glib::SourceId>>,
     zones: Vec<String>,
@@ -1246,6 +1297,7 @@ struct Controller {
     person_zone: adw::ComboRow,
     add_error: gtk::Label,
     participants_heading: gtk::Label,
+    include_self: gtk::CheckButton,
     participant_list: gtk::ListBox,
     choice_label: gtk::Label,
     fairness_label: gtk::Label,
@@ -1279,8 +1331,10 @@ impl Controller {
         self.viewport_range_label.set_text(&view.viewport_range);
         self.pan_prev.set_sensitive(view.can_pan_prev);
         self.pan_next.set_sensitive(view.can_pan_next);
-        let no_participants = view.choice == ChoiceKind::NoParticipants;
-        self.empty_prompt.set_visible(no_participants);
+        self.include_self
+            .set_visible(view.participants.iter().any(|p| p.is_self));
+        self.include_self.set_active(view.include_self);
+        self.empty_prompt.set_visible(view.participants.is_empty());
         for (i, widget) in self.slots.iter().enumerate() {
             if let Some(slot) = view.viewport_slots.get(i) {
                 widget.set_slot(slot, self.slate);
@@ -1315,14 +1369,19 @@ impl Controller {
             view.choice != ChoiceKind::NoParticipants && !view.start_labels.is_empty(),
         );
 
+        let count = view.participants.len();
+        self.participants_heading
+            .set_text(&if view.included_count == count {
+                format!("Participants ({count})")
+            } else {
+                format!("Participants ({} of {count} included)", view.included_count)
+            });
         let participants_initial =
             self.last_participants.borrow().is_empty() && view.participants.is_empty();
         if *self.last_participants.borrow() != view.participants
             || (participants_initial && self.participant_list.first_child().is_none())
         {
             self.participant_list.remove_all();
-            self.participants_heading
-                .set_text(&format!("Participants ({})", view.participants.len()));
             if view.participants.is_empty() {
                 let row = adw::ActionRow::new();
                 row.set_use_markup(false);
@@ -1331,7 +1390,10 @@ impl Controller {
                 row.set_activatable(false);
                 self.participant_list.append(&row);
             }
-            for (id, name, subtitle) in &view.participants {
+            for ParticipantRow {
+                id, name, subtitle, ..
+            } in &view.participants
+            {
                 let row = adw::ActionRow::new();
                 row.set_use_markup(false);
                 row.set_title(name);
@@ -1584,6 +1646,18 @@ impl Controller {
                 Ok(())
             }
         };
+        let guest_snapshot = members.clone();
+        let weak_guests = self.weak();
+        let guest_guard = move || {
+            let controller = weak_guests.upgrade().ok_or_else(|| {
+                "Participants could not be verified. Reopen the draft from Quick Meeting."
+                    .to_owned()
+            })?;
+            controller
+                .session
+                .borrow()
+                .validate_guest_snapshot(&guest_snapshot)
+        };
         match crate::calendar::show_guarded_on(
             &parent,
             &dialog,
@@ -1592,6 +1666,7 @@ impl Controller {
             &reference_name,
             members.iter(),
             guard,
+            guest_guard,
         ) {
             Some(calendar) => apply_slate(&calendar, self.slate),
             None => set_status(&self.status, "There is nobody to invite yet.", true),
@@ -2088,8 +2163,16 @@ fn build(
         .vexpand(true)
         .build();
 
+    let include_self = gtk::CheckButton::with_label("Include me in this meeting");
+    include_self.set_halign(gtk::Align::Start);
+    include_self.set_tooltip_text(Some(
+        "When unchecked, your availability and email are excluded from this meeting.",
+    ));
+    include_self.set_visible(false);
+
     let list_col = vertical_box(8);
     list_col.append(&participants_heading);
+    list_col.append(&include_self);
     list_col.append(&participant_scroll);
 
     let participants_row = horizontal_box(14);
@@ -2188,6 +2271,7 @@ fn build(
         person_zone,
         add_error,
         participants_heading,
+        include_self: include_self.clone(),
         participant_list,
         choice_label,
         fairness_label,
@@ -2196,6 +2280,25 @@ fn build(
         schedule: schedule.clone(),
     });
     let weak = Rc::downgrade(&controller);
+    include_self.connect_toggled(weak_handler(
+        &weak,
+        |controller, check: &gtk::CheckButton| {
+            if controller.updating.get() {
+                return;
+            }
+            controller
+                .session
+                .borrow_mut()
+                .set_include_self(check.is_active());
+            controller.recompute();
+            let message = if check.is_active() {
+                "You are included in this meeting."
+            } else {
+                "You are excluded from this meeting."
+            };
+            set_status(&controller.status, message, false);
+        },
+    ));
 
     pan_prev.connect_clicked(weak_handler(&weak, |controller, _: &gtk::Button| {
         controller.pan(false)
@@ -2491,6 +2594,62 @@ mod tests {
         assert!(session.participants().is_empty());
         assert!(session.has_unsaved());
         assert_eq!(roster, original);
+    }
+
+    #[test]
+    fn excluding_self_preserves_eligible_start_and_only_scores_included_guests() {
+        let roster = [self_member("me", "Samir", "Europe/London")];
+        let mut session = Session::new("Europe/London", &roster).unwrap();
+        session.recompute(now());
+        let start = session.starts()[0].start;
+        assert!(session.select(Some(start)));
+        let snapshot: Vec<_> = session.members().cloned().collect();
+        assert!(session.validate_guest_snapshot(&snapshot).is_ok());
+
+        session.set_include_self(false);
+        assert!(session.validate_guest_snapshot(&snapshot).is_err());
+        assert!(session.has_unsaved());
+        assert!(matches!(session.choice(), Choice::NoParticipants));
+        assert!(session.schedule_target(now()).is_err());
+        assert!(session.starts().is_empty());
+        assert!(session.contains_roster("me"));
+        assert_eq!(session.participants().len(), 1);
+
+        let guest = session
+            .add_manual("Dana", "dana@example.com", "UTC")
+            .unwrap();
+        let meeting = session.schedule_target(now()).unwrap();
+        assert_eq!(meeting.start, start);
+        assert_eq!(meeting.squads[0].members.len(), 1);
+        assert_eq!(meeting.squads[0].members[0].name, "Dana");
+        assert_eq!(
+            session.members().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            [&guest]
+        );
+
+        session.set_include_self(true);
+        assert_eq!(session.schedule_target(now()).unwrap().start, start);
+        assert_eq!(session.members().count(), 2);
+        assert!(roster[0].is_self);
+    }
+
+    #[test]
+    fn excluded_self_selection_expires_and_readding_self_includes_them() {
+        let roster = [self_member("me", "Samir", "UTC")];
+        let mut session = Session::new("UTC", &roster).unwrap();
+        session.recompute(now());
+        let start = session.starts()[0].start;
+        assert!(session.select(Some(start)));
+        let id = session.participants()[0].member.id.clone();
+        session.set_include_self(false);
+        session.recompute(now());
+        session.set_include_self(true);
+        session.recompute(start.checked_add(SignedDuration::from_secs(1)).unwrap());
+        assert!(matches!(session.choice(), Choice::Expired(expired) if expired == start));
+        session.set_include_self(false);
+        assert!(session.remove(&id));
+        assert_eq!(session.add_from_roster(&roster, &ids(&["me"])).added, 1);
+        assert_eq!(session.members().count(), 1);
     }
 
     #[test]
@@ -3000,6 +3159,28 @@ mod tests {
         controller.slots[0].button.emit_clicked();
         assert!(!dialog.can_close());
         assert!(controller.schedule.is_sensitive());
+
+        let include = controller.include_self.clone();
+        assert!(include.is_visible());
+        assert_eq!(
+            include.label().as_deref(),
+            Some("Include me in this meeting")
+        );
+        assert!(include.is_active());
+        let start_index = controller.start_dropdown.selected();
+        include.set_active(false);
+        assert!(!controller.schedule.is_sensitive());
+        assert!(
+            controller
+                .choice_label
+                .text()
+                .starts_with("No participants selected")
+        );
+        assert_eq!(controller.session.borrow().participants().len(), 1);
+        assert!(include.parent().is_some());
+        include.set_active(true);
+        assert!(controller.schedule.is_sensitive());
+        assert_eq!(controller.start_dropdown.selected(), start_index);
 
         controller.date_dropdown.set_selected(1);
         assert!(!controller.schedule.is_sensitive());

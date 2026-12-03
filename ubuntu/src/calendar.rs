@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc};
 
 use adw::prelude::*;
 use easytz_engine::{Meeting, Member, validate_email};
@@ -10,6 +10,7 @@ use crate::{horizontal_box, vertical_box, wrapping_label};
 const CALENDAR_DRAFT: &str = "https://calendar.google.com/calendar/render?action=TEMPLATE";
 const MAX_DRAFT_URL_BYTES: usize = 2000;
 type LaunchResult = Box<dyn FnOnce(bool)>;
+type GuestGuard = Rc<dyn Fn() -> Result<(), String>>;
 
 struct Guest<'a> {
     name: &'a str,
@@ -143,7 +144,7 @@ pub fn show<'a>(
     reference_name: &str,
     members: impl IntoIterator<Item = &'a Member>,
 ) -> Option<adw::Dialog> {
-    show_guarded_on(
+    show_on(
         parent,
         parent,
         meeting,
@@ -151,9 +152,11 @@ pub fn show<'a>(
         reference_name,
         members,
         || Ok(()),
+        None,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn show_guarded_on<'a>(
     window: &adw::ApplicationWindow,
     present_on: &impl IsA<gtk::Widget>,
@@ -161,7 +164,31 @@ pub fn show_guarded_on<'a>(
     reference: &TimeZone,
     reference_name: &str,
     members: impl IntoIterator<Item = &'a Member>,
-    guard: impl Fn() -> Result<(), String> + 'static,
+    launch_guard: impl Fn() -> Result<(), String> + 'static,
+    guest_guard: impl Fn() -> Result<(), String> + 'static,
+) -> Option<adw::Dialog> {
+    show_on(
+        window,
+        present_on,
+        meeting,
+        reference,
+        reference_name,
+        members,
+        launch_guard,
+        Some(Rc::new(guest_guard)),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_on<'a>(
+    window: &adw::ApplicationWindow,
+    present_on: &impl IsA<gtk::Widget>,
+    meeting: &Meeting,
+    reference: &TimeZone,
+    reference_name: &str,
+    members: impl IntoIterator<Item = &'a Member>,
+    launch_guard: impl Fn() -> Result<(), String> + 'static,
+    guest_guard: Option<GuestGuard>,
 ) -> Option<adw::Dialog> {
     let guests = Guests::from_members(members);
     if guests.prefills.is_empty() && guests.missing.is_empty() {
@@ -174,7 +201,8 @@ pub fn show_guarded_on<'a>(
         reference,
         reference_name,
         guests,
-        guard,
+        launch_guard,
+        guest_guard,
         move |url, done| {
             let Some(parent) = parent_weak.upgrade() else {
                 done(false);
@@ -193,13 +221,15 @@ pub fn show_guarded_on<'a>(
     Some(dialog)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draft_dialog(
     start: Timestamp,
     end: Timestamp,
     reference: &TimeZone,
     reference_name: &str,
     guests: Guests<'_>,
-    guard: impl Fn() -> Result<(), String> + 'static,
+    launch_guard: impl Fn() -> Result<(), String> + 'static,
+    guest_guard: Option<GuestGuard>,
     launch: impl Fn(&str, LaunchResult) + 'static,
 ) -> adw::Dialog {
     let title = adw::EntryRow::builder()
@@ -217,7 +247,7 @@ fn draft_dialog(
     event.add(&time_row);
 
     let attendees = wrapping_label(&guests.preview());
-    attendees.set_selectable(true);
+    attendees.set_selectable(guest_guard.is_none());
     let include = gtk::CheckButton::with_label("Prefill guest emails in link");
     let copy = gtk::Button::with_label("Copy guest emails");
     copy.set_halign(gtk::Align::End);
@@ -301,7 +331,12 @@ fn draft_dialog(
     copy.connect_clicked({
         let emails = emails.join(", ");
         let status = status.clone();
+        let guest_guard = guest_guard.clone();
         move |_| {
+            if let Err(error) = guest_guard.as_deref().map_or(Ok(()), |guard| guard()) {
+                set_status(&status, &error, true);
+                return;
+            }
             if let Some(display) = gdk::Display::default() {
                 display.clipboard().set_text(&emails);
                 set_status(&status, "Guest emails copied.", false);
@@ -314,7 +349,11 @@ fn draft_dialog(
         if !button.is_sensitive() {
             return;
         }
-        if let Err(error) = guard() {
+        if let Err(error) = guest_guard.as_deref().map_or(Ok(()), |guard| guard()) {
+            set_status(&status, &error, true);
+            return;
+        }
+        if let Err(error) = launch_guard() {
             set_status(&status, &error, true);
             return;
         }
@@ -363,6 +402,8 @@ fn draft_dialog(
 mod tests {
     use super::*;
     use easytz_engine::{Hours, Totals};
+
+    const REOPEN: &str = "Participants changed. Reopen the draft from Quick Meeting.";
 
     fn member(name: &str, email: Option<&str>) -> Member {
         Member {
@@ -483,6 +524,7 @@ mod tests {
                     member("Cam", None),
                 ]),
                 || Ok(()),
+                None,
                 move |url, done| {
                     requests.borrow_mut().push(url.to_owned());
                     done(true);
@@ -516,7 +558,8 @@ mod tests {
             find(&root, &|label: &gtk::Label| label
                 .text()
                 .contains("Add manually (1): Cam"))
-            .is_some()
+            .unwrap()
+            .is_selectable()
         );
         assert!(
             find(&root, &|row: &adw::ActionRow| row.title().contains(
@@ -546,11 +589,8 @@ mod tests {
 
     #[test]
     #[ignore = "requires a graphical GTK session"]
-    fn expired_drafts_never_reach_the_launcher_and_retry_is_allowed() {
-        use std::{
-            cell::{Cell, RefCell},
-            rc::Rc,
-        };
+    fn draft_actions_check_participants_but_only_launch_checks_expiry() {
+        use std::cell::{Cell, RefCell};
 
         fn find<T: IsA<gtk::Widget>>(
             root: &gtk::Widget,
@@ -570,19 +610,36 @@ mod tests {
         }
 
         const EXPIRED: &str = "This time has passed. Choose a new time before opening the draft.";
+        const COPIED: &str = "Guest emails copied.";
 
         adw::init().unwrap();
         let start = stamp("2026-11-01T05:30:00Z");
         let end = stamp("2026-11-01T06:30:00Z");
         let clock = Rc::new(Cell::new(stamp("2026-11-01T05:00:00Z")));
-        let guard_calls = Rc::new(Cell::new(0_u32));
-        let launches = Rc::new(Cell::new(0_u32));
+        let expiry_checks = Rc::new(Cell::new(0_u32));
         let urls = Rc::new(RefCell::new(Vec::new()));
-        let guard = {
+        let self_member = Member {
+            is_self: true,
+            ..member("Self", Some("self@example.org"))
+        };
+        let members = vec![self_member, member("Ada", Some("ada@example.org"))];
+        let current = Rc::new(RefCell::new(members.clone()));
+        let guest_guard: GuestGuard = {
+            let current = Rc::downgrade(&current);
+            let snapshot = members.clone();
+            Rc::new(move || {
+                current
+                    .upgrade()
+                    .filter(|current| current.borrow().iter().eq(snapshot.iter()))
+                    .map(|_| ())
+                    .ok_or_else(|| REOPEN.to_owned())
+            })
+        };
+        let launch_guard = {
             let clock = clock.clone();
-            let guard_calls = guard_calls.clone();
+            let expiry_checks = expiry_checks.clone();
             move || {
-                guard_calls.set(guard_calls.get() + 1);
+                expiry_checks.set(expiry_checks.get() + 1);
                 if clock.get() < start {
                     Ok(())
                 } else {
@@ -591,10 +648,8 @@ mod tests {
             }
         };
         let launch = {
-            let launches = launches.clone();
             let urls = urls.clone();
             move |url: &str, done: LaunchResult| {
-                launches.set(launches.get() + 1);
                 urls.borrow_mut().push(url.to_owned());
                 done(true);
             }
@@ -604,8 +659,9 @@ mod tests {
             end,
             &easytz_engine::zone("America/New_York").unwrap(),
             "America/New_York",
-            Guests::from_members(&[member("Ada", Some("ada@example.org"))]),
-            guard,
+            Guests::from_members(&members),
+            launch_guard,
+            Some(guest_guard),
             launch,
         );
         let window = adw::Window::new();
@@ -617,48 +673,85 @@ mod tests {
             button.label().as_deref() == Some("Open Google Calendar")
         })
         .unwrap();
-        let close = find(&root, &|button: &gtk::Button| {
-            button.label().as_deref() == Some("Close")
+        let copy = find(&root, &|button: &gtk::Button| {
+            button.label().as_deref() == Some("Copy guest emails")
         })
         .unwrap();
-        let status = || {
-            find(&root, &|label: &gtk::Label| label.text() == EXPIRED)
-                .map(|label| label.text().to_string())
+        let include = find(&root, &|_: &gtk::CheckButton| true).unwrap();
+        let attendees = find(&root, &|label: &gtk::Label| {
+            label.text().contains("self@example.org")
+        })
+        .unwrap();
+        assert!(!attendees.is_selectable());
+        let clipboard = gdk::Display::default().unwrap().clipboard();
+        let clipboard_text = || {
+            glib::MainContext::default()
+                .block_on(clipboard.read_text_future())
+                .unwrap()
+                .unwrap()
         };
 
+        include.set_active(true);
+        open.emit_clicked();
+        assert_eq!(expiry_checks.get(), 1);
+        assert_eq!(urls.borrow().len(), 1);
+        assert!(urls.borrow()[0].ends_with("&add=self%40example.org%2Cada%40example.org"));
+        assert!(open.is_sensitive());
+        copy.emit_clicked();
+        let status = find(&root, &|label: &gtk::Label| label.text() == COPIED).unwrap();
+        let assert_status = |message: &str, error: bool| {
+            assert_eq!(status.text(), message);
+            assert_eq!(status.has_css_class("error"), error);
+        };
+        assert_status(COPIED, false);
+        assert_eq!(clipboard_text(), "self@example.org, ada@example.org");
+        assert_eq!(expiry_checks.get(), 1);
+
+        let assert_stale = || {
+            clipboard.set_text("keep existing text");
+            copy.emit_clicked();
+            assert_status(REOPEN, true);
+            assert_eq!(clipboard_text(), "keep existing text");
+            for prefill in [false, true] {
+                include.set_active(prefill);
+                open.emit_clicked();
+                assert_status(REOPEN, true);
+                assert!(open.is_sensitive());
+            }
+            assert_eq!(urls.borrow().len(), 1);
+        };
+        current.borrow_mut().remove(0);
+        assert_stale();
+        *current.borrow_mut() = members.clone();
+        current.borrow_mut().remove(1);
+        assert_stale();
+        *current.borrow_mut() = members.clone();
+        current.borrow_mut().push(member("Cam", None));
+        assert_stale();
+        assert_eq!(expiry_checks.get(), 1);
+
+        *current.borrow_mut() = members;
         clock.set(stamp("2026-11-01T05:31:00Z"));
         open.emit_clicked();
-        assert_eq!(guard_calls.get(), 1);
-        assert_eq!(launches.get(), 0);
-        assert_eq!(status().as_deref(), Some(EXPIRED));
+        assert_status(EXPIRED, true);
         assert!(open.is_sensitive());
-        open.emit_clicked();
-        assert_eq!(guard_calls.get(), 2);
-        assert_eq!(launches.get(), 0);
-        assert!(urls.borrow().is_empty());
+        assert_eq!(expiry_checks.get(), 2);
+        assert_eq!(urls.borrow().len(), 1);
+        copy.emit_clicked();
+        assert_status(COPIED, false);
+        assert_eq!(clipboard_text(), "self@example.org, ada@example.org");
+        assert_eq!(expiry_checks.get(), 2);
 
-        clock.set(stamp("2026-11-01T05:29:00Z"));
-        open.emit_clicked();
-        assert_eq!(guard_calls.get(), 3);
-        assert_eq!(launches.get(), 1);
-        assert!(urls.borrow()[0].starts_with(CALENDAR_DRAFT));
-        assert!(open.is_sensitive());
-
-        clock.set(stamp("2026-11-01T05:31:00Z"));
-        open.emit_clicked();
-        assert_eq!(guard_calls.get(), 4);
-        assert_eq!(launches.get(), 1);
-        assert_eq!(status().as_deref(), Some(EXPIRED));
-
-        close.emit_clicked();
-        assert_eq!(guard_calls.get(), 4);
-        assert_eq!(launches.get(), 1);
+        drop(current);
+        assert_stale();
+        assert_eq!(expiry_checks.get(), 2);
+        dialog.close();
         window.close();
     }
 
     #[test]
     #[ignore = "requires a graphical GTK session"]
-    fn guarded_entry_point_stops_expired_drafts_before_launch() {
+    fn guarded_entry_point_checks_guests_before_expiry() {
         use std::{cell::Cell, rc::Rc};
 
         fn find<T: IsA<gtk::Widget>>(
@@ -686,6 +779,17 @@ mod tests {
         application.register(gio::Cancellable::NONE).unwrap();
         let parent = adw::ApplicationWindow::new(&application);
         parent.present();
+        let guests_changed = Rc::new(Cell::new(false));
+        let guest_guard = {
+            let guests_changed = guests_changed.clone();
+            move || {
+                if guests_changed.get() {
+                    Err(REOPEN.to_owned())
+                } else {
+                    Ok(())
+                }
+            }
+        };
         let guard_calls = Rc::new(Cell::new(0_u32));
         let guard = {
             let guard_calls = guard_calls.clone();
@@ -708,6 +812,7 @@ mod tests {
             "America/New_York",
             &[member("Ada", Some("ada@example.org"))],
             guard,
+            guest_guard,
         )
         .unwrap();
         let root = dialog.child().unwrap();
@@ -723,6 +828,10 @@ mod tests {
             .is_some()
         );
         assert!(open.is_sensitive());
+        guests_changed.set(true);
+        open.emit_clicked();
+        assert_eq!(guard_calls.get(), 1);
+        assert!(find(&root, &|label: &gtk::Label| label.text() == REOPEN).is_some());
         dialog.close();
         parent.close();
     }
