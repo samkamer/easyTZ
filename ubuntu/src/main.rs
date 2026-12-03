@@ -100,6 +100,7 @@ struct Planner {
     last_published_minute: i64,
     last_analyzed_today: Date,
     collapsed_impact_groups: BTreeSet<String>,
+    current_selection_expanded: bool,
     expanded_ranked_windows: BTreeMap<Timestamp, bool>,
     expanded_ranked_tz_lists: BTreeSet<(Timestamp, String)>,
 }
@@ -254,6 +255,7 @@ impl App {
             last_published_minute: i64::MIN,
             last_analyzed_today: today,
             collapsed_impact_groups: BTreeSet::new(),
+            current_selection_expanded: true,
             expanded_ranked_windows: BTreeMap::new(),
             expanded_ranked_tz_lists: BTreeSet::new(),
         };
@@ -574,19 +576,46 @@ impl App {
         let workspace = &self.widgets.workspace;
         workspace.set_hexpand(true);
         let left_pane = vertical_box(16);
-        left_pane.set_hexpand(false);
-        left_pane.set_width_request(254);
+        left_pane.set_hexpand(true);
         left_pane.append(&self.widgets.summary_host);
         left_pane.append(&self.widgets.ranked_host);
         left_pane.append(&self.widgets.tz_overview_host);
+        let initial_left_width = left_pane_target_width(1240);
+        let left_clamp = adw::Clamp::builder()
+            .maximum_size(initial_left_width)
+            .tightening_threshold(initial_left_width)
+            .width_request(initial_left_width)
+            .hexpand(false)
+            .child(&left_pane)
+            .build();
         let right_pane = vertical_box(16);
         right_pane.set_hexpand(true);
         right_pane.append(&self.widgets.impact_host);
-        workspace.append(&left_pane);
+        workspace.append(&left_clamp);
         workspace.append(&right_pane);
         content.append(workspace);
 
+        let left_clamp_for_surface = left_clamp.clone();
+        let ws_for_surface = workspace.clone();
+        self.widgets.window.connect_realize(move |win| {
+            if let Some(surface) = win.surface() {
+                let left_clamp = left_clamp_for_surface.clone();
+                let ws = ws_for_surface.clone();
+                surface.connect_layout(move |_, width, _| {
+                    if ws.orientation() == gtk::Orientation::Horizontal && width > 0 {
+                        let target = left_pane_target_width(width);
+                        if left_clamp.maximum_size() != target {
+                            left_clamp.set_maximum_size(target);
+                            left_clamp.set_tightening_threshold(target);
+                            left_clamp.set_width_request(target);
+                        }
+                    }
+                });
+            }
+        });
+
         let left_ref = left_pane.clone();
+        let left_clamp_ref = left_clamp.clone();
         let right_ref = right_pane.clone();
         let summary_ref = self.widgets.summary_host.clone();
         let ranked_ref = self.widgets.ranked_host.clone();
@@ -594,6 +623,7 @@ impl App {
         workspace.connect_orientation_notify(move |ws| {
             let ws = ws.clone();
             let left = left_ref.clone();
+            let left_clamp = left_clamp_ref.clone();
             let right = right_ref.clone();
             let summary = summary_ref.clone();
             let ranked = ranked_ref.clone();
@@ -620,7 +650,7 @@ impl App {
                     left.append(&summary);
                     left.reorder_child_after(&ranked, Some(&summary));
                     right.append(&impact);
-                    ws.reorder_child_after(&left, None::<&gtk::Widget>);
+                    ws.reorder_child_after(&left_clamp, None::<&gtk::Widget>);
                 }
             });
         });
@@ -635,8 +665,14 @@ impl App {
             for container in [workspace, &participant_header, &heatmap_header] {
                 stack_at(&breakpoint, container);
             }
-            breakpoint.add_setter(&left_pane, "width-request", Some(&(-1).to_value()));
-            breakpoint.add_setter(&left_pane, "hexpand", Some(&true.to_value()));
+            breakpoint.add_setter(&left_clamp, "width-request", Some(&(-1).to_value()));
+            breakpoint.add_setter(&left_clamp, "maximum-size", Some(&10_000i32.to_value()));
+            breakpoint.add_setter(
+                &left_clamp,
+                "tightening-threshold",
+                Some(&10_000i32.to_value()),
+            );
+            breakpoint.add_setter(&left_clamp, "hexpand", Some(&true.to_value()));
             breakpoint.add_setter(
                 &self.widgets.squad_flow,
                 "max-children-per-line",
@@ -892,6 +928,10 @@ pub(crate) fn zone_list_with(current: &str) -> Vec<String> {
     zones.sort();
     zones.dedup();
     zones
+}
+
+fn left_pane_target_width(total_width: i32) -> i32 {
+    (total_width / 3).clamp(280, 420)
 }
 
 fn vertical_box(spacing: i32) -> gtk::Box {
@@ -1403,16 +1443,116 @@ fn render_timeline(app: &Rc<App>, state: &Planner) {
         .set_visible(app.widgets.timeline_actions.first_child().is_some());
 }
 
+fn ranked_range_label(
+    reference: &TimeZone,
+    slot: &easytz_engine::Slot,
+    meeting: &easytz_engine::Meeting,
+) -> String {
+    let (mut range, _) = hero_time_range(reference, meeting.start, meeting.end);
+    let start_offset = easytz_engine::offset_text(reference, meeting.start);
+    let end_offset = easytz_engine::offset_text(reference, meeting.end);
+    if start_offset != end_offset {
+        range.push_str(&format!(" ({start_offset} → {end_offset})"));
+    } else if slot.label.contains(' ') {
+        range.push_str(&format!(" ({start_offset})"));
+    }
+    range
+}
+
+fn current_selection_title(
+    range: &str,
+    score: &str,
+    rank: Option<usize>,
+    historical: bool,
+    is_now: bool,
+    is_past: bool,
+) -> String {
+    let tag = if historical {
+        Some("Historical".to_owned())
+    } else if is_now {
+        Some("Now".to_owned())
+    } else if is_past {
+        Some("Elapsed".to_owned())
+    } else {
+        rank.map(|position| format!("#{position}"))
+    };
+    match tag {
+        Some(tag) => format!("Selected ({tag}) · {range} · {score}"),
+        None => format!("Selected · {range} · {score}"),
+    }
+}
+
 fn render_ranked(app: &Rc<App>, state: &Planner) {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Top 5 windows");
+    group.set_title("Current vs Top 5 Windows");
     if let Some(analysis) = &state.analysis {
         group.set_description(Some(if analysis.historical {
-            "Historical results · not upcoming recommendations"
+            "Current selection and historical results · not upcoming recommendations"
         } else {
-            "Best eligible starts · check one to select it or expand for participants by time zone"
+            "Compare your current selection against the top recommendations."
         }));
-        if analysis.ranked.is_empty() {
+        let ranked_top5: Vec<usize> = analysis.ranked.iter().copied().take(5).collect();
+        match state.selected_slot.and_then(|slot_index| {
+            analysis
+                .slots
+                .get(slot_index)
+                .map(|slot| (slot_index, slot))
+        }) {
+            Some((slot_index, slot)) => {
+                if let Some(meeting) = &slot.meeting {
+                    let current_row = plain_expander_row();
+                    current_row.add_css_class("current-selection-row");
+                    let range = ranked_range_label(&state.reference, slot, meeting);
+                    let rank = ranked_top5
+                        .iter()
+                        .position(|&idx| idx == slot_index)
+                        .map(|position| position + 1);
+                    let title = current_selection_title(
+                        &range,
+                        &score_text(meeting.totals.score()),
+                        rank,
+                        analysis.historical,
+                        slot.is_now,
+                        slot.is_past,
+                    );
+                    current_row.set_title(&title);
+                    current_row.set_subtitle(&totals_text(&meeting.totals));
+                    current_row.set_expanded(state.current_selection_expanded);
+                    let weak_expand = Rc::downgrade(app);
+                    current_row.connect_expanded_notify(move |expander| {
+                        if let Some(app) = weak_expand.upgrade() {
+                            if app.updating.get() {
+                                return;
+                            }
+                            app.state.borrow_mut().current_selection_expanded =
+                                expander.is_expanded();
+                        }
+                    });
+                    append_ranked_timezone_rows(app, state, meeting, &current_row);
+                    group.add(&current_row);
+                } else {
+                    let row = plain_action_row();
+                    row.add_css_class("current-selection-row");
+                    row.set_title(&format!("Selected · {} · Unavailable", slot.label));
+                    row.set_subtitle(
+                        "Unavailable (DST gap) · cannot be scheduled. Choose another start time.",
+                    );
+                    group.add(&row);
+                }
+            }
+            None => {
+                let row = plain_action_row();
+                row.add_css_class("current-selection-row");
+                row.set_title("No window selected");
+                row.set_subtitle(if state.date_step_wall_clock.is_some() {
+                    "The previous start time is unavailable in a DST gap. Choose another start time."
+                } else {
+                    "Choose a start time on the heatmap, timeline, or below."
+                });
+                group.add(&row);
+            }
+        }
+        if ranked_top5.is_empty() {
             let row = plain_action_row();
             row.set_title("No eligible windows");
             row.set_subtitle(if analysis.historical {
@@ -1423,7 +1563,7 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
             row.add_suffix(&recovery_button(app, "Choose date", choose_date));
             group.add(&row);
         }
-        for (position, slot_index) in analysis.ranked.iter().copied().take(5).enumerate() {
+        for (position, slot_index) in ranked_top5.into_iter().enumerate() {
             let Some(slot) = analysis.slots.get(slot_index) else {
                 continue;
             };
@@ -1431,27 +1571,27 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
                 continue;
             };
             let row = plain_expander_row();
-            let (mut range, _) = hero_time_range(&state.reference, meeting.start, meeting.end);
-            let start_offset = easytz_engine::offset_text(&state.reference, meeting.start);
-            let end_offset = easytz_engine::offset_text(&state.reference, meeting.end);
-            if start_offset != end_offset {
-                range.push_str(&format!(" ({start_offset} → {end_offset})"));
-            } else if slot.label.contains(' ') {
-                range.push_str(&format!(" ({start_offset})"));
-            }
+            let range = ranked_range_label(&state.reference, slot, meeting);
             let title = format!(
                 "#{} · {range} · {}",
                 position + 1,
                 score_text(meeting.totals.score())
             );
-            row.set_title(&title);
-            row.set_subtitle(&totals_text(&meeting.totals));
             let selected = state.selected_slot == Some(slot_index);
+            row.set_title(&title);
+            row.set_subtitle(&if selected {
+                format!("Current selection · {}", totals_text(&meeting.totals))
+            } else {
+                totals_text(&meeting.totals)
+            });
+            if selected {
+                row.add_css_class("ranked-current-match");
+            }
             let expanded = state
                 .expanded_ranked_windows
                 .get(&meeting.start)
                 .copied()
-                .unwrap_or(selected);
+                .unwrap_or(false);
             row.set_expanded(expanded);
             let start_key = meeting.start;
             let weak_expand = Rc::downgrade(app);
@@ -1469,10 +1609,16 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
             let select = gtk::CheckButton::new();
             select.set_valign(gtk::Align::Center);
             select.set_active(selected);
-            select.set_tooltip_text(Some("Select meeting window"));
-            select.update_property(&[gtk::accessible::Property::Label(&format!(
-                "Select meeting window {title}"
-            ))]);
+            select.set_tooltip_text(Some(if selected {
+                "Current selection"
+            } else {
+                "Select meeting window"
+            }));
+            select.update_property(&[gtk::accessible::Property::Label(&if selected {
+                format!("Current selection: {title}")
+            } else {
+                format!("Select meeting window {title}")
+            })]);
             let weak = Rc::downgrade(app);
             select.connect_toggled(move |check| {
                 if !selected && check.is_active() {
@@ -1487,7 +1633,8 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
         }
     } else {
         let row = plain_action_row();
-        row.set_title("No ranked windows");
+        row.add_css_class("current-selection-row");
+        row.set_title("No window selected");
         row.set_subtitle(empty_analysis_text(state));
         group.add(&row);
     }
@@ -1559,7 +1706,7 @@ fn repopulate_participant_flow(
         pill.set_valign(gtk::Align::Center);
         pill.set_xalign(0.0);
         pill.set_ellipsize(pango::EllipsizeMode::End);
-        pill.set_max_width_chars(28);
+        pill.set_max_width_chars(22);
         pill.add_css_class("participant-pill");
         pill.add_css_class(match participant.tier {
             Tier::Core => "tier-core",
@@ -1617,7 +1764,7 @@ fn append_ranked_timezone_rows(
         let key = (meeting.start, group.tz.clone());
         let revealed = state.expanded_ranked_tz_lists.contains(&key);
         let participants_flow = gtk::FlowBox::new();
-        participants_flow.set_halign(gtk::Align::Start);
+        participants_flow.set_halign(gtk::Align::Fill);
         participants_flow.set_selection_mode(gtk::SelectionMode::None);
         participants_flow.set_min_children_per_line(1);
         participants_flow.set_max_children_per_line(2);
@@ -3872,6 +4019,7 @@ mod tests {
             last_published_minute: i64::MIN,
             last_analyzed_today: date,
             collapsed_impact_groups: BTreeSet::new(),
+            current_selection_expanded: true,
             expanded_ranked_windows: BTreeMap::new(),
             expanded_ranked_tz_lists: BTreeSet::new(),
         };
@@ -4278,6 +4426,7 @@ mod tests {
             last_published_minute: i64::MIN,
             last_analyzed_today: date,
             collapsed_impact_groups: BTreeSet::new(),
+            current_selection_expanded: true,
             expanded_ranked_windows: BTreeMap::new(),
             expanded_ranked_tz_lists: BTreeSet::new(),
         };
@@ -4357,6 +4506,7 @@ mod tests {
             last_published_minute: i64::MIN,
             last_analyzed_today: date,
             collapsed_impact_groups: BTreeSet::new(),
+            current_selection_expanded: true,
             expanded_ranked_windows: BTreeMap::new(),
             expanded_ranked_tz_lists: BTreeSet::new(),
         };
@@ -4785,9 +4935,13 @@ mod tests {
         let mut stack = vec![root.clone()];
         while let Some(w) = stack.pop() {
             out.push(w.clone());
+            let mut children = Vec::new();
             let mut child = w.first_child();
             while let Some(c) = child {
                 child = c.next_sibling();
+                children.push(c);
+            }
+            for c in children.into_iter().rev() {
                 stack.push(c);
             }
         }
@@ -4910,5 +5064,169 @@ mod tests {
             .find(|b| b.has_css_class("ranked-tz-toggle"))
             .unwrap();
         assert_eq!(refreshed_toggle.label().as_deref(), Some("Show fewer"));
+    }
+
+    #[test]
+    fn left_pane_target_width_is_one_third_clamped_to_bounds() {
+        assert_eq!(left_pane_target_width(841), 280);
+        assert_eq!(left_pane_target_width(1240), 413);
+        assert_eq!(left_pane_target_width(1920), 420);
+        assert_eq!(left_pane_target_width(600), 280);
+    }
+
+    #[test]
+    fn current_selection_title_formats_rank_and_status_tags() {
+        assert_eq!(
+            current_selection_title("Fri 10:00–11:00", "85%", None, false, false, false),
+            "Selected · Fri 10:00–11:00 · 85%"
+        );
+        assert_eq!(
+            current_selection_title("Fri 10:00–11:00", "100%", Some(2), false, false, false),
+            "Selected (#2) · Fri 10:00–11:00 · 100%"
+        );
+        assert_eq!(
+            current_selection_title("Fri 10:00–11:00", "75%", None, false, true, false),
+            "Selected (Now) · Fri 10:00–11:00 · 75%"
+        );
+        assert_eq!(
+            current_selection_title("Fri 08:00–09:00", "50%", None, false, false, true),
+            "Selected (Elapsed) · Fri 08:00–09:00 · 50%"
+        );
+        assert_eq!(
+            current_selection_title("Fri 10:00–11:00", "100%", Some(1), true, false, true),
+            "Selected (Historical) · Fri 10:00–11:00 · 100%"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn current_vs_top_5_handles_ranked_unranked_empty_and_gap_selections() {
+        adw::init().unwrap();
+        let application = adw::Application::builder()
+            .application_id("io.github.samkamer.EasyTZ.CurrentVsTop5Test")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(gio::Cancellable::NONE).unwrap();
+        let mut data = Data::default();
+        data.prefs.reference = "America/New_York".into();
+        data.roster.push(Member {
+            id: "m1".into(),
+            name: "Ada".into(),
+            squad: "Core".into(),
+            city: "New York".into(),
+            tz: "America/New_York".into(),
+            email: None,
+            is_self: false,
+            hours: Hours::default(),
+        });
+        let app = App::with_data(
+            application,
+            Ok(Loaded {
+                data,
+                warning: None,
+                first_launch: false,
+            }),
+        )
+        .unwrap();
+
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = "2027-03-09".parse().unwrap();
+            state.selected_start = Some("2027-03-09T05:00:00Z".parse().unwrap());
+            state.selected_slot = None;
+        }
+        refresh(&app);
+
+        let ranked_host = app.widgets.ranked_host.upcast_ref::<gtk::Widget>();
+        let group = app
+            .widgets
+            .ranked_host
+            .first_child()
+            .and_downcast::<adw::PreferencesGroup>()
+            .unwrap();
+        assert_eq!(group.title(), "Current vs Top 5 Windows");
+
+        let expanders = || -> Vec<adw::ExpanderRow> {
+            descendants(ranked_host)
+                .into_iter()
+                .filter_map(|w| w.downcast::<adw::ExpanderRow>().ok())
+                .collect()
+        };
+        let rows = expanders();
+        assert_eq!(rows.len(), 6);
+        assert!(rows[0].has_css_class("current-selection-row"));
+        assert!(rows[0].is_expanded());
+        assert!(rows[0].title().starts_with("Selected"));
+        assert!(
+            rows[1..]
+                .iter()
+                .all(|r| !r.has_css_class("ranked-current-match") && !r.is_expanded())
+        );
+
+        let second_ranked_slot = app.state.borrow().analysis.as_ref().unwrap().ranked[1];
+        select_slot(&app, second_ranked_slot);
+        let rows = expanders();
+        assert_eq!(rows.len(), 6);
+        assert!(rows[0].has_css_class("current-selection-row"));
+        assert!(rows[0].is_expanded());
+        assert!(rows[0].title().contains("(#2)"));
+        assert!(rows[2].has_css_class("ranked-current-match"));
+        assert!(rows[2].subtitle().starts_with("Current selection"));
+        assert!(!rows[2].is_expanded());
+
+        {
+            let mut state = app.state.borrow_mut();
+            state.selected_slot = None;
+            state.selected_start = None;
+        }
+        render(&app);
+        let current_action = descendants(ranked_host)
+            .into_iter()
+            .filter(|w| w.has_css_class("current-selection-row"))
+            .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+            .next()
+            .unwrap();
+        assert_eq!(current_action.title(), "No window selected");
+
+        {
+            let mut state = app.state.borrow_mut();
+            state.date = "2027-03-14".parse().unwrap();
+            state.selected_slot = None;
+            state.selected_start = None;
+        }
+        refresh(&app);
+        let gap_idx = app
+            .state
+            .borrow()
+            .analysis
+            .as_ref()
+            .unwrap()
+            .slots
+            .iter()
+            .position(|slot| slot.meeting.is_none())
+            .unwrap();
+        select_slot(&app, gap_idx);
+        let gap_action = descendants(ranked_host)
+            .into_iter()
+            .filter(|w| w.has_css_class("current-selection-row"))
+            .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+            .next()
+            .unwrap();
+        assert!(gap_action.title().contains("Unavailable"));
+        assert!(gap_action.subtitle().unwrap().contains("DST gap"));
+
+        {
+            let mut state = app.state.borrow_mut();
+            if let Some(analysis) = state.analysis.as_mut() {
+                analysis.ranked.clear();
+            }
+        }
+        render(&app);
+        assert!(
+            descendants(ranked_host)
+                .into_iter()
+                .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+                .any(|row| row.title() == "No eligible windows")
+        );
     }
 }

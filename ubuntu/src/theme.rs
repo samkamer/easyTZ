@@ -299,6 +299,12 @@ preferencesgroup label.description {{
 .organizer-card {{
   border: 1px solid alpha(@accent_color, 0.45);
 }}
+.current-selection-row {{
+  border-left: 3px solid @accent_color;
+}}
+.ranked-current-match {{
+  background-color: alpha(@accent_color, 0.08);
+}}
 .organizer-header label.title {{
   font-size: 0.92em;
   font-weight: 700;

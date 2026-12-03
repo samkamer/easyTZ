@@ -44,7 +44,7 @@ On first launch, EasyTZ uses your system time zone as the default reference zone
    - **Reference time zone:** Search and pick the zone you want to plan in.
    - **Meeting duration:** Choose **30**, **60**, or **90 minutes**.
 3. **Pick a window:**
-   - Check **Top 5 windows** for the highest-scoring times (expand any window to see selected participants and local times grouped by time zone), click/drag directly on the **24-hour availability heatmap**, or use **Start time**, `Alt+Left` / `Alt+Right`, and **Now** (`Ctrl+T`).
+   - Check **Current vs Top 5 Windows** to compare your current selection against the highest-scoring times (expand any window to see selected participants, local times, and tier badges grouped by time zone), click/drag directly on the **24-hour availability heatmap**, or use **Start time**, `Alt+Left` / `Alt+Right`, and **Now** (`Ctrl+T`).
    - Green = **Working**, amber = **Stretch**, red/slate = **Off-Hours** (including any overlap with a teammate's local Saturday or Sunday).
 4. **Inspect teammates’ time & squad impact:** Review **Teammates’ time** for a quick name-by-name local clock and weekday check across your roster, and expand any squad under **Impact** to verify each person's local range, tier, and weekend status.
 5. **Share or schedule:**
