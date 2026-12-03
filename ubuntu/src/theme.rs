@@ -286,14 +286,19 @@ preferencesgroup label.description {{
   font-size: 0.96em;
   font-weight: 600;
 }}
-.impact-person label.title,
-.organizer-person label.title {{
-  font-size: 1.08em;
+.impact-person .person-name,
+.organizer-person .person-name {{
+  font-size: 1.04em;
   font-weight: 700;
 }}
-.impact-person label.subtitle,
-.organizer-person label.subtitle {{
-  font-size: 0.98em;
+.impact-person .person-meta,
+.organizer-person .person-meta {{
+  font-size: 0.92em;
+  opacity: 0.78;
+}}
+.impact-person .person-line2,
+.organizer-person .person-line2 {{
+  font-size: 0.94em;
   opacity: 0.88;
 }}
 .organizer-card {{
