@@ -28,7 +28,7 @@ use roster_view::{RosterChange, SettingsChange, string_expression};
 use storage::{Data, Loaded, load, save};
 
 const APP_ID: &str = "io.github.samkamer.EasyTZ";
-const OFFSET_TOOLTIP: &str = "Time difference from the selected reference time zone.";
+const OFFSET_TOOLTIP: &str = "Offset is the time difference from the selected reference time zone.";
 const MIN_WINDOW_WIDTH: i32 = 360;
 const STACKED_WIDTH: f64 = 840.0;
 const COMPACT_WIDTH: f64 = 540.0;
@@ -2180,6 +2180,32 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
     app.widgets.summary_host.append(&group);
 }
 
+fn person_line1_meta(member: &Member, view_mode: &str, pinned: bool) -> String {
+    let mut parts = Vec::new();
+    if view_mode != "squad" {
+        parts.push(member.squad.clone());
+    }
+    let city = member.city_label();
+    if city != "Not shared" {
+        parts.push(city);
+    }
+    if member.is_self && !pinned {
+        parts.push("Self".to_owned());
+    }
+    parts.join(" · ")
+}
+
+fn person_line2_text(member: &Member, impact: Option<&PersonImpact>, view_mode: &str) -> String {
+    let mut parts = Vec::new();
+    if let Some(person) = impact {
+        parts.push(person.local_range.clone());
+    }
+    if view_mode != "zone" {
+        parts.push(member.tz.replace('_', " "));
+    }
+    parts.join(" · ")
+}
+
 fn person_impact_row(
     app: &Rc<App>,
     member: &Member,
@@ -2187,49 +2213,14 @@ fn person_impact_row(
     selected: bool,
     view_mode: &str,
     has_self: bool,
-) -> adw::ActionRow {
-    let row = plain_action_row();
+) -> adw::PreferencesRow {
     let pinned = view_mode == "organizer";
+    let row = adw::PreferencesRow::builder().activatable(true).build();
     row.add_css_class(if pinned {
         "organizer-person"
     } else {
         "impact-person"
     });
-    row.set_title(&member.name);
-    if !pinned && !has_self && !member.is_self {
-        let action_label = format!(
-            "Mark {} as Self and use their reference time zone",
-            member.name
-        );
-        let organizer = gtk::Button::with_label("Me");
-        organizer.set_valign(gtk::Align::Center);
-        organizer.add_css_class("flat");
-        organizer.set_tooltip_text(Some(&action_label));
-        organizer.update_property(&[gtk::accessible::Property::Label(&action_label)]);
-        let weak = Rc::downgrade(app);
-        let id = member.id.clone();
-        organizer.connect_clicked(move |_| {
-            upgrade(&weak, |app| set_organizer(app, Some(&id)));
-        });
-        row.add_suffix(&organizer);
-    }
-    let mut details = vec![member.city_label()];
-    if member.is_self && !pinned {
-        details.push("Self".to_owned());
-    }
-    if view_mode != "zone" {
-        details.push(member.tz.replace('_', " "));
-    }
-    if view_mode != "squad" {
-        details.push(member.squad.clone());
-    }
-    let details = details.join(" · ");
-    if let Some(person) = impact {
-        row.set_subtitle(&format!("{}\n{details}", person.local_range));
-        row.set_tooltip_text(Some(OFFSET_TOOLTIP));
-    } else {
-        row.set_subtitle(&details);
-    }
 
     let check = gtk::CheckButton::new();
     check.set_valign(gtk::Align::Center);
@@ -2263,8 +2254,74 @@ fn person_impact_row(
             }
         });
     });
-    row.add_prefix(&check);
-    row.set_activatable_widget(Some(&check));
+
+    let name_label = gtk::Label::new(Some(&member.name));
+    name_label.set_xalign(0.0);
+    name_label.set_ellipsize(pango::EllipsizeMode::End);
+    name_label.set_single_line_mode(true);
+    name_label.add_css_class("person-name");
+
+    let meta_text = person_line1_meta(member, view_mode, pinned);
+    let line1 = horizontal_box(6);
+    line1.append(&name_label);
+    if !meta_text.is_empty() {
+        let meta_label = gtk::Label::new(Some(&meta_text));
+        meta_label.set_xalign(0.0);
+        meta_label.set_hexpand(true);
+        meta_label.set_width_chars(1);
+        meta_label.set_ellipsize(pango::EllipsizeMode::End);
+        meta_label.set_single_line_mode(true);
+        meta_label.add_css_class("person-meta");
+        line1.append(&meta_label);
+    }
+
+    let line2_text = person_line2_text(member, impact, view_mode);
+    let text_col = vertical_box(2);
+    text_col.set_valign(gtk::Align::Center);
+    text_col.set_hexpand(true);
+    text_col.append(&line1);
+    if !line2_text.is_empty() {
+        let line2_label = gtk::Label::new(Some(&line2_text));
+        line2_label.set_xalign(0.0);
+        line2_label.set_width_chars(1);
+        line2_label.set_ellipsize(pango::EllipsizeMode::End);
+        line2_label.set_single_line_mode(true);
+        line2_label.add_css_class("person-line2");
+        text_col.append(&line2_label);
+    }
+
+    let click = gtk::GestureClick::new();
+    let check_for_click = check.clone();
+    click.connect_released(move |_, _, _, _| {
+        check_for_click.set_active(!check_for_click.is_active());
+    });
+    text_col.add_controller(click);
+
+    let outer = horizontal_box(10);
+    outer.set_margin_top(8);
+    outer.set_margin_bottom(8);
+    outer.set_margin_start(12);
+    outer.set_margin_end(12);
+    outer.append(&check);
+    outer.append(&text_col);
+
+    if !pinned && !has_self && !member.is_self {
+        let action_label = format!(
+            "Mark {} as Self and use their reference time zone",
+            member.name
+        );
+        let organizer = gtk::Button::with_label("Me");
+        organizer.set_valign(gtk::Align::Center);
+        organizer.add_css_class("flat");
+        organizer.set_tooltip_text(Some(&action_label));
+        organizer.update_property(&[gtk::accessible::Property::Label(&action_label)]);
+        let weak = Rc::downgrade(app);
+        let id = member.id.clone();
+        organizer.connect_clicked(move |_| {
+            upgrade(&weak, |app| set_organizer(app, Some(&id)));
+        });
+        outer.append(&organizer);
+    }
 
     if let Some(person) = impact {
         let badges = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -2283,8 +2340,24 @@ fn person_impact_row(
             wknd_pill.add_css_class("tier-wknd");
             badges.append(&wknd_pill);
         }
-        row.add_suffix(&badges);
+        outer.append(&badges);
     }
+
+    let mut tooltip_parts = vec![if meta_text.is_empty() {
+        member.name.clone()
+    } else {
+        format!("{} · {meta_text}", member.name)
+    }];
+    if !line2_text.is_empty() {
+        tooltip_parts.push(line2_text.clone());
+    }
+    if impact.is_some() {
+        tooltip_parts.push(OFFSET_TOOLTIP.to_owned());
+    }
+    let full_tooltip = tooltip_parts.join("\n");
+    row.set_tooltip_text(Some(&full_tooltip));
+    row.update_property(&[gtk::accessible::Property::Label(&full_tooltip)]);
+    row.set_child(Some(&outer));
     row
 }
 
@@ -4287,18 +4360,39 @@ mod tests {
             }),
         )
         .unwrap();
-        let rows = || -> BTreeMap<String, adw::ActionRow> {
+        let rows = || -> BTreeMap<String, adw::PreferencesRow> {
             descendants(app.widgets.impact_host.upcast_ref())
                 .into_iter()
                 .filter(|widget| widget.has_css_class("impact-person"))
-                .filter_map(|widget| widget.downcast::<adw::ActionRow>().ok())
-                .map(|row| (row.title().to_string(), row))
+                .filter_map(|widget| widget.downcast::<adw::PreferencesRow>().ok())
+                .map(|row| {
+                    let name = descendants(row.upcast_ref())
+                        .into_iter()
+                        .filter(|w| w.has_css_class("person-name"))
+                        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                        .next()
+                        .unwrap()
+                        .text()
+                        .to_string();
+                    (name, row)
+                })
                 .collect()
         };
-        let check = |row: &adw::ActionRow| {
-            row.activatable_widget()
-                .and_downcast::<gtk::CheckButton>()
+        let check = |row: &adw::PreferencesRow| {
+            descendants(row.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::CheckButton>().ok())
+                .next()
                 .unwrap()
+        };
+        let line2 = |row: &adw::PreferencesRow| -> String {
+            descendants(row.upcast_ref())
+                .into_iter()
+                .filter(|w| w.has_css_class("person-line2"))
+                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                .map(|label| label.text().to_string())
+                .next()
+                .unwrap_or_default()
         };
 
         for mode in ["zone", "squad", "flat"] {
@@ -4314,7 +4408,7 @@ mod tests {
             assert_eq!(rows().len(), 2);
             assert!(check(&rows()["Alice"]).is_active());
             assert!(!check(&rows()["Bob"]).is_active());
-            assert!(rows()["Bob"].subtitle().unwrap().contains("Sun 10:00"));
+            assert!(line2(&rows()["Bob"]).contains("Sun 10:00"));
             let tz_rows: Vec<_> = descendants(app.widgets.tz_overview_host.upcast_ref())
                 .into_iter()
                 .filter(|w| w.has_css_class("tz-overview-row"))
@@ -4338,7 +4432,7 @@ mod tests {
             select_slot(&app, gap);
             assert_eq!(rows().len(), 2);
             let bob = &rows()["Bob"];
-            assert!(!bob.subtitle().unwrap().contains("Sun 10:00"));
+            assert!(!line2(bob).contains("Sun 10:00"));
             check(bob).set_active(true);
             assert!(app.state.borrow().selected.contains("bob"));
             assert!(selected_impact_meeting(&app.state.borrow()).is_none());
