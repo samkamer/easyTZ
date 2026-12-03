@@ -1,7 +1,7 @@
 mod roster;
 pub use roster::*;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use jiff::civil::{Date, DateTime, Weekday};
@@ -564,6 +564,166 @@ fn evaluate_meeting(
         totals,
         squads,
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TimeZoneParticipant {
+    pub id: String,
+    pub name: String,
+    pub display_name: String,
+    pub city: String,
+    pub squad: String,
+    pub tier: Tier,
+    pub weekend: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TimeZoneGroup {
+    pub tz: String,
+    pub offset_minutes: i32,
+    pub local_range: String,
+    pub participants: Vec<TimeZoneParticipant>,
+}
+
+pub fn meeting_timezone_groups(meeting: &Meeting) -> Vec<TimeZoneGroup> {
+    struct Entry<'a> {
+        squad: &'a str,
+        person: &'a PersonImpact,
+    }
+
+    let mut zone_cache: HashMap<&str, Option<TimeZone>> = HashMap::new();
+    let mut grouped: BTreeMap<String, (i32, i32, String, Vec<Entry<'_>>)> = BTreeMap::new();
+
+    for squad in &meeting.squads {
+        for person in &squad.members {
+            let tz_opt = zone_cache
+                .entry(person.tz.as_str())
+                .or_insert_with(|| zone(&person.tz).ok())
+                .as_ref();
+            let canonical_tz = tz_opt
+                .and_then(|tz| tz.iana_name())
+                .map(normalize_zone_name)
+                .unwrap_or_else(|| normalize_zone_name(person.tz.trim()))
+                .to_owned();
+            let (offset_seconds, offset_minutes, local_range) = match tz_opt {
+                Some(tz) => {
+                    let secs = tz.to_offset(meeting.start).seconds();
+                    (
+                        secs,
+                        secs / 60,
+                        zoned_time_range(tz, meeting.start, meeting.end, "%a %d %b"),
+                    )
+                }
+                None => (
+                    person.offset_minutes * 60,
+                    person.offset_minutes,
+                    person.local_range.clone(),
+                ),
+            };
+            grouped
+                .entry(canonical_tz)
+                .or_insert_with(|| (offset_seconds, offset_minutes, local_range, Vec::new()))
+                .3
+                .push(Entry {
+                    squad: &squad.name,
+                    person,
+                });
+        }
+    }
+
+    let mut groups: Vec<(i32, TimeZoneGroup)> = grouped
+        .into_iter()
+        .map(
+            |(tz, (offset_seconds, offset_minutes, local_range, mut entries))| {
+                entries.sort_by(|a, b| {
+                    a.person
+                        .name
+                        .to_lowercase()
+                        .cmp(&b.person.name.to_lowercase())
+                        .then_with(|| a.person.name.cmp(&b.person.name))
+                        .then_with(|| a.person.id.cmp(&b.person.id))
+                });
+                let mut name_counts: HashMap<String, usize> = HashMap::new();
+                for entry in &entries {
+                    *name_counts
+                        .entry(entry.person.name.trim().to_lowercase())
+                        .or_insert(0) += 1;
+                }
+                let mut dup_groups: HashMap<String, Vec<usize>> = HashMap::new();
+                for (idx, entry) in entries.iter().enumerate() {
+                    let key = entry.person.name.trim().to_lowercase();
+                    if name_counts.get(&key).copied().unwrap_or(0) > 1 {
+                        dup_groups.entry(key).or_default().push(idx);
+                    }
+                }
+                let mut suffixes = vec![String::new(); entries.len()];
+                for indices in dup_groups.values() {
+                    let squads: HashSet<&str> = indices.iter().map(|&i| entries[i].squad).collect();
+                    if squads.len() == indices.len() {
+                        for &i in indices {
+                            suffixes[i] = format!(" ({})", entries[i].squad);
+                        }
+                        continue;
+                    }
+                    let cities_shared = indices
+                        .iter()
+                        .all(|&i| entries[i].person.city != "Not shared");
+                    let cities: HashSet<&str> = indices
+                        .iter()
+                        .map(|&i| entries[i].person.city.as_str())
+                        .collect();
+                    if cities_shared && cities.len() == indices.len() {
+                        for &i in indices {
+                            suffixes[i] = format!(" ({})", entries[i].person.city);
+                        }
+                        continue;
+                    }
+                    let pairs: HashSet<(&str, &str)> = indices
+                        .iter()
+                        .map(|&i| (entries[i].squad, entries[i].person.city.as_str()))
+                        .collect();
+                    if pairs.len() == indices.len() {
+                        for &i in indices {
+                            if entries[i].person.city == "Not shared" {
+                                suffixes[i] = format!(" ({})", entries[i].squad);
+                            } else {
+                                suffixes[i] =
+                                    format!(" ({} · {})", entries[i].squad, entries[i].person.city);
+                            }
+                        }
+                        continue;
+                    }
+                    for &i in indices {
+                        suffixes[i] = format!(" ({})", entries[i].person.id);
+                    }
+                }
+                let participants = entries
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, entry)| TimeZoneParticipant {
+                        id: entry.person.id.clone(),
+                        name: entry.person.name.clone(),
+                        display_name: format!("{}{}", entry.person.name, suffixes[i]),
+                        city: entry.person.city.clone(),
+                        squad: entry.squad.to_owned(),
+                        tier: entry.person.tier,
+                        weekend: entry.person.weekend,
+                    })
+                    .collect();
+                (
+                    offset_seconds,
+                    TimeZoneGroup {
+                        tz,
+                        offset_minutes,
+                        local_range,
+                        participants,
+                    },
+                )
+            },
+        )
+        .collect();
+    groups.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.tz.cmp(&b.1.tz)));
+    groups.into_iter().map(|(_, group)| group).collect()
 }
 
 pub fn evaluate_slot(
@@ -2126,5 +2286,149 @@ mod tests {
         );
         assert_eq!(rows[3].name, "Broken");
         assert!(rows[3].status.is_err());
+    }
+
+    #[test]
+    fn meeting_timezone_groups_canonizes_sorts_and_disambiguates() {
+        let mut p1 = member("id-1", "Ada", "UTC", ("09:00", "18:00"), ("07:30", "21:00"));
+        p1.name = "Ada".into();
+        p1.squad = "Core".into();
+        p1.city = "London".into();
+        let mut p2 = member("id-2", "Ada", "UTC", ("09:00", "18:00"), ("07:30", "21:00"));
+        p2.name = "Ada".into();
+        p2.squad = "Ops".into();
+        p2.city = "_".into();
+        let mut p3 = member(
+            "id-3",
+            "Bob",
+            "Europe/London",
+            ("09:00", "18:00"),
+            ("07:30", "21:00"),
+        );
+        p3.name = "Bob".into();
+        p3.squad = "Core".into();
+        let mut p4 = member(
+            "id-4",
+            "Zoe",
+            "Asia/Calcutta",
+            ("09:00", "18:00"),
+            ("07:30", "21:00"),
+        );
+        p4.name = "Zoe".into();
+        p4.squad = "Core".into();
+        let mut p5 = member(
+            "id-5",
+            "Amy",
+            "Asia/Kolkata",
+            ("09:00", "18:00"),
+            ("07:30", "21:00"),
+        );
+        p5.name = "Amy".into();
+        p5.squad = "Core".into();
+        let mut p6 = member(
+            "id-6",
+            "Max",
+            "America/Denver",
+            ("09:00", "18:00"),
+            ("07:30", "21:00"),
+        );
+        p6.name = "Max".into();
+        p6.squad = "Core".into();
+        let mut p7 = member(
+            "id-7",
+            "Leo",
+            "America/Phoenix",
+            ("09:00", "18:00"),
+            ("07:30", "21:00"),
+        );
+        p7.name = "Leo".into();
+        p7.squad = "Core".into();
+
+        let members = [p1, p2, p3, p4, p5, p6, p7];
+        let utc = zone("UTC").unwrap();
+        let start = timestamp("2026-01-15T15:00:00Z");
+        let meeting = evaluate_slot(start, &utc, 60, &members).unwrap();
+        let groups = meeting_timezone_groups(&meeting);
+
+        let tz_order: Vec<&str> = groups.iter().map(|g| g.tz.as_str()).collect();
+        assert_eq!(
+            tz_order,
+            [
+                "America/Denver",
+                "America/Phoenix",
+                "Europe/London",
+                "UTC",
+                "Asia/Kolkata"
+            ]
+        );
+        assert_eq!(groups[2].local_range, "Thu 15 Jan 15:00–16:00 (UTC+00:00)");
+        assert_eq!(groups[3].local_range, "Thu 15 Jan 15:00–16:00 (UTC+00:00)");
+        assert_eq!(
+            groups[3]
+                .participants
+                .iter()
+                .map(|p| p.display_name.as_str())
+                .collect::<Vec<_>>(),
+            ["Ada (Core)", "Ada (Ops)"]
+        );
+        assert_eq!(
+            groups[4]
+                .participants
+                .iter()
+                .map(|p| p.display_name.as_str())
+                .collect::<Vec<_>>(),
+            ["Amy", "Zoe"]
+        );
+    }
+
+    #[test]
+    fn meeting_timezone_groups_handles_dst_transitions_folds_and_midnight() {
+        let ny = zone("America/New_York").unwrap();
+        let utc = zone("UTC").unwrap();
+        let m_ny = member(
+            "ny",
+            "Ada",
+            "America/New_York",
+            ("09:00", "18:00"),
+            ("07:30", "21:00"),
+        );
+        let m_utc = member("utc", "Bob", "UTC", ("09:00", "18:00"), ("07:30", "21:00"));
+
+        let spring_start = timestamp("2026-03-08T06:30:00Z");
+        let spring_meeting =
+            evaluate_slot(spring_start, &utc, 60, &[m_ny.clone(), m_utc.clone()]).unwrap();
+        let spring_groups = meeting_timezone_groups(&spring_meeting);
+        assert_eq!(
+            spring_groups[0].local_range,
+            "Sun 08 Mar 01:30 (UTC-05:00) – 03:30 (UTC-04:00)"
+        );
+        assert_eq!(
+            spring_groups[1].local_range,
+            "Sun 08 Mar 06:30–07:30 (UTC+00:00)"
+        );
+
+        let fold_early = evaluate_slot(
+            timestamp("2026-11-01T05:00:00Z"),
+            &ny,
+            30,
+            std::slice::from_ref(&m_ny),
+        )
+        .unwrap();
+        let fold_late = evaluate_slot(timestamp("2026-11-01T06:00:00Z"), &ny, 30, &[m_ny]).unwrap();
+        assert_eq!(
+            meeting_timezone_groups(&fold_early)[0].local_range,
+            "Sun 01 Nov 01:00–01:30 (UTC-04:00)"
+        );
+        assert_eq!(
+            meeting_timezone_groups(&fold_late)[0].local_range,
+            "Sun 01 Nov 01:00–01:30 (UTC-05:00)"
+        );
+
+        let midnight =
+            evaluate_slot(timestamp("2026-11-27T23:30:00Z"), &utc, 60, &[m_utc]).unwrap();
+        assert_eq!(
+            meeting_timezone_groups(&midnight)[0].local_range,
+            "Fri 27 Nov 23:30 – Sat 28 Nov 00:30 (UTC+00:00)"
+        );
     }
 }
