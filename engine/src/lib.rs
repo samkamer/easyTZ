@@ -428,6 +428,30 @@ fn local_label(tz: &TimeZone, instant: Timestamp) -> String {
     )
 }
 
+pub fn reference_time_range(reference: &TimeZone, start: Timestamp, end: Timestamp) -> String {
+    let (base, _) = hero_time_range(reference, start, end);
+    let start_off = offset_text(reference, start);
+    let end_off = offset_text(reference, end);
+    let is_fold = matches!(
+        reference
+            .to_ambiguous_timestamp(reference.to_datetime(start))
+            .offset(),
+        AmbiguousOffset::Fold { .. }
+    ) || matches!(
+        reference
+            .to_ambiguous_timestamp(reference.to_datetime(end))
+            .offset(),
+        AmbiguousOffset::Fold { .. }
+    );
+    if start_off != end_off {
+        format!("{base} ({start_off} → {end_off})")
+    } else if is_fold {
+        format!("{base} ({start_off})")
+    } else {
+        base
+    }
+}
+
 fn local_range(tz: &TimeZone, reference: &TimeZone, start: Timestamp, end: Timestamp) -> String {
     let start_dt = tz.to_datetime(start);
     let end_dt = tz.to_datetime(end);
@@ -560,7 +584,7 @@ fn evaluate_meeting(
     Ok(Meeting {
         start,
         end,
-        local_range: local_range(reference, reference, start, end),
+        local_range: reference_time_range(reference, start, end),
         totals,
         squads,
     })
@@ -1322,8 +1346,11 @@ mod tests {
         let first = slot(&spring, "01:30");
         assert_eq!(first.start, timestamp("2026-03-08T06:30:00Z"));
         assert_eq!(first.end, timestamp("2026-03-08T07:30:00Z"));
-        assert_eq!(first.local_range, "Sun 01:30–03:30 Offset +00:00");
-        assert_eq!(first.squads[0].members[0].local_range, first.local_range);
+        assert_eq!(first.local_range, "Sun 01:30–03:30 (UTC-05:00 → UTC-04:00)");
+        assert_eq!(
+            first.squads[0].members[0].local_range,
+            "Sun 01:30–03:30 Offset +00:00"
+        );
         assert_eq!(first.totals.score(), Some(0));
         let m = member(
             "A",
@@ -1346,7 +1373,7 @@ mod tests {
         assert_eq!(early.start, timestamp("2026-11-01T05:30:00Z"));
         assert_eq!(late.start, timestamp("2026-11-01T06:30:00Z"));
         assert_eq!(early.squads[0].members[0].tier, Tier::Off);
-        assert_eq!(early.local_range, "Sun 01:30–01:30 Offset +00:00");
+        assert_eq!(early.local_range, "Sun 01:30–01:30 (UTC-04:00 → UTC-05:00)");
         assert_eq!(fall.slots.len(), 50);
     }
 
@@ -1468,11 +1495,11 @@ mod tests {
         assert!(!s_1030.is_past && !s_1030.is_now);
         assert_eq!(
             s_1000.meeting.as_ref().unwrap().local_range,
-            "Fri 10:00–11:00 Offset +00:00"
+            "Fri 10:00–11:00"
         );
         assert_eq!(
             s_2330.meeting.as_ref().unwrap().local_range,
-            "Fri 23:30 – Sat 00:30 Offset +00:00"
+            "Fri 23:30 – Sat 00:30"
         );
         assert_eq!(utc_label(now), "Fri 2026-11-27 10:15 UTC");
         assert_eq!(offset_minutes(&zone("Asia/Kathmandu").unwrap(), now), 345);
@@ -1505,7 +1532,7 @@ mod tests {
         let now = timestamp("2026-11-27T15:00:01Z");
         let day = analyze(date(2026, 11, 27), &ny, 60, &members, false, now).unwrap();
         let meeting = slot(&day, "10:00");
-        assert_eq!(meeting.local_range, "Fri 10:00–11:00 Offset +00:00");
+        assert_eq!(meeting.local_range, "Fri 10:00–11:00");
         assert_eq!(meeting.start, timestamp("2026-11-27T15:00:00Z"));
         assert_eq!(meeting.end, timestamp("2026-11-27T16:00:00Z"));
         let people = &meeting.squads[0].members;
@@ -1558,7 +1585,7 @@ mod tests {
         assert_eq!(new_york.offset_label, "Offset -10:45");
 
         let midnight = slot(&day, "23:30");
-        assert_eq!(midnight.local_range, "Fri 23:30 – Sat 00:30 Offset +00:00");
+        assert_eq!(midnight.local_range, "Fri 23:30 – Sat 00:30");
         assert_eq!(
             hero_time_range(&ny, midnight.start, midnight.end),
             ("Fri 23:30 – Sat 00:30".into(), "Offset +00:00".into())
@@ -2429,6 +2456,44 @@ mod tests {
         assert_eq!(
             meeting_timezone_groups(&midnight)[0].local_range,
             "Fri 27 Nov 23:30 – Sat 28 Nov 00:30 (UTC+00:00)"
+        );
+    }
+
+    #[test]
+    fn reference_time_range_omits_redundant_offset_and_disambiguates_dst() {
+        let ny = zone("America/New_York").unwrap();
+        let ktm = zone("Asia/Kathmandu").unwrap();
+        assert_eq!(
+            reference_time_range(
+                &ktm,
+                timestamp("2026-11-27T04:15:00Z"),
+                timestamp("2026-11-27T05:15:00Z"),
+            ),
+            "Fri 10:00–11:00"
+        );
+        assert_eq!(
+            reference_time_range(
+                &ny,
+                timestamp("2026-11-01T05:00:00Z"),
+                timestamp("2026-11-01T05:30:00Z"),
+            ),
+            "Sun 01:00–01:30 (UTC-04:00)"
+        );
+        assert_eq!(
+            reference_time_range(
+                &ny,
+                timestamp("2026-11-01T06:00:00Z"),
+                timestamp("2026-11-01T06:30:00Z"),
+            ),
+            "Sun 01:00–01:30 (UTC-05:00)"
+        );
+        assert_eq!(
+            reference_time_range(
+                &ny,
+                timestamp("2026-11-01T04:30:00Z"),
+                timestamp("2026-11-01T05:30:00Z"),
+            ),
+            "Sun 00:30–01:30 (UTC-04:00)"
         );
     }
 }

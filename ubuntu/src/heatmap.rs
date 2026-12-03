@@ -222,33 +222,7 @@ impl Heatmap {
                     return false;
                 };
                 let bar = &st.bars[idx];
-                let text = if let Some(score) = bar.score {
-                    let total = bar.core + bar.stretch + bar.off;
-                    let prefix = if bar.is_now {
-                        "[Now] "
-                    } else if bar.is_past {
-                        "[Elapsed] "
-                    } else {
-                        ""
-                    };
-                    format!(
-                        "{prefix}{} — {score}% · Working {}/{total}, Stretch {}/{total}, Off-Hours {}/{total}{}",
-                        bar.local_range,
-                        bar.core,
-                        bar.stretch,
-                        bar.off,
-                        if bar.weekend > 0 {
-                            format!(", Weekend {}", bar.weekend)
-                        } else {
-                            String::new()
-                        }
-                    )
-                } else if bar.start.is_none() {
-                    format!("{} — Unavailable (DST gap)", bar.label)
-                } else {
-                    format!("{} — Unscored", bar.local_range)
-                };
-                tooltip.set_text(Some(&format!("{text}\n{}", crate::OFFSET_TOOLTIP)));
+                tooltip.set_text(Some(&bar_tooltip_text(bar)));
                 true
             }
         });
@@ -361,15 +335,10 @@ impl Heatmap {
         }
         let max_val = st.bars.len().saturating_sub(1) as f64;
         let cur_val = st.selected.unwrap_or(0) as f64;
-        let value_text = st.selected.and_then(|i| st.bars.get(i)).map(|bar| {
-            if let Some(score) = bar.score {
-                format!("{} ({score}% fairness)", bar.local_range)
-            } else if bar.start.is_none() {
-                format!("{} (unavailable DST gap)", bar.label)
-            } else {
-                format!("{} (unscored)", bar.local_range)
-            }
-        });
+        let value_text = st
+            .selected
+            .and_then(|i| st.bars.get(i))
+            .map(bar_accessible_value_text);
         let empty = st.bars.is_empty();
         drop(st);
         self.empty_label.set_visible(empty);
@@ -382,6 +351,45 @@ impl Heatmap {
             ),
         ]);
         self.area.queue_draw();
+    }
+}
+
+fn bar_tooltip_text(bar: &Bar) -> String {
+    if let Some(score) = bar.score {
+        let total = bar.core + bar.stretch + bar.off;
+        let prefix = if bar.is_now {
+            "[Now] "
+        } else if bar.is_past {
+            "[Elapsed] "
+        } else {
+            ""
+        };
+        format!(
+            "{prefix}{} — {score}% · Working {}/{total}, Stretch {}/{total}, Off-Hours {}/{total}{}",
+            bar.local_range,
+            bar.core,
+            bar.stretch,
+            bar.off,
+            if bar.weekend > 0 {
+                format!(", Weekend {}", bar.weekend)
+            } else {
+                String::new()
+            }
+        )
+    } else if bar.start.is_none() {
+        format!("{} — Unavailable (DST gap)", bar.label)
+    } else {
+        format!("{} — Unscored", bar.local_range)
+    }
+}
+
+fn bar_accessible_value_text(bar: &Bar) -> String {
+    if let Some(score) = bar.score {
+        format!("{} ({score}% fairness)", bar.local_range)
+    } else if bar.start.is_none() {
+        format!("{} (unavailable DST gap)", bar.label)
+    } else {
+        format!("{} (unscored)", bar.local_range)
     }
 }
 
@@ -730,5 +738,56 @@ mod tests {
         assert_eq!(hit_index_at(&state, 40.0, 88.0, 216.0, 96.0), None);
         assert_eq!(hit_index_at(&state, 10.0, 40.0, 216.0, 96.0), Some(0));
         assert_eq!(hit_index_at(&state, 200.0, 40.0, 216.0, 96.0), Some(3));
+    }
+
+    #[test]
+    fn tooltip_and_accessible_text_omit_redundant_offset_and_keep_dst_offsets() {
+        let mut normal = bar(
+            "10:00",
+            Some("2026-11-27T10:00:00Z"),
+            Some("2026-11-27T11:00:00Z"),
+        );
+        normal.local_range = "Fri 10:00–11:00".to_owned();
+        let tip = bar_tooltip_text(&normal);
+        assert!(tip.starts_with("Fri 10:00–11:00 — 100%"));
+        assert!(!tip.contains("Offset +00:00"));
+        assert!(!tip.contains(crate::OFFSET_TOOLTIP));
+        assert_eq!(
+            bar_accessible_value_text(&normal),
+            "Fri 10:00–11:00 (100% fairness)"
+        );
+
+        let mut fold = bar(
+            "01:00 -04:00",
+            Some("2026-11-01T05:00:00Z"),
+            Some("2026-11-01T05:30:00Z"),
+        );
+        fold.local_range = "Sun 01:00–01:30 (UTC-04:00)".to_owned();
+        assert!(bar_tooltip_text(&fold).contains("UTC-04:00"));
+        assert_eq!(
+            bar_accessible_value_text(&fold),
+            "Sun 01:00–01:30 (UTC-04:00) (100% fairness)"
+        );
+
+        let mut gap = bar("02:00", None, None);
+        gap.score = None;
+        assert_eq!(bar_tooltip_text(&gap), "02:00 — Unavailable (DST gap)");
+        assert_eq!(
+            bar_accessible_value_text(&gap),
+            "02:00 (unavailable DST gap)"
+        );
+
+        let mut unscored = bar(
+            "12:00",
+            Some("2026-11-27T12:00:00Z"),
+            Some("2026-11-27T13:00:00Z"),
+        );
+        unscored.local_range = "Fri 12:00–13:00".to_owned();
+        unscored.score = None;
+        assert_eq!(bar_tooltip_text(&unscored), "Fri 12:00–13:00 — Unscored");
+        assert_eq!(
+            bar_accessible_value_text(&unscored),
+            "Fri 12:00–13:00 (unscored)"
+        );
     }
 }
