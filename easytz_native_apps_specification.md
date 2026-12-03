@@ -53,14 +53,14 @@ The app must support adding, editing, deleting, searching, and grouping teammate
 
 ### 4.2 Participants
 
-- All teammates are selected at the start of a new session. Selection can be changed individually, by squad, or using select all, clear, and invert actions.
+- At the start of a new session, only the teammate marked `Self` is selected (falling back to all teammates when no `Self` is set). Selection can be changed individually, by squad, or using select all, clear, and invert actions.
 - Scores, participant-impact details, summaries, and calendar drafts always use only the selected participants (no whole-team scoring mode).
 - Search, grouping, sorting, and a show-selected-only filter affect visibility only. Group-selection actions must state whether they affect the full group or only visible search results.
 - With no scored participants, show an unscored state rather than a misleading `0%` score and do not recommend windows.
 
 ### 4.3 Local state
 
-Roster changes and durable preferences survive restarts, including an intentionally empty roster. Suggested durable preferences are theme, reference zone, duration, default hours, roster view, and sorting. Existing state migration and backup behavior are unchanged. Continue accepting the legacy `penalize_weekend` field in stored preferences for compatibility, but ignore its value and do not expose it as a setting. Start each new session with all attendees selected and without a stale search, display filter, date, or slot.
+Roster changes and durable preferences survive restarts, including an intentionally empty roster. Suggested durable preferences are theme, reference zone, duration, default hours, roster view, and sorting. Existing state migration and backup behavior are unchanged. Continue accepting the legacy `penalize_weekend` field in stored preferences for compatibility, but ignore its value and do not expose it as a setting. Start each new session with only `Self` selected (or all attendees when no `Self` is set) and without a stale search, display filter, date, or slot.
 
 On launch, propose the earliest valid half-hour start at or after the current instant in the reference time zone, advancing the reference date if necessary. Compare actual instants, not only wall-clock labels: during a repeated hour, a later occurrence can have an earlier displayed time. When exactly on a boundary, that boundary is eligible; seconds after it are not. A separate current-time action selects the most recent valid start at or before the current instant, including the appropriate occurrence during a fold and the preceding valid start if the nominal boundary is nonexistent. It may select a start on the previous reference date.
 
