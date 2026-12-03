@@ -32,7 +32,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It eval
   - **Current vs Top 5 Windows:** Shows a dedicated **Selected** tile above the 5 ranked recommendations (highlighting the matching ranked row as **Current selection** without auto-expanding both when in Top 5, and clearly labeling empty, elapsed, historical, or DST-gap selections); expanding any window shows selected participants grouped by IANA time zone with their local date, time range, and tier pills.
   - **Teammates’ time:** Local start time (`HH:MM`) and weekday badge for every teammate in your roster, sorted by offset then name, with zone and relative offset in hover tooltips.
   - **Selected meeting summary:** Reference start/end, calendar date, reference UTC offset (including DST transitions), UTC instant, overall score, and tier counts.
-  - **Impact by squad / zone / flat list:** Defaults to **By Squad**; most affected squads ordered first by unrounded average contribution; expandable rows list each attendee's full name, local range, tier pill, and local weekend badge.
+  - **Impact by squad / zone / flat list:** Defaults to **By Squad**; selected squads and selected time zones float to the top; **Flat List** includes an opt-in **Selected first** toggle; expandable rows list each attendee's full name, local range, tier pill, and local weekend badge.
   - **Copy summary (`Ctrl+Shift+C`):** Copies a structured plain-text summary (including squad scores, attendee local times, and weekend indicators) with clipboard status feedback.
 
 ---

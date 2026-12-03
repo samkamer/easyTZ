@@ -32,6 +32,7 @@ pub struct Prefs {
     pub background: bool,
     pub roster_view: String,
     pub flat_sort: String,
+    pub flat_selected_first: bool,
 }
 
 impl Default for Prefs {
@@ -53,6 +54,7 @@ impl Default for Prefs {
             background: false,
             roster_view: "squad".to_owned(),
             flat_sort: "local_time".to_owned(),
+            flat_selected_first: false,
         }
     }
 }
@@ -278,6 +280,7 @@ mod tests {
         assert_eq!(data.prefs.theme, "slate");
         assert!(data.prefs.indicator);
         assert!(!data.prefs.background);
+        assert!(!data.prefs.flat_selected_first);
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -441,6 +444,21 @@ mod tests {
         assert!(read_bounded(&path, 64).unwrap().is_some());
         let err = read_bounded(&path, 63).unwrap_err();
         assert!(err.contains("size limit"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn flat_selected_first_defaults_false_for_legacy_json_and_round_trips() {
+        let directory = test_dir("flat-selected-first");
+        let path = directory.join("data.json");
+        fs::write(&path, br#"{"roster":[],"prefs":{"flat_sort":"tier"}}"#).unwrap();
+        let loaded = load_from(&path).unwrap();
+        assert!(!loaded.data.prefs.flat_selected_first);
+
+        let mut updated = loaded.data;
+        updated.prefs.flat_selected_first = true;
+        save_to(&updated, &path).unwrap();
+        assert!(load_from(&path).unwrap().data.prefs.flat_selected_first);
         fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -151,6 +151,7 @@ struct App {
     calendar_dialog: RefCell<Option<glib::WeakRef<adw::Dialog>>>,
     squad_checks: RefCell<BTreeMap<String, gtk::CheckButton>>,
     focus_impact_id: RefCell<Option<String>>,
+    focus_selected_first: Cell<bool>,
     reload_css: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
@@ -220,7 +221,7 @@ impl App {
         let date = initial
             .map(|start| start.to_zoned(reference.clone()).date())
             .unwrap_or(today);
-        let selected = data.roster.iter().map(|member| member.id.clone()).collect();
+        let selected = initial_selection(&data.roster);
         let indicator_enabled = data.prefs.indicator;
         let zone_refs: Vec<&str> = reference_zones.iter().map(String::as_str).collect();
         let initial_zone_pos = reference_zones
@@ -433,6 +434,7 @@ impl App {
             calendar_dialog: RefCell::new(None),
             squad_checks: RefCell::new(BTreeMap::new()),
             focus_impact_id: RefCell::new(None),
+            focus_selected_first: Cell::new(false),
             reload_css: RefCell::new(None),
         });
         *app_weak_slot.borrow_mut() = Rc::downgrade(&app);
@@ -1065,6 +1067,14 @@ fn upgrade(app: &Weak<App>, callback: impl FnOnce(&Rc<App>)) {
 
 fn current_app() -> Option<Rc<App>> {
     INSTANCE.with(|instance| instance.borrow().clone())
+}
+
+fn initial_selection(roster: &[Member]) -> BTreeSet<String> {
+    if let Some(self_member) = roster.iter().find(|member| member.is_self) {
+        [self_member.id.clone()].into_iter().collect()
+    } else {
+        roster.iter().map(|member| member.id.clone()).collect()
+    }
 }
 
 fn squad_selection(
@@ -2382,6 +2392,30 @@ fn impact_group_row(app: &Rc<App>, state: &Planner, key: String) -> adw::Expande
     row
 }
 
+fn sort_flat_members<'a>(
+    people: &mut [&'a Member],
+    flat_sort: &str,
+    selected_first: bool,
+    is_selected: impl Fn(&Member) -> bool,
+    impact: impl Fn(&Member) -> Option<&'a PersonImpact>,
+) {
+    people.sort_by_cached_key(|member| (member.name.to_lowercase(), member.id.as_str()));
+    match flat_sort {
+        "tier" => people.sort_by_key(|member| {
+            let key = impact(member).map(|p| (std::cmp::Reverse(p.tier), p.local_minutes));
+            (key.is_none(), key)
+        }),
+        "name" => {}
+        _ => people.sort_by_key(|member| {
+            let key = impact(member).map(|p| (p.local_minutes, p.offset_minutes));
+            (key.is_none(), key)
+        }),
+    }
+    if selected_first {
+        people.sort_by_key(|member| !is_selected(member));
+    }
+}
+
 fn render_impact(app: &Rc<App>, state: &Planner) {
     let view_mode = state.data.prefs.roster_view.as_str();
     let title = wrapping_label("Teammate impact");
@@ -2462,6 +2496,36 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
             });
         });
         view_bar.append(&sort_dropdown);
+        let selected_first = gtk::CheckButton::with_label("Selected first");
+        selected_first.set_active(state.data.prefs.flat_selected_first);
+        selected_first
+            .set_tooltip_text(Some("Show selected teammates at the top of the flat list"));
+        selected_first.update_property(&[gtk::accessible::Property::Label(
+            "Show selected teammates first in flat list",
+        )]);
+        if app.focus_selected_first.take() {
+            let check_ref = selected_first.clone();
+            glib::idle_add_local_once(move || {
+                check_ref.grab_focus();
+            });
+        }
+        let weak = Rc::downgrade(app);
+        selected_first.connect_toggled(move |check| {
+            upgrade(&weak, |app| {
+                if app.updating.get() {
+                    return;
+                }
+                let next = check.is_active();
+                if app.state.borrow().data.prefs.flat_selected_first == next {
+                    return;
+                }
+                app.focus_selected_first.set(true);
+                app.state.borrow_mut().data.prefs.flat_selected_first = next;
+                persist(app);
+                refresh(app);
+            });
+        });
+        view_bar.append(&selected_first);
     }
     view_bar.set_halign(gtk::Align::End);
     let header_row = horizontal_box(12);
@@ -2594,11 +2658,12 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                 totals.weekend += usize::from(person.weekend);
             }
             let mut zones: Vec<_> = zones.into_iter().collect();
-            zones.sort_by_key(|(_, people)| {
+            zones.sort_by_key(|(tz, people)| {
+                let any_selected = people.iter().any(|member| is_selected(member));
                 let offset = people
                     .iter()
                     .find_map(|member| impact(member).map(|p| p.offset_minutes));
-                (offset.is_none(), offset)
+                (!any_selected, offset.is_none(), offset, *tz)
             });
             for (tz, mut people) in zones {
                 people.sort_by_key(|member| {
@@ -2627,17 +2692,13 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
             }
         }
         "flat" => {
-            match state.data.prefs.flat_sort.as_str() {
-                "tier" => people.sort_by_key(|member| {
-                    let key = impact(member).map(|p| (std::cmp::Reverse(p.tier), p.local_minutes));
-                    (key.is_none(), key)
-                }),
-                "name" => {}
-                _ => people.sort_by_key(|member| {
-                    let key = impact(member).map(|p| (p.local_minutes, p.offset_minutes));
-                    (key.is_none(), key)
-                }),
-            }
+            sort_flat_members(
+                &mut people,
+                &state.data.prefs.flat_sort,
+                state.data.prefs.flat_selected_first,
+                is_selected,
+                impact,
+            );
             for member in people {
                 roster_list.append(&member_row(member));
             }
@@ -3943,6 +4004,29 @@ fn install_actions(app: &Rc<App>) {
 mod tests {
     use super::*;
     use easytz_engine::Hours;
+
+    #[test]
+    fn initial_selection_picks_only_self_or_falls_back_to_all() {
+        let member = |id: &str, is_self| Member {
+            id: id.into(),
+            name: id.into(),
+            squad: "Core".into(),
+            city: "_".into(),
+            tz: "UTC".into(),
+            email: None,
+            is_self,
+            hours: Hours::default(),
+        };
+        assert!(initial_selection(&[]).is_empty());
+        assert_eq!(
+            initial_selection(&[member("a", false), member("b", false)]),
+            ["a", "b"].into_iter().map(str::to_owned).collect()
+        );
+        assert_eq!(
+            initial_selection(&[member("a", false), member("me", true), member("b", false)]),
+            ["me"].into_iter().map(str::to_owned).collect()
+        );
+    }
 
     #[test]
     fn squad_selection_isolates_with_self_and_allows_manual_self_exclusion() {
@@ -5321,5 +5405,182 @@ mod tests {
                 .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
                 .any(|row| row.title() == "No eligible windows")
         );
+    }
+
+    #[test]
+    fn sort_flat_members_partitions_selected_and_preserves_secondary_sort() {
+        let m = |id: &str, name: &str| Member {
+            id: id.into(),
+            name: name.into(),
+            squad: "Core".into(),
+            city: "_".into(),
+            tz: "UTC".into(),
+            email: None,
+            is_self: false,
+            hours: Hours::default(),
+        };
+        let p = |id: &str, name: &str, tier: Tier, local_minutes: u16, offset_minutes: i32| {
+            PersonImpact {
+                id: id.into(),
+                name: name.into(),
+                city: "Not shared".into(),
+                tz: "UTC".into(),
+                offset_minutes,
+                offset_label: "Offset +00:00".into(),
+                local_minutes,
+                local_range: "Fri 09:00–10:00 Offset +00:00".into(),
+                tier,
+                weekend: false,
+            }
+        };
+        let a = m("1", "Ada");
+        let b = m("2", "Bob");
+        let c = m("3", "Cam");
+        let d = m("4", "Dan");
+        let impacts: BTreeMap<&str, PersonImpact> = [
+            ("1", p("1", "Ada", Tier::Off, 600, 0)),
+            ("2", p("2", "Bob", Tier::Core, 540, 0)),
+            ("3", p("3", "Cam", Tier::Stretch, 480, 0)),
+            ("4", p("4", "Dan", Tier::Core, 660, 0)),
+        ]
+        .into_iter()
+        .collect();
+        let selected: BTreeSet<&str> = ["1", "4"].into_iter().collect();
+        let names =
+            |list: &[&Member]| -> Vec<String> { list.iter().map(|m| m.name.clone()).collect() };
+
+        for (mode, off_expected, on_expected) in [
+            (
+                "local_time",
+                ["Cam", "Bob", "Ada", "Dan"],
+                ["Ada", "Dan", "Cam", "Bob"],
+            ),
+            (
+                "tier",
+                ["Ada", "Cam", "Bob", "Dan"],
+                ["Ada", "Dan", "Cam", "Bob"],
+            ),
+            (
+                "name",
+                ["Ada", "Bob", "Cam", "Dan"],
+                ["Ada", "Dan", "Bob", "Cam"],
+            ),
+        ] {
+            let mut list = vec![&d, &c, &b, &a];
+            sort_flat_members(
+                &mut list,
+                mode,
+                false,
+                |member| selected.contains(member.id.as_str()),
+                |member| impacts.get(member.id.as_str()),
+            );
+            assert_eq!(names(&list), off_expected, "mode={mode} off");
+
+            sort_flat_members(
+                &mut list,
+                mode,
+                true,
+                |member| selected.contains(member.id.as_str()),
+                |member| impacts.get(member.id.as_str()),
+            );
+            assert_eq!(names(&list), on_expected, "mode={mode} on");
+        }
+
+        let mut no_impact = vec![&d, &c, &b, &a];
+        sort_flat_members(
+            &mut no_impact,
+            "local_time",
+            true,
+            |member| selected.contains(member.id.as_str()),
+            |_| None,
+        );
+        assert_eq!(names(&no_impact), ["Ada", "Dan", "Bob", "Cam"]);
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn selected_first_flat_list_and_by_zone_float_selected_groups() {
+        adw::init().unwrap();
+        let application = adw::Application::builder()
+            .application_id("io.github.samkamer.EasyTZ.SelectedFirstTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(gio::Cancellable::NONE).unwrap();
+        let mut data = Data::default();
+        data.prefs.reference = "UTC".into();
+        data.prefs.roster_view = "zone".into();
+        data.prefs.flat_sort = "name".into();
+        data.roster = vec![
+            Member {
+                id: "ny".into(),
+                name: "Ada".into(),
+                squad: "Core".into(),
+                city: "_".into(),
+                tz: "America/New_York".into(),
+                email: None,
+                is_self: false,
+                hours: Hours::default(),
+            },
+            Member {
+                id: "tok".into(),
+                name: "Zoe".into(),
+                squad: "Core".into(),
+                city: "_".into(),
+                tz: "Asia/Tokyo".into(),
+                email: None,
+                is_self: false,
+                hours: Hours::default(),
+            },
+        ];
+        let app = App::with_data(
+            application,
+            Ok(Loaded {
+                data,
+                warning: None,
+                first_launch: false,
+            }),
+        )
+        .unwrap();
+        {
+            let mut state = app.state.borrow_mut();
+            state.selected.clear();
+            state.selected.insert("tok".into());
+        }
+        refresh(&app);
+
+        let impact_host = app.widgets.impact_host.upcast_ref::<gtk::Widget>();
+        let zone_titles: Vec<String> = descendants(impact_host)
+            .into_iter()
+            .filter(|w| w.has_css_class("impact-group-row"))
+            .filter_map(|w| w.downcast::<adw::ExpanderRow>().ok())
+            .map(|r| r.title().to_string())
+            .collect();
+        assert!(zone_titles[0].starts_with("Asia/Tokyo"));
+        assert!(zone_titles[1].starts_with("America/New York"));
+
+        {
+            let mut state = app.state.borrow_mut();
+            state.data.prefs.roster_view = "flat".into();
+        }
+        refresh(&app);
+        let flat_names = || -> Vec<String> {
+            descendants(impact_host)
+                .into_iter()
+                .filter(|w| w.has_css_class("person-name"))
+                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                .map(|l| l.text().to_string())
+                .collect()
+        };
+        assert_eq!(flat_names(), ["Ada", "Zoe"]);
+
+        let toggle = descendants(impact_host)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::CheckButton>().ok())
+            .find(|b| b.label().as_deref() == Some("Selected first"))
+            .unwrap();
+        assert!(!toggle.is_active());
+        toggle.set_active(true);
+        assert_eq!(flat_names(), ["Zoe", "Ada"]);
+        assert!(app.state.borrow().data.prefs.flat_selected_first);
     }
 }
