@@ -1020,16 +1020,14 @@ mod tests {
         copy_guest_emails_with_delay("ada@example.org", &status, Duration::from_millis(60));
         clipboard.set_text("user notes");
         let _ = pump_until(Duration::from_millis(120), || false);
-        let read_result = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let read_slot = read_result.clone();
-        clipboard.read_text_async(gio::Cancellable::NONE, move |res| {
-            *read_slot.borrow_mut() = Some(res.ok().flatten());
-        });
-        assert!(pump_until(Duration::from_secs(2), || {
-            read_result.borrow().is_some()
-        }));
+        assert!(clipboard.is_local());
+        let content = clipboard.content().expect("changed clipboard preserved");
         assert_eq!(
-            read_result.borrow().as_ref().and_then(|v| v.as_deref()),
+            content
+                .value(String::static_type())
+                .ok()
+                .and_then(|value| value.get::<String>().ok())
+                .as_deref(),
             Some("user notes")
         );
         assert_eq!(status.text(), GUEST_EMAILS_COPIED);
