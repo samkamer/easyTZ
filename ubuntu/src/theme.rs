@@ -125,8 +125,10 @@ pub fn stylesheet(theme: &str, dark: bool, high_contrast: bool) -> String {
     let off_swatch = css_rgba(p.off_bar);
     let bw = p.border_width;
     let dim = p.dim_opacity;
+    let supports_css_vars = adw::major_version() > 1 || adw::minor_version() >= 6;
     let slate_css = if slate {
-        "
+        let vars = if supports_css_vars {
+            "
 window.theme-slate,
 dialog.theme-slate {
   --window-bg-color: #0b0f17;
@@ -145,93 +147,115 @@ dialog.theme-slate {
   --accent-bg-color: #38bdf8;
   --accent-fg-color: #06101c;
   --accent-color: #38bdf8;
+}"
+        } else {
+            ""
+        };
+        let mut css = format!(
+            "@define-color window_bg_color #0b0f17;
+@define-color window_fg_color #f1f5f9;
+@define-color view_bg_color #111827;
+@define-color view_fg_color #f1f5f9;
+@define-color headerbar_bg_color #111827;
+@define-color headerbar_fg_color #f1f5f9;
+@define-color headerbar_border_color #263248;
+@define-color card_bg_color #111827;
+@define-color card_fg_color #f1f5f9;
+@define-color popover_bg_color #1a2333;
+@define-color popover_fg_color #f1f5f9;
+@define-color dialog_bg_color #111827;
+@define-color dialog_fg_color #f1f5f9;
+@define-color accent_bg_color #38bdf8;
+@define-color accent_fg_color #06101c;
+@define-color accent_color #38bdf8;
+{vars}
+window.theme-slate,
+dialog.theme-slate {{
   background-color: #0b0f17;
   color: #f1f5f9;
-}
-.theme-slate headerbar {
+}}
+.theme-slate headerbar {{
   background-color: #111827;
   border-bottom: 1px solid #263248;
-}
+}}
 .theme-slate expanderrow list.nested,
-.theme-slate expanderrow .header {
+.theme-slate expanderrow .header {{
   background-color: #111827;
-}
+}}
 .theme-slate .hero-time-big,
 .theme-slate .qm-axis-day,
-.theme-slate .organizer-header label.title {
+.theme-slate .organizer-header label.title {{
   color: #38bdf8;
-}
-.theme-slate switch:checked {
+}}
+.theme-slate switch:checked {{
   background-color: #38bdf8;
-}
+}}
 .theme-slate .card,
 .theme-slate boxedlist,
-.theme-slate list.boxed-list {
+.theme-slate list.boxed-list {{
   background-color: #111827;
   border-color: #263248;
-}
-.theme-slate list.boxed-list.organizer-card {
+}}
+.theme-slate list.boxed-list.organizer-card {{
   border-color: rgba(56, 189, 248, 0.45);
-}
-.theme-slate .participants-panel {
+}}
+.theme-slate .participants-panel {{
   background-color: #1a2333;
   border: 1px solid #263248;
-}
-.theme-slate .metric-tile {
+}}
+.theme-slate .metric-tile {{
   background-color: #1a2333;
   border-color: #263248;
-}
-.theme-slate .metric-tile.metric-core {
+}}
+.theme-slate .metric-tile.metric-core {{
   background-color: {working_bg};
   border-color: {working_border};
-}
-.theme-slate .metric-tile.metric-stretch {
+}}
+.theme-slate .metric-tile.metric-stretch {{
   background-color: {stretch_bg};
   border-color: {stretch_border};
-}
-.theme-slate .metric-tile.metric-off {
+}}
+.theme-slate .metric-tile.metric-off {{
   background-color: {off_bg};
   border-color: {off_border};
-}
-.theme-slate .privacy-footer {
+}}
+.theme-slate .privacy-footer {{
   background-color: #1a2333;
   border-color: #263248;
-}
-.theme-slate button.suggested-action {
+}}
+.theme-slate button.suggested-action {{
   background-color: #38bdf8;
   color: #06101c;
-}
-.theme-slate button.suggested-action:hover {
+}}
+.theme-slate button.suggested-action:hover {{
   background-color: #0ea5e9;
-}
+}}
 .theme-slate windowcontrols button:hover,
 .theme-slate headerbar button:hover,
-.theme-slate .linked button:checked {
+.theme-slate .linked button:checked {{
   background-color: #243046;
-}
+}}
 .theme-slate dropdown > popover > contents,
-.theme-slate popover > contents {
+.theme-slate popover > contents {{
   background-color: #1a2333;
   color: #f1f5f9;
   border: 1px solid #374766;
-}
-.theme-slate checkbutton check:checked {
+}}
+.theme-slate checkbutton check:checked {{
   background-color: #38bdf8;
   border-color: #38bdf8;
   color: #06101c;
-}
-"
-    } else {
-        ""
-    };
-    let slate_css = if slate {
-        slate_css
-            .replace("{working_bg}", p.working_bg)
-            .replace("{working_border}", p.working_border)
-            .replace("{stretch_bg}", p.stretch_bg)
-            .replace("{stretch_border}", p.stretch_border)
-            .replace("{off_bg}", p.off_bg)
-            .replace("{off_border}", p.off_border)
+}}
+",
+            working_bg = p.working_bg,
+            working_border = p.working_border,
+            stretch_bg = p.stretch_bg,
+            stretch_border = p.stretch_border,
+            off_bg = p.off_bg,
+            off_border = p.off_border,
+        );
+        css.shrink_to_fit();
+        css
     } else {
         String::new()
     };

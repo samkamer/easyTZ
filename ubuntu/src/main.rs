@@ -476,6 +476,8 @@ impl App {
         top_header.append(&top_title);
         let top_actions = horizontal_box(8);
         top_actions.set_valign(gtk::Align::Center);
+        quick_meeting_button.set_can_shrink(true);
+        quick_button.set_can_shrink(true);
         top_actions.append(quick_meeting_button);
         top_actions.append(quick_button);
         top_header.append(&top_actions);
@@ -533,11 +535,23 @@ impl App {
         heatmap_title.set_hexpand(true);
         heatmap_title.set_xalign(0.0);
         heatmap_header.append(&heatmap_title);
-        let legend = horizontal_box(10);
-        legend.append(&legend_item("swatch-core", "Working"));
-        legend.append(&legend_item("swatch-stretch", "Stretch"));
-        legend.append(&legend_item("swatch-off", "Off-Hours"));
-        legend.append(&legend_item("swatch-gap", "DST gap"));
+        let legend = gtk::FlowBox::new();
+        legend.set_selection_mode(gtk::SelectionMode::None);
+        legend.set_min_children_per_line(2);
+        legend.set_max_children_per_line(4);
+        legend.set_column_spacing(10);
+        legend.set_row_spacing(4);
+        for item in [
+            legend_item("swatch-core", "Working"),
+            legend_item("swatch-stretch", "Stretch"),
+            legend_item("swatch-off", "Off-Hours"),
+            legend_item("swatch-gap", "DST gap"),
+        ] {
+            legend.insert(&item, -1);
+            if let Some(child) = legend.last_child() {
+                child.set_focusable(false);
+            }
+        }
         heatmap_header.append(&legend);
 
         let participants_panel = vertical_box(8);
@@ -555,11 +569,13 @@ impl App {
             ("Invert", invert_selection as fn(&Rc<App>)),
         ] {
             let button = gtk::Button::with_label(label);
+            button.set_can_shrink(true);
             let weak = Rc::downgrade(self);
             button.connect_clicked(move |_| upgrade(&weak, callback));
             self.widgets.selection_actions.append(&button);
         }
         let manage_button = gtk::Button::with_label("Manage roster");
+        manage_button.set_can_shrink(true);
         let weak = Rc::downgrade(self);
         manage_button.connect_clicked(move |_| upgrade(&weak, open_roster));
         let participant_buttons = horizontal_box(8);
@@ -2046,11 +2062,13 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
     actions.set_halign(gtk::Align::End);
     let enabled = selected_action_meeting(state).is_some();
     let copy = gtk::Button::with_label("Copy summary");
+    copy.set_can_shrink(true);
     copy.set_sensitive(enabled);
     let weak = Rc::downgrade(app);
     copy.connect_clicked(move |_| upgrade(&weak, copy_summary));
     actions.append(&copy);
     let schedule = gtk::Button::with_label("Schedule meeting");
+    schedule.set_can_shrink(true);
     schedule.add_css_class("suggested-action");
     schedule.set_sensitive(enabled);
     schedule.set_tooltip_text(Some("Review a draft to open in Google Calendar"));
