@@ -1001,7 +1001,8 @@ mod tests {
         }
 
         adw::init().unwrap();
-        let clipboard = gdk::Display::default().unwrap().clipboard();
+        let display = gdk::Display::default().unwrap();
+        let clipboard = display.clipboard();
         let status = wrapping_label("");
 
         copy_guest_emails_with_delay(
@@ -1016,10 +1017,14 @@ mod tests {
             clipboard.content().is_none()
         }));
         assert_eq!(status.text(), GUEST_EMAILS_CLEARED);
+        display.sync();
+        let _ = pump_until(Duration::from_millis(20), || false);
 
-        copy_guest_emails_with_delay("ada@example.org", &status, Duration::from_millis(60));
+        copy_guest_emails_with_delay("ada@example.org", &status, Duration::from_millis(80));
+        display.sync();
+        let _ = pump_until(Duration::from_millis(20), || false);
         clipboard.set_text("user notes");
-        let _ = pump_until(Duration::from_millis(120), || false);
+        let _ = pump_until(Duration::from_millis(140), || false);
         assert!(clipboard.is_local());
         let content = clipboard.content().expect("changed clipboard preserved");
         assert_eq!(
