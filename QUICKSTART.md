@@ -38,7 +38,7 @@ On first launch, EasyTZ uses your system time zone as the default reference zone
 
 ## 3. Plan a Team Meeting
 
-1. **Choose who attends:** Use the squad checkboxes in the main window (or **Select all**, **Clear**, **Invert**, or **Manage roster**) to select participants.
+1. **Choose who attends:** On startup, only your **Self** teammate is selected (or everyone if no Self is set). Use the squad checkboxes in the main window (or **Select all**, **Clear**, **Invert**, or **Manage roster**) to change the selection. In **By Time Zone**, time zones with selected teammates float to the top; in **Flat List**, enable **Selected first** to float selected teammates first while preserving the active sort.
 2. **Set meeting parameters:**
    - **Target meeting date:** Use `<` / `>` or click the date button (e.g., `Sun 29 Nov 2026`) to pick today or a future date from the calendar.
    - **Reference time zone:** Search and pick the zone you want to plan in.
@@ -46,7 +46,7 @@ On first launch, EasyTZ uses your system time zone as the default reference zone
 3. **Pick a window:**
    - Check **Current vs Top 5 Windows** to compare your current selection against the highest-scoring times (expand any window to see selected participants, local times, and tier badges grouped by time zone), click/drag directly on the **24-hour availability heatmap**, or use **Start time**, `Alt+Left` / `Alt+Right`, and **Now** (`Ctrl+T`).
    - Green = **Working**, amber = **Stretch**, red/slate = **Off-Hours** (including any overlap with a teammate's local Saturday or Sunday).
-4. **Inspect teammates’ time & squad impact:** Review **Teammates’ time** for a quick name-by-name local clock and weekday check across your roster, and expand any squad under **Impact** to verify each person's local range, tier, and weekend status.
+4. **Inspect teammates’ time & impact:** Review **Teammates’ time** for a quick name-by-name local clock and weekday check across your roster, and expand any squad or time zone under **Impact** to verify each person's local range and tier badge (**Working** / **Stretch** / **Off-Hours** / **Weekend**).
 5. **Share or schedule:**
    - Click **Copy summary** (`Ctrl+Shift+C`) to copy a formatted breakdown to your clipboard.
    - Click **Schedule meeting** to preview the event title, exact reference-zone time, and optional guest emails before opening a draft in Google Calendar. Note that **Copy guest emails** automatically clears the clipboard after 60 seconds if unchanged, though desktop clipboard managers may retain copied entries in their history.
