@@ -778,7 +778,7 @@ fn show_member_editor(
         .active(member.is_self)
         .build();
     let (calendar_group, email, remove_email) = calendar_email_controls(member.email.is_some());
-    let zones = crate::zone_list_with(&member.tz);
+    let zones = crate::state::zone_list_with(&member.tz);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let zone_model = gtk::StringList::new(&zone_refs);
     let selected_zone = zones
@@ -1428,7 +1428,7 @@ pub fn show_settings(
         .description("Changes apply immediately and are saved locally with the roster.")
         .build();
     page.add(&planning);
-    let zones = crate::zone_list_with(&data.prefs.reference);
+    let zones = crate::state::zone_list_with(&data.prefs.reference);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference = adw::ComboRow::builder()
         .title("Reference time zone")

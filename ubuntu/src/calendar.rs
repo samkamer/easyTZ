@@ -5,7 +5,7 @@ use easytz_engine::{Meeting, Member, validate_email};
 use gtk::{gdk, gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{horizontal_box, vertical_box, wrapping_label};
+use crate::widgets::{horizontal_box, vertical_box, wrapping_label};
 
 const CALENDAR_DRAFT: &str = "https://calendar.google.com/calendar/render?action=TEMPLATE";
 const MAX_DRAFT_URL_BYTES: usize = 2000;

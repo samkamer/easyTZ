@@ -16,7 +16,7 @@ use jiff::{
 
 use crate::roster_view::string_expression;
 use crate::theme::{self, Rgba};
-use crate::{
+use crate::widgets::{
     compact_dropdown, control_box, horizontal_box, legend_item, max_width_breakpoint, stack_at,
     vertical_box, wrapping_label,
 };
@@ -1958,7 +1958,7 @@ fn build(
             "UTC".to_owned(),
         ),
     };
-    let zones = crate::zone_list_with(&reference_name);
+    let zones = crate::state::zone_list_with(&reference_name);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference_index = zones
         .iter()
