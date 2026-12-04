@@ -970,7 +970,7 @@ fn show_member_editor(
     dialog.present(Some(parent));
 }
 
-const MAX_IMPORT_BYTES: usize = 10 * 1024 * 1024;
+const MAX_IMPORT_BYTES: usize = easytz_engine::MAX_EXPORT_BYTES;
 
 fn read_bounded_stream(
     stream: &impl IsA<gio::InputStream>,

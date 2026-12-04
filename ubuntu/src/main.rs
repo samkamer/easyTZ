@@ -4402,13 +4402,16 @@ mod tests {
         app.widgets.window.set_visible(false);
         app.widgets.window.set_default_size(1240, 650);
         app.widgets.window.present();
-        settle_layout();
+        let left_pane = app.widgets.ranked_host.parent().unwrap();
+        assert!(wait_until(Duration::from_secs(5), || {
+            title_row.orientation() == gtk::Orientation::Horizontal
+                && app.widgets.summary_host.parent().as_ref() == Some(&left_pane)
+        }));
         assert_eq!(title_row.orientation(), gtk::Orientation::Horizontal);
         let actions = actions();
         assert_eq!(actions.orientation(), gtk::Orientation::Horizontal);
         let (copy, schedule) = buttons();
         assert!(copy.is_sensitive() && schedule.is_sensitive());
-        let left_pane = app.widgets.ranked_host.parent().unwrap();
         assert_eq!(app.widgets.summary_host.parent().as_ref(), Some(&left_pane));
         assert_eq!(
             app.widgets.summary_host.next_sibling().as_ref(),
@@ -4936,6 +4939,21 @@ mod tests {
         }
     }
 
+    fn wait_until(timeout: Duration, predicate: impl Fn() -> bool) -> bool {
+        let context = glib::MainContext::default();
+        let until = std::time::Instant::now() + timeout;
+        loop {
+            while context.iteration(false) {}
+            if predicate() {
+                return true;
+            }
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     #[ignore = "requires a graphical GTK session"]
     fn planner_gtk_smoke() {
@@ -5072,11 +5090,9 @@ mod tests {
         widgets.window.set_visible(false);
         widgets.window.set_default_size(1240, 650);
         widgets.window.present();
-        settle_layout();
-        assert_eq!(
-            widgets.workspace.orientation(),
-            gtk::Orientation::Horizontal
-        );
+        assert!(wait_until(Duration::from_secs(5), || {
+            widgets.workspace.orientation() == gtk::Orientation::Horizontal
+        }));
     }
 
     #[test]

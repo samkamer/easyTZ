@@ -112,7 +112,11 @@ fn read_bounded(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, String> 
 }
 
 fn load_from(path: &Path) -> Result<Loaded, String> {
-    let Some(bytes) = read_bounded(path, MAX_DATA_BYTES)? else {
+    load_from_with_limit(path, MAX_DATA_BYTES)
+}
+
+fn load_from_with_limit(path: &Path, max_bytes: u64) -> Result<Loaded, String> {
+    let Some(bytes) = read_bounded(path, max_bytes)? else {
         return Ok(Loaded {
             data: Data::default(),
             warning: None,
@@ -142,10 +146,14 @@ fn load_from(path: &Path) -> Result<Loaded, String> {
 }
 
 fn save_to(data: &Data, path: &Path) -> Result<(), String> {
+    save_to_with_limit(data, path, MAX_DATA_BYTES)
+}
+
+fn save_to_with_limit(data: &Data, path: &Path, max_bytes: u64) -> Result<(), String> {
     validate(data)?;
     let bytes = serde_json::to_vec_pretty(data)
         .map_err(|error| format!("Cannot serialize EasyTZ data: {error}"))?;
-    if bytes.len() as u64 > MAX_DATA_BYTES {
+    if bytes.len() as u64 > max_bytes {
         return Err("The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates".to_owned());
     }
     let parent = path
@@ -412,27 +420,33 @@ mod tests {
             hours: Hours::default(),
         });
         let baseline = serde_json::to_vec_pretty(&data).unwrap().len();
-        let city_len = MAX_DATA_BYTES as usize - baseline;
+        let city_len = 20;
         data.roster[0].city = "a".repeat(city_len);
-        save_to(&data, &path).unwrap();
-        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_DATA_BYTES);
-        assert_eq!(load_from(&path).unwrap().data, data);
+        let boundary = (baseline + city_len) as u64;
+        save_to_with_limit(&data, &path, boundary).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().len(), boundary);
+        assert_eq!(load_from_with_limit(&path, boundary).unwrap().data, data);
 
         data.roster[0].city.push('b');
         assert_eq!(
-            save_to(&data, &path).unwrap_err(),
+            save_to_with_limit(&data, &path, boundary).unwrap_err(),
             "The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates"
         );
-        let loaded = load_from(&path).unwrap();
+        let loaded = load_from_with_limit(&path, boundary).unwrap();
         assert_eq!(loaded.data.roster[0].city.len(), city_len);
-        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_DATA_BYTES);
+        assert_eq!(fs::metadata(&path).unwrap().len(), boundary);
         OpenOptions::new()
             .append(true)
             .open(&path)
             .unwrap()
             .write_all(b" ")
             .unwrap();
-        assert!(load_from(&path).err().unwrap().contains("25 MiB"));
+        assert!(
+            load_from_with_limit(&path, boundary)
+                .err()
+                .unwrap()
+                .contains("25 MiB")
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
