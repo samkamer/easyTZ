@@ -1019,9 +1019,12 @@ mod tests {
 
         copy_guest_emails_with_delay("ada@example.org", &status, Duration::from_millis(60));
         clipboard.set_text("user notes");
-        let user_provider = clipboard.content().unwrap();
         let _ = pump_until(Duration::from_millis(120), || false);
-        assert_eq!(clipboard.content().as_ref(), Some(&user_provider));
+        let text = glib::MainContext::default()
+            .block_on(clipboard.read_text_future())
+            .ok()
+            .flatten();
+        assert_eq!(text.as_deref(), Some("user notes"));
         assert_eq!(status.text(), GUEST_EMAILS_COPIED);
         let _ = clipboard.set_content(gdk::ContentProvider::NONE);
     }
