@@ -8,6 +8,12 @@ use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer, Serialize};
 
 const ROSTER_VERSION: u32 = 1;
+pub const MAX_ROSTER_MEMBERS: usize = 500;
+pub const MAX_ID_LEN: usize = 64;
+pub const MAX_NAME_LEN: usize = 120;
+pub const MAX_SQUAD_LEN: usize = 80;
+pub const MAX_CITY_LEN: usize = 120;
+pub const MAX_EXPORT_BYTES: usize = 10 * 1024 * 1024;
 static LEGACY_ID_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn default_squad() -> String {
@@ -76,11 +82,11 @@ impl Default for Hours {
 
 impl Member {
     pub fn validate(&self) -> Result<(), String> {
-        validate_text("id", &self.id, true)?;
-        validate_text("name", &self.name, true)?;
-        validate_text("squad", &self.squad, true)?;
-        validate_text("city", &self.city, false)?;
-        validate_text("tz", &self.tz, true)?;
+        validate_text("id", &self.id, true, MAX_ID_LEN)?;
+        validate_text("name", &self.name, true, MAX_NAME_LEN)?;
+        validate_text("squad", &self.squad, true, MAX_SQUAD_LEN)?;
+        validate_text("city", &self.city, false, MAX_CITY_LEN)?;
+        validate_text("tz", &self.tz, true, 64)?;
         if let Some(email) = &self.email {
             validate_email(email).map_err(|err| format!("email: {err}"))?;
         }
@@ -172,17 +178,26 @@ pub(crate) fn parse_minutes(input: &str) -> Result<u16, String> {
     ))
 }
 
-fn validate_text(field: &str, value: &str, required: bool) -> Result<(), String> {
+fn validate_text(field: &str, value: &str, required: bool, max_chars: usize) -> Result<(), String> {
     if value.chars().any(char::is_control) {
         return Err(format!("{field} must not contain control characters"));
     }
     if required && value.trim().is_empty() {
         return Err(format!("{field} must not be blank"));
     }
+    if value.chars().take(max_chars + 1).count() > max_chars {
+        return Err(format!("{field} must be at most {max_chars} characters"));
+    }
     Ok(())
 }
 
 pub fn validate_roster(members: &[Member]) -> Result<(), String> {
+    if members.len() > MAX_ROSTER_MEMBERS {
+        return Err(format!(
+            "Roster has {} teammates, exceeding the maximum of {MAX_ROSTER_MEMBERS}",
+            members.len()
+        ));
+    }
     let mut ids = HashSet::with_capacity(members.len());
     let mut saw_self = false;
     for (index, member) in members.iter().enumerate() {
@@ -335,6 +350,13 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
         }
     };
 
+    if rows.len() > MAX_ROSTER_MEMBERS {
+        return Err(format!(
+            "Import has {} teammates, exceeding the maximum of {MAX_ROSTER_MEMBERS}",
+            rows.len()
+        ));
+    }
+
     let mut ids = HashSet::with_capacity(rows.len());
     for Object(row) in &rows {
         if let Field::Present(id) = &row.id {
@@ -470,6 +492,14 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
 }
 
 pub fn export_roster(members: &[Member], defaults: &Hours) -> Result<Vec<u8>, String> {
+    export_roster_with_limit(members, defaults, MAX_EXPORT_BYTES)
+}
+
+pub fn export_roster_with_limit(
+    members: &[Member],
+    defaults: &Hours,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Export<'a> {
@@ -482,12 +512,19 @@ pub fn export_roster(members: &[Member], defaults: &Hours) -> Result<Vec<u8>, St
     defaults
         .validate()
         .map_err(|err| format!("defaultHours: {err}"))?;
-    serde_json::to_vec_pretty(&Export {
+    let bytes = serde_json::to_vec_pretty(&Export {
         version: ROSTER_VERSION,
         roster: members,
         default_hours: defaults,
     })
-    .map_err(|err| format!("Could not serialize roster: {err}"))
+    .map_err(|err| format!("Could not serialize roster: {err}"))?;
+    if bytes.len() > max_bytes {
+        return Err(format!(
+            "Exported roster exceeds the 10 MiB import/export limit ({} bytes); export a smaller subset of teammates",
+            bytes.len()
+        ));
+    }
+    Ok(bytes)
 }
 
 #[derive(Debug)]
@@ -534,6 +571,8 @@ pub fn plan_merge_with_clears(
             .push(index);
     }
 
+    let cleared_emails: HashSet<&str> = cleared_emails.iter().map(|id| id.trim()).collect();
+    let cleared_self: HashSet<&str> = cleared_self.iter().map(|id| id.trim()).collect();
     let mut roster = current.to_vec();
     let mut added = Vec::new();
     let mut added_names = HashSet::new();
@@ -603,8 +642,8 @@ pub fn plan_merge_with_clears(
             if trimmed.is_self {
                 new_self_index = Some(index);
             }
-            let clear_email = cleared_emails.iter().any(|id| id.trim() == trimmed.id);
-            let clear_self = cleared_self.iter().any(|id| id.trim() == trimmed.id);
+            let clear_email = cleared_emails.contains(trimmed.id.as_str());
+            let clear_self = cleared_self.contains(trimmed.id.as_str());
             let email = if clear_email {
                 None
             } else {
@@ -1103,5 +1142,120 @@ mod tests {
 
         let untrimmed_dup = member(" 1 ", "Bob");
         assert!(plan_merge(&[ada], &[untrimmed_dup]).is_err());
+    }
+
+    #[test]
+    fn roster_count_and_field_length_limits_are_enforced() {
+        let mut at_limit = member(&"i".repeat(MAX_ID_LEN), &"é".repeat(MAX_NAME_LEN));
+        at_limit.squad = "s".repeat(MAX_SQUAD_LEN);
+        at_limit.city = "c".repeat(MAX_CITY_LEN);
+        assert!(at_limit.validate().is_ok());
+
+        for (mut invalid, expected) in [
+            (
+                member(&"i".repeat(MAX_ID_LEN + 1), "Ada"),
+                format!("id must be at most {MAX_ID_LEN} characters"),
+            ),
+            (
+                member("1", &"é".repeat(MAX_NAME_LEN + 1)),
+                format!("name must be at most {MAX_NAME_LEN} characters"),
+            ),
+            (
+                {
+                    let mut m = member("1", "Ada");
+                    m.squad = "s".repeat(MAX_SQUAD_LEN + 1);
+                    m
+                },
+                format!("squad must be at most {MAX_SQUAD_LEN} characters"),
+            ),
+            (
+                {
+                    let mut m = member("1", "Ada");
+                    m.city = "c".repeat(MAX_CITY_LEN + 1);
+                    m
+                },
+                format!("city must be at most {MAX_CITY_LEN} characters"),
+            ),
+        ] {
+            assert_eq!(invalid.validate().unwrap_err(), expected);
+            invalid.tz = "UTC".into();
+            let json = serde_json::to_vec(&[invalid]).unwrap();
+            assert!(
+                parse_import(&json, &Hours::default())
+                    .unwrap_err()
+                    .contains(&expected)
+            );
+        }
+
+        let max_roster: Vec<Member> = (0..MAX_ROSTER_MEMBERS)
+            .map(|i| member(&format!("id-{i}"), &format!("Person {i}")))
+            .collect();
+        assert!(validate_roster(&max_roster).is_ok());
+        let exported = export_roster(&max_roster, &Hours::default()).unwrap();
+        assert!(exported.len() <= MAX_EXPORT_BYTES);
+        assert_eq!(
+            parse_import(&exported, &Hours::default())
+                .unwrap()
+                .roster
+                .len(),
+            MAX_ROSTER_MEMBERS
+        );
+
+        let mut too_many = max_roster.clone();
+        too_many.push(member("extra", "Extra Person"));
+        let count_err = validate_roster(&too_many).unwrap_err();
+        assert!(count_err.contains(&MAX_ROSTER_MEMBERS.to_string()));
+        let too_many_json = serde_json::to_vec(&too_many).unwrap();
+        assert!(
+            parse_import(&too_many_json, &Hours::default())
+                .unwrap_err()
+                .contains(&MAX_ROSTER_MEMBERS.to_string())
+        );
+
+        let current_half = &max_roster[..MAX_ROSTER_MEMBERS / 2];
+        let new_half: Vec<Member> = (MAX_ROSTER_MEMBERS
+            ..MAX_ROSTER_MEMBERS + (MAX_ROSTER_MEMBERS / 2) + 1)
+            .map(|i| member(&format!("id-{i}"), &format!("Person {i}")))
+            .collect();
+        assert!(
+            plan_merge(current_half, &new_half)
+                .unwrap_err()
+                .contains(&MAX_ROSTER_MEMBERS.to_string())
+        );
+    }
+
+    #[test]
+    fn export_limit_and_hashset_merge_clears_work_at_scale() {
+        let hours = Hours::default();
+        let mut current: Vec<Member> = (0..MAX_ROSTER_MEMBERS)
+            .map(|i| {
+                let mut m = member(&format!("id-{i}"), &format!("Person {i}"));
+                m.email = Some(format!("p{i}@example.com"));
+                m
+            })
+            .collect();
+        current[0].is_self = true;
+
+        let exact = export_roster_with_limit(&current[..1], &hours, usize::MAX).unwrap();
+        assert!(export_roster_with_limit(&current[..1], &hours, exact.len()).is_ok());
+        let over_err =
+            export_roster_with_limit(&current[..1], &hours, exact.len() - 1).unwrap_err();
+        assert!(over_err.contains("10 MiB"));
+
+        let incoming: Vec<Member> = (0..MAX_ROSTER_MEMBERS)
+            .map(|i| member(&format!("id-{i}"), &format!("Person {i}")))
+            .collect();
+        let cleared_emails: Vec<String> = (0..MAX_ROSTER_MEMBERS)
+            .filter(|i| i % 2 == 0)
+            .map(|i| format!(" id-{i} "))
+            .collect();
+        let cleared_self = vec![" id-0 ".to_owned()];
+
+        let merged =
+            plan_merge_with_clears(&current, &incoming, &cleared_emails, &cleared_self).unwrap();
+        assert_eq!(merged.updated, MAX_ROSTER_MEMBERS);
+        assert!(!merged.roster[0].is_self);
+        assert_eq!(merged.roster[0].email, None);
+        assert_eq!(merged.roster[1].email.as_deref(), Some("p1@example.com"));
     }
 }
