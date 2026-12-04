@@ -43,7 +43,7 @@ jobs:
           failed=0
           for t in $(cargo test -p easytz --locked -- --ignored --list | grep ': test' | sed 's/: test//'); do
             echo "Running $t"
-            if ! GTK_A11Y=none xvfb-run -a cargo test -p easytz --locked -- --ignored --exact "$t"; then
+            if ! timeout 45s env GTK_A11Y=none xvfb-run -a cargo test -p easytz --locked -- --ignored --exact "$t"; then
               failed=1
             fi
           done
