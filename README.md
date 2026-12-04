@@ -46,6 +46,6 @@ cargo test --workspace
 ## Project layout
 
 - `engine/` — Shared Rust scheduling engine (`easytz-engine`), IANA rules via bundled `jiff-tzdb`, and RC02-compatible JSON import/export.
-- `ubuntu/` — Native GTK4 / libadwaita desktop app and Debian packaging script.
+- `ubuntu/` — Native GTK4 / libadwaita desktop app and Debian packaging script. Its `src/state.rs` owns shared planner state, `app.rs` owns lifecycle and GTK wiring, `actions.rs` handles commands and dialogs, `views.rs` renders the planner, and `widgets.rs` provides shared UI builders.
 - `easytz_native_apps_specification.md` — Product and technical specification for Ubuntu and planned mobile apps.
 - `easytz_easy_timezone_sync_for_global_teams vRC02.html` — Original single-file web version.
