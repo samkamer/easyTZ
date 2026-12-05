@@ -9,7 +9,7 @@ Get started planning fair global meetings offline on Ubuntu (24.04+).
 Install the `.deb` package:
 
 ```bash
-sudo apt install ./easytz_1.1.0_amd64.deb
+sudo apt install ./easytz_1.1.1_amd64.deb
 ```
 
 Launch **EasyTZ** from the Ubuntu application grid or run `easytz` in a terminal.
@@ -21,6 +21,8 @@ On first launch, EasyTZ uses your system time zone as the default reference zone
 ```
 
 > **Storage & privacy:** `data.json` is saved with private permissions (`0700` / `0600`) in plaintext JSON and relies on your system's full-disk encryption (FDE) or home-directory encryption for protection at rest.
+>
+> **Roster limits:** EasyTZ supports up to 500 teammates. IDs are limited to 64 characters, names and cities to 120, and squads to 80. Imports and exports are limited to 10 MiB. Back up your data before upgrading; older data exceeding these limits cannot be loaded until corrected.
 
 ---
 

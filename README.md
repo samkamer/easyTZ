@@ -9,7 +9,7 @@ EasyTZ is an offline, local-first meeting planner for distributed teams. It rank
 Download the `.deb` package from [GitHub Releases](https://github.com/samkamer/easyTZ/releases) and install it:
 
 ```bash
-sudo apt install ./easytz_1.1.0_amd64.deb
+sudo apt install ./easytz_1.1.1_amd64.deb
 ```
 
 Launch **EasyTZ** from the application grid or run `easytz` from a terminal.

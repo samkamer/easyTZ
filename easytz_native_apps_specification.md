@@ -1,6 +1,7 @@
 # EasyTZ — Ubuntu and Mobile Apps Specification
 
-**Status:** Ubuntu desktop `.deb` / Snap baseline (`v1.1.0`); Android/iOS planned for Phase 4  
+**Status:** Ubuntu desktop `.deb` baseline (`v1.1.1`); Snap and Android/iOS planned
+
 **Related documents:** `easytz_product_functional_ui_design_specification.md` and `easytz_easy_timezone_sync_for_global_teams vRC02.html` (with UI parity updates from `vRC04`–`vRC05`)
 
 ## 1. Purpose
@@ -226,7 +227,7 @@ The Ubuntu implementation is acceptable only after automated engine tests and Ub
      - Evaluate optional at-rest encryption for `data.json` (e.g., OS keyring / Secret Service integration or user-passphrase encryption) to reduce reliance on OS full-disk / home-directory encryption.
      - ~~Add an optional clipboard auto-clear / TTL (clearing the clipboard only if unchanged) after using **Copy guest emails** in the Schedule meeting dialog.~~ **Shipped (v1.1.0):** **Copy guest emails** automatically clears the clipboard after 60 seconds if unchanged. Desktop clipboard managers may still retain copied entries in their history.
 
-**Deferred maintenance / refactoring notes:** Once the Ubuntu UI stabilizes, consider splitting `ubuntu/src/main.rs` into focused submodules (`app`, `views`, `actions`, `dialogs`), selectively splitting `engine/src/roster.rs`'s `parse_import` and `plan_merge`, and adopting incremental row diffing if rosters grow large enough to warrant it.
+**Maintenance / refactoring notes:** The Ubuntu application has been split into focused modules. Consider selectively splitting `engine/src/roster.rs`'s `parse_import` and `plan_merge`, and adopting incremental row diffing if rosters grow large enough to warrant it.
 
 ## 12. Schedule Meeting in Google Calendar
 
