@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: EasyTZ 1.1.1\n"
 "Report-Msgid-Bugs-To: samir.kamerkar@gmail.com\n"
-"POT-Creation-Time: 2026-12-06 03:54+0000\n"
+"POT-Creation-Time: 2026-12-06 05:31+0000\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -163,15 +163,15 @@ msgstr ""
 msgid "Next meeting date"
 msgstr ""
 
-#: ubuntu/src/app.rs:263 ubuntu/src/roster_view.rs:1690
+#: ubuntu/src/app.rs:263 ubuntu/src/roster_view.rs:1687
 msgid "30 minutes"
 msgstr ""
 
-#: ubuntu/src/app.rs:264 ubuntu/src/roster_view.rs:1691
+#: ubuntu/src/app.rs:264 ubuntu/src/roster_view.rs:1688
 msgid "60 minutes"
 msgstr ""
 
-#: ubuntu/src/app.rs:265 ubuntu/src/roster_view.rs:1692
+#: ubuntu/src/app.rs:265 ubuntu/src/roster_view.rs:1689
 msgid "90 minutes"
 msgstr ""
 
@@ -219,7 +219,7 @@ msgstr ""
 msgid "Meeting Pain Scale Across Timezones"
 msgstr ""
 
-#: ubuntu/src/app.rs:425 ubuntu/src/roster_view.rs:1688
+#: ubuntu/src/app.rs:425 ubuntu/src/roster_view.rs:1697
 msgid "Meeting duration"
 msgstr ""
 
@@ -228,7 +228,7 @@ msgid "Start time"
 msgstr ""
 
 #: ubuntu/src/app.rs:438 ubuntu/src/quick_meeting.rs:2234
-#: ubuntu/src/roster_view.rs:1674
+#: ubuntu/src/roster_view.rs:1682
 msgid "Reference time zone"
 msgstr ""
 
@@ -286,7 +286,7 @@ msgstr ""
 msgid "Past dates are disabled"
 msgstr ""
 
-#: ubuntu/src/app.rs:766 ubuntu/src/roster_view.rs:1955
+#: ubuntu/src/app.rs:766 ubuntu/src/roster_view.rs:1949
 msgid "Reference time zone updated"
 msgstr ""
 
@@ -622,7 +622,7 @@ msgstr ""
 msgid "City or label"
 msgstr ""
 
-#: ubuntu/src/i18n.rs:112 ubuntu/src/roster_view.rs:851
+#: ubuntu/src/i18n.rs:112 ubuntu/src/roster_view.rs:854
 msgid "IANA time zone"
 msgstr ""
 
@@ -955,9 +955,9 @@ msgstr ""
 msgid "Add selected"
 msgstr ""
 
-#: ubuntu/src/quick_meeting.rs:1893 ubuntu/src/roster_view.rs:904
-#: ubuntu/src/roster_view.rs:1301 ubuntu/src/roster_view.rs:1525
-#: ubuntu/src/roster_view.rs:2156
+#: ubuntu/src/quick_meeting.rs:1893 ubuntu/src/roster_view.rs:902
+#: ubuntu/src/roster_view.rs:1299 ubuntu/src/roster_view.rs:1523
+#: ubuntu/src/roster_view.rs:2151
 msgid "Cancel"
 msgstr ""
 
@@ -1098,8 +1098,8 @@ msgid "You are excluded from this meeting."
 msgstr ""
 
 #: ubuntu/src/roster_view.rs:58 ubuntu/src/roster_view.rs:60
-#: ubuntu/src/roster_view.rs:619 ubuntu/src/roster_view.rs:901
-#: ubuntu/src/roster_view.rs:915
+#: ubuntu/src/roster_view.rs:619 ubuntu/src/roster_view.rs:899
+#: ubuntu/src/roster_view.rs:913
 msgid "Add teammate"
 msgstr ""
 
@@ -1111,7 +1111,7 @@ msgstr ""
 msgid "Import an RC02-compatible JSON roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:66 ubuntu/src/roster_view.rs:1564
+#: ubuntu/src/roster_view.rs:66 ubuntu/src/roster_view.rs:1562
 msgid "Export"
 msgstr ""
 
@@ -1265,7 +1265,7 @@ msgstr ""
 msgid "Email address"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:783
+#: ubuntu/src/roster_view.rs:785
 msgid "Remove saved email on save"
 msgstr ""
 
@@ -1273,119 +1273,119 @@ msgstr ""
 msgid "City or label (optional)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:827
+#: ubuntu/src/roster_view.rs:829
 msgid "This is me (Self)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:830
+#: ubuntu/src/roster_view.rs:832
 msgid "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here)."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:835
+#: ubuntu/src/roster_view.rs:837
 msgid "Auto-added as the default participant when Quick Meeting opens."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:857 ubuntu/src/roster_view.rs:1790
+#: ubuntu/src/roster_view.rs:855 ubuntu/src/roster_view.rs:1788
 msgid "Working start (HH:MM)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:858 ubuntu/src/roster_view.rs:1794
+#: ubuntu/src/roster_view.rs:856 ubuntu/src/roster_view.rs:1792
 msgid "Working end (HH:MM)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:860 ubuntu/src/roster_view.rs:1798
+#: ubuntu/src/roster_view.rs:858 ubuntu/src/roster_view.rs:1796
 msgid "Stretch start (HH:MM)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:863 ubuntu/src/roster_view.rs:1802
+#: ubuntu/src/roster_view.rs:861 ubuntu/src/roster_view.rs:1800
 msgid "Stretch end (HH:MM)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:866
+#: ubuntu/src/roster_view.rs:864
 msgid "Teammate details"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:875
+#: ubuntu/src/roster_view.rs:873
 msgid "Working hours (24h local time)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:876
+#: ubuntu/src/roster_view.rs:874
 msgid "Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:899
+#: ubuntu/src/roster_view.rs:897
 msgid "Save changes"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:913
+#: ubuntu/src/roster_view.rs:911
 msgid "Edit teammate"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:962
+#: ubuntu/src/roster_view.rs:960
 msgid "Correct this teammate before saving: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:985
+#: ubuntu/src/roster_view.rs:983
 msgid "This teammate no longer exists. Close and reopen the editor."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:997
+#: ubuntu/src/roster_view.rs:995
 msgid "Roster validation failed: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1020
+#: ubuntu/src/roster_view.rs:1018
 msgid "Teammate updated (Self moved from {name})"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1024
+#: ubuntu/src/roster_view.rs:1022
 msgid "Teammate added and selected (Self moved from {name})"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1027
+#: ubuntu/src/roster_view.rs:1025
 msgid "Teammate updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1028
+#: ubuntu/src/roster_view.rs:1026
 msgid "Teammate added and selected"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1037
+#: ubuntu/src/roster_view.rs:1035
 msgid "Could not save teammate: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1064 ubuntu/src/roster_view.rs:1090
+#: ubuntu/src/roster_view.rs:1062 ubuntu/src/roster_view.rs:1088
 msgid "the file could not be read: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1072 ubuntu/src/roster_view.rs:1086
+#: ubuntu/src/roster_view.rs:1070 ubuntu/src/roster_view.rs:1084
 msgid "the file exceeds the 10 MiB limit"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1099 ubuntu/src/roster_view.rs:1560
+#: ubuntu/src/roster_view.rs:1097 ubuntu/src/roster_view.rs:1558
 msgid "JSON roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1103
+#: ubuntu/src/roster_view.rs:1101
 msgid "Import EasyTZ roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1104
+#: ubuntu/src/roster_view.rs:1102
 msgid "Preview import"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1122
+#: ubuntu/src/roster_view.rs:1120
 msgid "Import was not applied: {error}. Correct the JSON file and preview it again."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1132
+#: ubuntu/src/roster_view.rs:1130
 msgid "Import was not applied because {error}."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1140 ubuntu/src/roster_view.rs:1598
+#: ubuntu/src/roster_view.rs:1138 ubuntu/src/roster_view.rs:1596
 msgid "File chooser failed: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1170
+#: ubuntu/src/roster_view.rs:1168
 msgid ""
 "Preview: {count} imported teammate.\n"
 msgid_plural ""
@@ -1393,272 +1393,272 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1181
+#: ubuntu/src/roster_view.rs:1179
 msgid ""
 "Merge: {added} new, {updated} updated. Existing IDs and selections are preserved; new teammates are selected.\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1191
+#: ubuntu/src/roster_view.rs:1189
 msgid ""
 "Self conflict: {old_name} is currently marked Self, while the import marks {new_name} as Self. Confirm moving Self below to merge.\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1200
+#: ubuntu/src/roster_view.rs:1198
 msgid ""
 "Merge unavailable: {error}\n"
 "Correct conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1208
+#: ubuntu/src/roster_view.rs:1206
 msgid ""
 "Replace: discard the current roster and select every imported teammate.\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1213
+#: ubuntu/src/roster_view.rs:1211
 msgid ""
 "Note: Replace removes the Self marker from {old_name} (no Self in imported file).\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1220
+#: ubuntu/src/roster_view.rs:1218
 msgid ""
 "Note: Replace moves the Self marker from {old_name} to {new_name}.\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1227
+#: ubuntu/src/roster_view.rs:1225
 msgid ""
 "Note: Replace marks {new_name} as Self.\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1234
+#: ubuntu/src/roster_view.rs:1232
 msgid ""
 "Replace unavailable: {error}\n"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1240
+#: ubuntu/src/roster_view.rs:1238
 msgid "Import notes:"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1247
+#: ubuntu/src/roster_view.rs:1245
 msgid "Also restore imported default hours"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1251
+#: ubuntu/src/roster_view.rs:1249
 msgid "Working {core_start}–{core_end}; Stretch {stretch_start}–{stretch_end}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1260
+#: ubuntu/src/roster_view.rs:1258
 msgid "This file contains no default hours"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1267
+#: ubuntu/src/roster_view.rs:1265
 msgid "Confirm moving Self from {old_name} to {new_name}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1274
+#: ubuntu/src/roster_view.rs:1272
 msgid "Also clear existing email or Self flags where explicitly removed in this file"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1279
+#: ubuntu/src/roster_view.rs:1277
 msgid "Nothing changes until you confirm Merge or Replace. Replace overwrites the current roster."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1287
+#: ubuntu/src/roster_view.rs:1285
 msgid "Merge with current roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1298
+#: ubuntu/src/roster_view.rs:1296
 msgid "Replace entire roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1326
+#: ubuntu/src/roster_view.rs:1324
 msgid "Import preview"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1365
+#: ubuntu/src/roster_view.rs:1363
 msgid "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1396
+#: ubuntu/src/roster_view.rs:1394
 msgid "Roster merged successfully"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1404
+#: ubuntu/src/roster_view.rs:1402
 msgid "Save failed. The import was not applied; existing data is unchanged: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1425
+#: ubuntu/src/roster_view.rs:1423
 msgid "Replace blocked: {error}. Correct the file; nothing changed."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1453
+#: ubuntu/src/roster_view.rs:1451
 msgid "Replace the entire roster?"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1455
+#: ubuntu/src/roster_view.rs:1453
 msgid "Replace roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1462
+#: ubuntu/src/roster_view.rs:1460
 msgid "Roster replaced successfully"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1470
+#: ubuntu/src/roster_view.rs:1468
 msgid "Save failed. Replace was not applied; existing data is unchanged: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1487
+#: ubuntu/src/roster_view.rs:1485
 msgid "The current roster contains {count} teammate."
 msgid_plural "The current roster contains {count} teammates."
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1495
+#: ubuntu/src/roster_view.rs:1493
 msgid "The imported roster contains {count} teammate."
 msgid_plural "The imported roster contains {count} teammates."
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1503
+#: ubuntu/src/roster_view.rs:1501
 msgid "{current} {imported} Confirming permanently replaces the current roster. Cancel leaves it untouched."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1517
+#: ubuntu/src/roster_view.rs:1515
 msgid "Include calendar email addresses"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1519
+#: ubuntu/src/roster_view.rs:1517
 msgid "Export roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1520
+#: ubuntu/src/roster_view.rs:1518
 msgid "This roster contains calendar email addresses. Include them only if you intend to share them. The exported JSON is not encrypted by EasyTZ."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1526
+#: ubuntu/src/roster_view.rs:1524
 msgid "Continue to export"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1552 ubuntu/src/roster_view.rs:1592
+#: ubuntu/src/roster_view.rs:1550 ubuntu/src/roster_view.rs:1590
 msgid "Export failed: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1563
+#: ubuntu/src/roster_view.rs:1561
 msgid "Export EasyTZ roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1582
+#: ubuntu/src/roster_view.rs:1580
 msgid "Exported {count} teammate. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases."
 msgid_plural "Exported {count} teammates. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases."
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1608
+#: ubuntu/src/roster_view.rs:1606
 msgid "Apply to {count} teammate"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1610
+#: ubuntu/src/roster_view.rs:1608
 msgid "Apply to all {count} teammate"
 msgid_plural "Apply to all {count} teammates"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1621
+#: ubuntu/src/roster_view.rs:1619
 msgid "Overwrite Working and Stretch hours for {count} teammate and save them as the new-teammate default? This cannot be undone."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1625
+#: ubuntu/src/roster_view.rs:1623
 msgid "Overwrite Working and Stretch hours for all {count} teammate and save them as the new-teammate default? This cannot be undone."
 msgid_plural "Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1636
+#: ubuntu/src/roster_view.rs:1634
 msgid "Default hours saved and applied to {count} teammate"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1638
+#: ubuntu/src/roster_view.rs:1636
 msgid "Default hours saved and applied to all {count} teammate"
 msgid_plural "Default hours saved and applied to all {count} teammates"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/roster_view.rs:1653
+#: ubuntu/src/roster_view.rs:1651
 msgid "EasyTZ preferences"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1658
+#: ubuntu/src/roster_view.rs:1656
 msgid "General"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1664
+#: ubuntu/src/roster_view.rs:1662
 msgid "Planning"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1665
+#: ubuntu/src/roster_view.rs:1663
 msgid "Changes apply immediately and are saved locally with the roster."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1703
+#: ubuntu/src/roster_view.rs:1701
 msgid "Appearance and roster"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1708
-msgid "Theme"
-msgstr ""
-
-#: ubuntu/src/roster_view.rs:1710
+#: ubuntu/src/roster_view.rs:1707
 msgid "EasyTZ Slate"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1711
+#: ubuntu/src/roster_view.rs:1708
 msgid "System"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1712
+#: ubuntu/src/roster_view.rs:1709
 msgid "GNOME Light"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1713
+#: ubuntu/src/roster_view.rs:1710
 msgid "GNOME Dark"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1725
-msgid "Default roster view"
+#: ubuntu/src/roster_view.rs:1719
+msgid "Theme"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1727
+#: ubuntu/src/roster_view.rs:1724
 msgid "Group by time zone"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1728
+#: ubuntu/src/roster_view.rs:1725
 msgid "Group by squad"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1729
+#: ubuntu/src/roster_view.rs:1726
 msgid "Flat list"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1740
-msgid "Default flat list sort"
+#: ubuntu/src/roster_view.rs:1734
+msgid "Default roster view"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1742
+#: ubuntu/src/roster_view.rs:1739
 msgid "Local time"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1743
+#: ubuntu/src/roster_view.rs:1740
 msgid "Availability tier"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1744
+#: ubuntu/src/roster_view.rs:1741
 msgid "Name (A–Z)"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1755
+#: ubuntu/src/roster_view.rs:1749
+msgid "Default flat list sort"
+msgstr ""
+
+#: ubuntu/src/roster_view.rs:1753
 msgid "Desktop integration"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1756
+#: ubuntu/src/roster_view.rs:1754
 msgid "Indicator availability depends on the Ubuntu desktop and AppIndicator support."
 msgstr ""
 
@@ -1666,87 +1666,87 @@ msgstr ""
 msgid "Show status-bar indicator"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1769
+#: ubuntu/src/roster_view.rs:1770
 msgid "Continue in background"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1771 ubuntu/src/roster_view.rs:1890
+#: ubuntu/src/roster_view.rs:1772 ubuntu/src/roster_view.rs:1884
 msgid "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1775 ubuntu/src/roster_view.rs:1894
+#: ubuntu/src/roster_view.rs:1776 ubuntu/src/roster_view.rs:1888
 msgid "Requires the status-bar indicator to be enabled"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1783
+#: ubuntu/src/roster_view.rs:1781
 msgid "Default working hours"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1784
+#: ubuntu/src/roster_view.rs:1782
 msgid "Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation."
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1808
+#: ubuntu/src/roster_view.rs:1806
 msgid "Save as default for new teammates"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1811
+#: ubuntu/src/roster_view.rs:1808
 msgid "New teammate template"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1812
+#: ubuntu/src/roster_view.rs:1809
 msgid "Does not modify existing teammates"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1822
+#: ubuntu/src/roster_view.rs:1817
 msgid "Overwrite every teammate's hours"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1823
+#: ubuntu/src/roster_view.rs:1818
 msgid "Also saves these values as the new-teammate default"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1959
+#: ubuntu/src/roster_view.rs:1953
 msgid "Meeting duration updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1963
+#: ubuntu/src/roster_view.rs:1957
 msgid "Theme updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1967
+#: ubuntu/src/roster_view.rs:1961
 msgid "Default roster view updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1971
+#: ubuntu/src/roster_view.rs:1965
 msgid "Default flat list sort updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1975
+#: ubuntu/src/roster_view.rs:1969
 msgid "Status-bar indicator preference updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1979
+#: ubuntu/src/roster_view.rs:1973
 msgid "Background preference updated"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:1993
+#: ubuntu/src/roster_view.rs:1987
 msgid "Correct default hours before saving: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:2006
+#: ubuntu/src/roster_view.rs:2000
 msgid "Default hours saved for new teammates; existing teammates unchanged"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:2025
+#: ubuntu/src/roster_view.rs:2019
 msgid "Correct hours before applying them: {error}"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:2035
+#: ubuntu/src/roster_view.rs:2029
 msgid "Apply hours to every teammate?"
 msgstr ""
 
-#: ubuntu/src/roster_view.rs:2087
+#: ubuntu/src/roster_view.rs:2081
 msgid "Preferences were not saved. Existing data is unchanged: {error}"
 msgstr ""
 
