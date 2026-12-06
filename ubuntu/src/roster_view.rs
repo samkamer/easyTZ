@@ -8,13 +8,17 @@ use std::{
 
 use adw::prelude::*;
 use easytz_engine::{
-    Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
-    plan_merge, plan_merge_with_clears, validate_roster_typed, zone,
+    Hours, Member, TypedImport, current_status_relative, export_roster_typed, offset_minutes,
+    parse_import_typed, plan_merge_typed, plan_merge_with_clears_typed, validate_roster_typed,
+    zone,
 };
 use gtk::{gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::i18n::{gettext, interpolate, ngettext, validation_error};
+use crate::i18n::{
+    export_error, gettext, import_error, import_note, interpolate, merge_error, ngettext,
+    validation_error,
+};
 use crate::storage::{Data, Prefs};
 
 static MEMBER_ID: AtomicU64 = AtomicU64::new(0);
@@ -1110,7 +1114,7 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
             let Some(parent) = parent.upgrade() else { return };
             match result {
                 Ok(file) => match read_bounded_import(&file, MAX_IMPORT_BYTES) {
-                    Ok(bytes) => match parse_import(
+                    Ok(bytes) => match parse_import_typed(
                         &bytes,
                         &controller.data.borrow().prefs.default_hours,
                     ) {
@@ -1120,7 +1124,7 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
                                 &gettext(
                                     "Import was not applied: {error}. Correct the JSON file and preview it again.",
                                 ),
-                                &[("error", &error)],
+                                &[("error", &import_error(&error))],
                             ),
                             true,
                         ),
@@ -1143,10 +1147,14 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
     });
 }
 
-fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, import: Import) {
+fn show_import_preview(
+    parent: &adw::Dialog,
+    controller: &Rc<RosterController>,
+    import: TypedImport,
+) {
     let import = Rc::new(import);
     let current = controller.data.borrow().clone();
-    let merge_plan = plan_merge(&current.roster, &import.roster);
+    let merge_plan = plan_merge_typed(&current.roster, &import.roster);
     let replace_validation = validate_roster_typed(&import.roster);
     let current_self = current
         .roster
@@ -1198,7 +1206,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             &gettext(
                 "Merge unavailable: {error}\nCorrect conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n",
             ),
-            &[("error", error)],
+            &[("error", &merge_error(error))],
         )),
     }
     match &replace_validation {
@@ -1238,7 +1246,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
         text.push_str(&gettext("Import notes:"));
         text.push('\n');
         for note in &import.notes {
-            text.push_str(&format!("• {note}\n"));
+            text.push_str(&format!("• {}\n", import_note(note)));
         }
     }
     summary.set_label(&text);
@@ -1351,7 +1359,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             } else {
                 (&[][..], &[][..])
             };
-            let merge = match plan_merge_with_clears(
+            let merge = match plan_merge_with_clears_typed(
                 &data.roster,
                 &import.roster,
                 cleared_emails,
@@ -1363,7 +1371,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                         &gettext(
                             "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed.",
                         ),
-                        &[("error", &error)],
+                        &[("error", &merge_error(&error))],
                     );
                     status.set_label(&message);
                     status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
@@ -1543,12 +1551,12 @@ fn choose_export(controller: &Rc<RosterController>) {
 }
 
 fn save_export(controller: &Rc<RosterController>, data: Data) {
-    let bytes = match export_roster(&data.roster, &data.prefs.default_hours) {
+    let bytes = match export_roster_typed(&data.roster, &data.prefs.default_hours) {
         Ok(bytes) => bytes,
         Err(error) => {
             let message = interpolate(
                 &gettext("Export failed: {error}"),
-                &[("error", &error.to_string())],
+                &[("error", &export_error(&error))],
             );
             controller.set_status(&message, true);
             return;

@@ -31,10 +31,14 @@ KEYWORDS = {
     "dcgettext": (None, 1, None),
     "dcngettext": (None, 1, 2),
 }
-TEMPLATE = re.compile(
-    r"\{\{|\}\}|\{[^{}]*\}|%%|%[1-9][0-9]*\$[-+0 #]*\d*(?:\.\d+)?"
-    r"(?:hh|h|ll|l|L|q|j|z|Z|t)?[diuoxXfFeEgGaAcspn]"
+PRINTF_POSITION = r"[1-9][0-9]*\$"
+PRINTF_TYPE = r"(?:hh|h|ll|l|L|q|j|z|Z|t)?[diuoxXfFeEgGaAcspn]"
+PRINTF_DIRECTIVE = (
+    rf"(?:{PRINTF_POSITION}[-+0 #'I]*(?:[0-9]*|\*{PRINTF_POSITION})"
+    rf"(?:\.(?:[0-9]*|\*{PRINTF_POSITION}))?{PRINTF_TYPE}"
+    rf"|[-+0 #'I]*(?:[0-9]*|\*)(?:\.(?:[0-9]*|\*))?{PRINTF_TYPE}(?![^\W\d_]))"
 )
+TEMPLATE = re.compile(r"\{\{|\}\}|\{[^{}]*\}|" rf"%%{PRINTF_DIRECTIVE}?|%{PRINTF_DIRECTIVE}")
 
 
 class CatalogError(Exception):
@@ -666,37 +670,40 @@ def extract_catalog(check: bool, output: Path) -> None:
     print(f"updated {label}")
 
 
-def template_spans(text: str) -> list[tuple[int, int]]:
-    return [match.span() for match in TEMPLATE.finditer(text) if match[0] not in {"{{", "}}", "%%"}]
-
-
 def placeholders(text: str) -> Counter[str]:
-    return Counter(text[start:end] for start, end in template_spans(text))
+    return Counter(
+        match[0] for match in TEMPLATE.finditer(text)
+        if match[0] not in {"{{", "}}"} and not match[0].startswith("%%")
+    )
 
 
 ACCENTS = str.maketrans(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
     "ábćdéfǵhíjķĺmnópqŕśtúvwxýźÁBĆDÉFǴHÍJĶĹMNÓPQŔŚTÚVWXÝŹ",
 )
+PSEUDO_WORD = re.compile(r"[^\W\d_]+")
+
+
+def expand_word(match: re.Match[str]) -> str:
+    word = match[0]
+    count = (len(word) + 3) // 4
+    return (word + word[-count:]).translate(ACCENTS)
 
 
 def pseudo_text(text: str) -> str:
-    leading_count = len(text) - len(text.lstrip("\n"))
-    leading = text[:leading_count]
-    rest = text[leading_count:]
-    trailing_count = len(rest) - len(rest.rstrip("\n"))
-    trailing = rest[len(rest) - trailing_count :] if trailing_count else ""
-    core = rest[: len(rest) - trailing_count] if trailing_count else rest
+    leading_count = len(text) - len(text.lstrip("\r\n"))
+    trailing_start = len(text.rstrip("\r\n"))
+    if leading_count >= trailing_start:
+        return text
+    core = text[leading_count:trailing_start]
     pieces: list[str] = []
     cursor = 0
-    for start, end in template_spans(core):
-        pieces.append(core[cursor:start].translate(ACCENTS))
-        pieces.append(core[start:end])
-        cursor = end
-    pieces.append(core[cursor:].translate(ACCENTS))
-    if not core and leading:
-        return text
-    return leading + "⟦" + "".join(pieces) + "⟧" + trailing
+    for match in TEMPLATE.finditer(core):
+        pieces.append(PSEUDO_WORD.sub(expand_word, core[cursor:match.start()]))
+        pieces.append(match[0])
+        cursor = match.end()
+    pieces.append(PSEUDO_WORD.sub(expand_word, core[cursor:]))
+    return text[:leading_count] + "⟦" + "".join(pieces) + "⟧" + text[trailing_start:]
 
 
 def header_values(entry: Entry) -> dict[str, str]:

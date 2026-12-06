@@ -355,6 +355,80 @@ pub struct Import {
     pub cleared_self: Vec<String>,
 }
 
+#[derive(Debug)]
+pub struct TypedImport {
+    pub roster: Vec<Member>,
+    pub default_hours: Option<Hours>,
+    pub notes: Vec<ImportNote>,
+    pub cleared_emails: Vec<String>,
+    pub cleared_self: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImportNote {
+    MissingFields {
+        index: usize,
+        fields: Vec<(MemberField, String)>,
+    },
+    DefaultHours,
+}
+
+impl fmt::Display for ImportNote {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingFields { index, fields } => {
+                let fields = fields.iter().map(|(field, value)| format!("{field} → {value:?}")).collect::<Vec<_>>().join(", ");
+                write!(f, "Roster record {}: proposed defaults for missing fields: {fields}", *index as u128 + 1)
+            }
+            Self::DefaultHours => f.write_str("This file contains default hours. Restore them only if you choose to import that setting."),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImportError {
+    LocalDefaultHours(ValidationError),
+    InvalidJson(String),
+    UnsupportedVersion(u32),
+    DefaultHours(ValidationError),
+    ExpectedRoster,
+    TooMany { count: usize, max: usize },
+    MissingTimeZone { index: usize },
+    InvalidSelf { index: usize },
+    Validation(ValidationError),
+}
+
+impl fmt::Display for ImportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LocalDefaultHours(error) => write!(f, "Local default hours: {error}"),
+            Self::InvalidJson(error) => write!(f, "Invalid roster JSON: {error}"),
+            Self::UnsupportedVersion(version) => write!(f, "Unsupported roster version {version}"),
+            Self::DefaultHours(error) => write!(f, "defaultHours: {error}"),
+            Self::ExpectedRoster => {
+                f.write_str("Expected a JSON roster array or an object containing a roster array")
+            }
+            Self::TooMany { count, max } => write!(
+                f,
+                "Import has {count} teammates, exceeding the maximum of {max}"
+            ),
+            Self::MissingTimeZone { index } => write!(
+                f,
+                "Roster record {}: missing required time zone (tz). Provide a valid IANA time zone; EasyTZ does not substitute UTC.",
+                *index as u128 + 1
+            ),
+            Self::InvalidSelf { index } => write!(
+                f,
+                "Roster record {}: self: Expected true or false",
+                *index as u128 + 1
+            ),
+            Self::Validation(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for ImportError {}
+
 #[derive(Default)]
 enum Field<T> {
     #[default]
@@ -371,15 +445,15 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Field<T> {
 impl Field<String> {
     fn or_note(
         self,
-        field: &str,
+        field: MemberField,
         fallback: impl FnOnce() -> String,
-        notes: &mut Vec<String>,
+        notes: &mut Vec<(MemberField, String)>,
     ) -> String {
         match self {
             Self::Present(value) => value,
             Self::Missing => {
                 let value = fallback();
-                notes.push(format!("{field} → {value:?}"));
+                notes.push((field, value.clone()));
                 value
             }
         }
@@ -436,11 +510,22 @@ struct ImportFile {
 }
 
 pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
+    let imported = parse_import_typed(bytes, defaults).map_err(|error| error.to_string())?;
+    Ok(Import {
+        roster: imported.roster,
+        default_hours: imported.default_hours,
+        notes: imported.notes.iter().map(ToString::to_string).collect(),
+        cleared_emails: imported.cleared_emails,
+        cleared_self: imported.cleared_self,
+    })
+}
+
+pub fn parse_import_typed(bytes: &[u8], defaults: &Hours) -> Result<TypedImport, ImportError> {
     defaults
-        .validate()
-        .map_err(|err| format!("Local default hours: {err}"))?;
+        .validate_typed()
+        .map_err(ImportError::LocalDefaultHours)?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let json_error = |err| format!("Invalid roster JSON: {err}");
+    let json_error = |err: serde_json::Error| ImportError::InvalidJson(err.to_string());
     let (rows, default_hours) = match bytes.iter().find(|byte| !byte.is_ascii_whitespace()) {
         Some(b'[') => (
             serde_json::from_slice::<Vec<Object<ImportMember>>>(bytes).map_err(json_error)?,
@@ -451,14 +536,12 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
                 serde_json::from_slice(bytes).map_err(json_error)?;
             if let Field::Present(version) = file.version {
                 if version != ROSTER_VERSION {
-                    return Err(format!("Unsupported roster version {version}"));
+                    return Err(ImportError::UnsupportedVersion(version));
                 }
             }
             let default_hours = match file.default_hours {
                 Field::Present(Object(hours)) => {
-                    hours
-                        .validate()
-                        .map_err(|err| format!("defaultHours: {err}"))?;
+                    hours.validate_typed().map_err(ImportError::DefaultHours)?;
                     Some(hours)
                 }
                 Field::Missing => None,
@@ -466,17 +549,15 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             (file.roster, default_hours)
         }
         _ => {
-            return Err(
-                "Expected a JSON roster array or an object containing a roster array".into(),
-            );
+            return Err(ImportError::ExpectedRoster);
         }
     };
 
     if rows.len() > MAX_ROSTER_MEMBERS {
-        return Err(format!(
-            "Import has {} teammates, exceeding the maximum of {MAX_ROSTER_MEMBERS}",
-            rows.len()
-        ));
+        return Err(ImportError::TooMany {
+            count: rows.len(),
+            max: MAX_ROSTER_MEMBERS,
+        });
     }
 
     let mut ids = HashSet::with_capacity(rows.len());
@@ -494,30 +575,31 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
         let tz = match row.tz {
             Field::Present(value) => crate::normalize_zone_name(value.trim()).to_owned(),
             Field::Missing => {
-                return Err(format!(
-                    "Roster record {}: missing required time zone (tz). Provide a valid IANA time zone; EasyTZ does not substitute UTC.",
-                    index + 1
-                ));
+                return Err(ImportError::MissingTimeZone { index });
             }
         };
         let name = row
             .name
-            .or_note("name", || "Unnamed Teammate".into(), &mut missing)
+            .or_note(
+                MemberField::Name,
+                || "Unnamed Teammate".into(),
+                &mut missing,
+            )
             .trim()
             .to_owned();
         let id = row
             .id
-            .or_note("id", || legacy_id(&mut ids), &mut missing)
+            .or_note(MemberField::Id, || legacy_id(&mut ids), &mut missing)
             .trim()
             .to_owned();
         let squad = row
             .squad
-            .or_note("squad", default_squad, &mut missing)
+            .or_note(MemberField::Squad, default_squad, &mut missing)
             .trim()
             .to_owned();
         let city = row
             .city
-            .or_note("city", default_city, &mut missing)
+            .or_note(MemberField::City, default_city, &mut missing)
             .trim()
             .to_owned();
         let email = match row.email {
@@ -534,16 +616,26 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
                     cleared_emails.push(id.clone());
                     None
                 } else {
-                    validate_email(value)
-                        .map_err(|err| format!("Roster record {}: email: {err}", index + 1))?;
+                    validate_email_typed(value).map_err(|error| {
+                        ImportError::Validation(ValidationError::Record {
+                            index,
+                            error: Box::new(ValidationError::At {
+                                field: MemberField::Email,
+                                error: Box::new(error),
+                            }),
+                        })
+                    })?;
                     Some(value.to_owned())
                 }
             }
             Field::Present(_) => {
-                return Err(format!(
-                    "Roster record {}: email: Invalid email address",
-                    index + 1
-                ));
+                return Err(ImportError::Validation(ValidationError::Record {
+                    index,
+                    error: Box::new(ValidationError::At {
+                        field: MemberField::Email,
+                        error: Box::new(ValidationError::InvalidEmail),
+                    }),
+                }));
             }
         };
         let is_self = match row.is_self {
@@ -555,10 +647,7 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
                 value
             }
             Field::Present(_) => {
-                return Err(format!(
-                    "Roster record {}: self: Expected true or false",
-                    index + 1
-                ));
+                return Err(ImportError::InvalidSelf { index });
             }
         };
         roster.push(Member {
@@ -571,40 +660,39 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
             is_self,
             hours: Hours {
                 core_start: row.core_start.or_note(
-                    "coreStart",
+                    MemberField::CoreStart,
                     || defaults.core_start.clone(),
                     &mut missing,
                 ),
                 core_end: row.core_end.or_note(
-                    "coreEnd",
+                    MemberField::CoreEnd,
                     || defaults.core_end.clone(),
                     &mut missing,
                 ),
                 stretch_start: row.stretch_start.or_note(
-                    "stretchStart",
+                    MemberField::StretchStart,
                     || defaults.stretch_start.clone(),
                     &mut missing,
                 ),
                 stretch_end: row.stretch_end.or_note(
-                    "stretchEnd",
+                    MemberField::StretchEnd,
                     || defaults.stretch_end.clone(),
                     &mut missing,
                 ),
             },
         });
         if !missing.is_empty() {
-            notes.push(format!(
-                "Roster record {}: proposed defaults for missing fields: {}",
-                index + 1,
-                missing.join(", ")
-            ));
+            notes.push(ImportNote::MissingFields {
+                index,
+                fields: missing,
+            });
         }
     }
-    validate_roster(&roster)?;
+    validate_roster_typed(&roster).map_err(ImportError::Validation)?;
     if default_hours.is_some() {
-        notes.push("This file contains default hours. Restore them only if you choose to import that setting.".into());
+        notes.push(ImportNote::DefaultHours);
     }
-    Ok(Import {
+    Ok(TypedImport {
         roster,
         default_hours,
         notes,
@@ -612,6 +700,30 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
         cleared_self,
     })
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExportError {
+    Validation(ValidationError),
+    DefaultHours(ValidationError),
+    Serialize(String),
+    TooLarge { bytes: usize },
+}
+
+impl fmt::Display for ExportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Validation(error) => error.fmt(f),
+            Self::DefaultHours(error) => write!(f, "defaultHours: {error}"),
+            Self::Serialize(error) => write!(f, "Could not serialize roster: {error}"),
+            Self::TooLarge { bytes } => write!(
+                f,
+                "Exported roster exceeds the 10 MiB import/export limit ({bytes} bytes); export a smaller subset of teammates"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ExportError {}
 
 pub fn export_roster(members: &[Member], defaults: &Hours) -> Result<Vec<u8>, String> {
     export_roster_with_limit(members, defaults, MAX_EXPORT_BYTES)
@@ -622,6 +734,18 @@ pub fn export_roster_with_limit(
     defaults: &Hours,
     max_bytes: usize,
 ) -> Result<Vec<u8>, String> {
+    export_roster_with_limit_typed(members, defaults, max_bytes).map_err(|error| error.to_string())
+}
+
+pub fn export_roster_typed(members: &[Member], defaults: &Hours) -> Result<Vec<u8>, ExportError> {
+    export_roster_with_limit_typed(members, defaults, MAX_EXPORT_BYTES)
+}
+
+pub fn export_roster_with_limit_typed(
+    members: &[Member],
+    defaults: &Hours,
+    max_bytes: usize,
+) -> Result<Vec<u8>, ExportError> {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Export<'a> {
@@ -630,21 +754,18 @@ pub fn export_roster_with_limit(
         default_hours: &'a Hours,
     }
 
-    validate_roster(members)?;
+    validate_roster_typed(members).map_err(ExportError::Validation)?;
     defaults
-        .validate()
-        .map_err(|err| format!("defaultHours: {err}"))?;
+        .validate_typed()
+        .map_err(ExportError::DefaultHours)?;
     let bytes = serde_json::to_vec_pretty(&Export {
         version: ROSTER_VERSION,
         roster: members,
         default_hours: defaults,
     })
-    .map_err(|err| format!("Could not serialize roster: {err}"))?;
+    .map_err(|err| ExportError::Serialize(err.to_string()))?;
     if bytes.len() > max_bytes {
-        return Err(format!(
-            "Exported roster exceeds the 10 MiB import/export limit ({} bytes); export a smaller subset of teammates",
-            bytes.len()
-        ));
+        return Err(ExportError::TooLarge { bytes: bytes.len() });
     }
     Ok(bytes)
 }
@@ -661,9 +782,64 @@ pub fn normalized_name(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-fn merge_conflict(message: String) -> String {
-    format!("{message}. Correct the import file or use Replace to replace the entire roster.")
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MergeError {
+    CurrentRoster(ValidationError),
+    ImportedRoster(ValidationError),
+    IdBelongsTo {
+        id: String,
+        current_name: String,
+        incoming_name: String,
+    },
+    DifferentMatches {
+        id: String,
+        name: String,
+    },
+    AmbiguousName {
+        name: String,
+    },
+    MultipleTargets {
+        name: String,
+        id: String,
+    },
+    MultipleNewNames {
+        name: String,
+    },
+    MergedRoster(ValidationError),
 }
+
+impl fmt::Display for MergeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CurrentRoster(error) => return write!(f, "Current roster: {error}"),
+            Self::ImportedRoster(error) => return write!(f, "Imported roster: {error}"),
+            Self::IdBelongsTo {
+                id,
+                current_name,
+                incoming_name,
+            } => write!(
+                f,
+                "ID {id:?} belongs to {current_name:?}, not {incoming_name:?}"
+            )?,
+            Self::DifferentMatches { id, name } => {
+                write!(f, "ID {id:?} and name {name:?} match different teammates")?
+            }
+            Self::AmbiguousName { name } => {
+                write!(f, "Name {name:?} is ambiguous in the current roster")?
+            }
+            Self::MultipleTargets { name, id } => {
+                write!(f, "Multiple import records target {name:?} (ID {id:?})")?
+            }
+            Self::MultipleNewNames { name } => {
+                write!(f, "Multiple new import records share the name {name:?}")?
+            }
+            Self::MergedRoster(error) => write!(f, "Merged roster invalid: {error}")?,
+        }
+        f.write_str(". Correct the import file or use Replace to replace the entire roster.")
+    }
+}
+
+impl std::error::Error for MergeError {}
 
 pub fn plan_merge(current: &[Member], incoming: &[Member]) -> Result<Merge, String> {
     plan_merge_with_clears(current, incoming, &[], &[])
@@ -675,8 +851,22 @@ pub fn plan_merge_with_clears(
     cleared_emails: &[String],
     cleared_self: &[String],
 ) -> Result<Merge, String> {
-    validate_roster(current).map_err(|err| format!("Current roster: {err}"))?;
-    validate_roster(incoming).map_err(|err| format!("Imported roster: {err}"))?;
+    plan_merge_with_clears_typed(current, incoming, cleared_emails, cleared_self)
+        .map_err(|error| error.to_string())
+}
+
+pub fn plan_merge_typed(current: &[Member], incoming: &[Member]) -> Result<Merge, MergeError> {
+    plan_merge_with_clears_typed(current, incoming, &[], &[])
+}
+
+pub fn plan_merge_with_clears_typed(
+    current: &[Member],
+    incoming: &[Member],
+    cleared_emails: &[String],
+    cleared_self: &[String],
+) -> Result<Merge, MergeError> {
+    validate_roster_typed(current).map_err(MergeError::CurrentRoster)?;
+    validate_roster_typed(incoming).map_err(MergeError::ImportedRoster)?;
 
     let mut ids = HashMap::with_capacity(current.len());
     let mut exact_names = HashMap::<_, Vec<_>>::new();
@@ -709,10 +899,11 @@ pub fn plan_merge_with_clears(
         let id_match = ids.get(trimmed_id).copied();
         if let Some(index) = id_match {
             if normalized != normalized_name(&current[index].name) {
-                return Err(merge_conflict(format!(
-                    "ID {:?} belongs to {:?}, not {:?}",
-                    member.id, current[index].name, member.name
-                )));
+                return Err(MergeError::IdBelongsTo {
+                    id: member.id.clone(),
+                    current_name: current[index].name.clone(),
+                    incoming_name: member.name.clone(),
+                });
             }
         }
 
@@ -730,16 +921,15 @@ pub fn plan_merge_with_clears(
                 [] => None,
                 [index] if id_match.is_none() || id_match == Some(*index) => Some(*index),
                 [_] => {
-                    return Err(merge_conflict(format!(
-                        "ID {:?} and name {:?} match different teammates",
-                        member.id, member.name
-                    )));
+                    return Err(MergeError::DifferentMatches {
+                        id: member.id.clone(),
+                        name: member.name.clone(),
+                    });
                 }
                 _ => {
-                    return Err(merge_conflict(format!(
-                        "Name {:?} is ambiguous in the current roster",
-                        member.name
-                    )));
+                    return Err(MergeError::AmbiguousName {
+                        name: member.name.clone(),
+                    });
                 }
             }
         };
@@ -756,10 +946,10 @@ pub fn plan_merge_with_clears(
         };
         if let Some(index) = target {
             if !matched.insert(index) {
-                return Err(merge_conflict(format!(
-                    "Multiple import records target {:?} (ID {:?})",
-                    current[index].name, current[index].id
-                )));
+                return Err(MergeError::MultipleTargets {
+                    name: current[index].name.clone(),
+                    id: current[index].id.clone(),
+                });
             }
             if trimmed.is_self {
                 new_self_index = Some(index);
@@ -787,10 +977,9 @@ pub fn plan_merge_with_clears(
             };
         } else {
             if !added_names.insert(normalized) {
-                return Err(merge_conflict(format!(
-                    "Multiple new import records share the name {:?}",
-                    trimmed.name
-                )));
+                return Err(MergeError::MultipleNewNames {
+                    name: trimmed.name.clone(),
+                });
             }
             let next_idx = roster.len();
             if trimmed.is_self {
@@ -809,8 +998,7 @@ pub fn plan_merge_with_clears(
         self_moved = Some((current[old_idx].name.clone(), roster[new_idx].name.clone()));
     }
 
-    validate_roster(&roster)
-        .map_err(|err| merge_conflict(format!("Merged roster invalid: {err}")))?;
+    validate_roster_typed(&roster).map_err(MergeError::MergedRoster)?;
 
     Ok(Merge {
         roster,
@@ -1416,6 +1604,120 @@ mod tests {
             plan_merge(current_half, &new_half)
                 .unwrap_err()
                 .contains(&MAX_ROSTER_MEMBERS.to_string())
+        );
+    }
+
+    #[test]
+    fn typed_import_diagnostics_preserve_legacy_output() {
+        let hours = Hours::default();
+        let inputs: &[&[u8]] = &[
+            b"[", b"null", br#"{"version":2,"roster":[]}"#,
+            br#"[{"name":"Ada"}]"#, br#"[{"tz":"UTC","self":1}]"#,
+            br#"[{"tz":"UTC","email":"private@example.com,other@example.com"}]"#,
+            br#"[{"id":"a","name":"","tz":"UTC"}]"#,
+            br#"{"roster":[],"defaultHours":{"coreStart":"09:00","coreEnd":"09:00","stretchStart":"07:30","stretchEnd":"21:00"}}"#,
+        ];
+        for input in inputs {
+            let legacy = parse_import(input, &hours).unwrap_err();
+            let typed = parse_import_typed(input, &hours).unwrap_err();
+            assert_eq!(legacy, typed.to_string());
+            assert!(!format!("{typed:?} {typed}").contains("private@example.com"));
+        }
+        let mut invalid_hours = hours.clone();
+        invalid_hours.core_start = "9am".into();
+        assert_eq!(
+            parse_import(b"[]", &invalid_hours).unwrap_err(),
+            parse_import_typed(b"[]", &invalid_hours)
+                .unwrap_err()
+                .to_string()
+        );
+        let input = br#"{"roster":[{"id":"a","tz":"UTC"},{"id":"b","name":"Bea","tz":"UTC","city":"Here"}],"defaultHours":{"coreStart":"09:00","coreEnd":"18:00","stretchStart":"07:30","stretchEnd":"21:00"}}"#;
+        let legacy = parse_import(input, &hours).unwrap();
+        let typed = parse_import_typed(input, &hours).unwrap();
+        assert_eq!(legacy.roster, typed.roster);
+        assert_eq!(
+            legacy.notes,
+            typed
+                .notes
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            legacy.notes[0],
+            "Roster record 1: proposed defaults for missing fields: name → \"Unnamed Teammate\", squad → \"General\", city → \"_\", coreStart → \"09:00\", coreEnd → \"18:00\", stretchStart → \"07:30\", stretchEnd → \"21:00\""
+        );
+        assert_eq!(typed.notes.last(), Some(&ImportNote::DefaultHours));
+        let generated = parse_import_typed(br#"[{"tz":"UTC"}]"#, &hours).unwrap();
+        assert!(
+            generated.notes[0]
+                .to_string()
+                .contains(&format!("id → {:?}", generated.roster[0].id))
+        );
+        let too_many =
+            serde_json::to_vec(&vec![json!({"tz":"UTC"}); MAX_ROSTER_MEMBERS + 1]).unwrap();
+        assert_eq!(
+            parse_import(&too_many, &hours).unwrap_err(),
+            parse_import_typed(&too_many, &hours)
+                .unwrap_err()
+                .to_string()
+        );
+    }
+
+    #[test]
+    fn typed_merge_and_export_errors_preserve_legacy_output() {
+        let current = [member("1", "Ada"), member("2", "ADA"), member("3", "Grace")];
+        for incoming in [
+            vec![member("1", "Grace")],
+            vec![member("1", "ADA")],
+            vec![member("x", "ada")],
+            vec![member("3", "Grace"), member("x", "grace")],
+            vec![member("n1", "Lin"), member("n2", "lin")],
+            vec![member("", "Ada")],
+        ] {
+            assert_eq!(
+                plan_merge(&current, &incoming).unwrap_err(),
+                plan_merge_typed(&current, &incoming)
+                    .unwrap_err()
+                    .to_string()
+            );
+        }
+        let invalid = [member("", "Ada")];
+        assert_eq!(
+            plan_merge(&invalid, &[]).unwrap_err(),
+            plan_merge_typed(&invalid, &[]).unwrap_err().to_string()
+        );
+        let large: Vec<Member> = (0..MAX_ROSTER_MEMBERS)
+            .map(|i| member(&format!("id-{i}"), &format!("Person {i}")))
+            .collect();
+        let extra = [member("extra", "Extra")];
+        assert_eq!(
+            plan_merge(&large, &extra).unwrap_err(),
+            plan_merge_typed(&large, &extra).unwrap_err().to_string()
+        );
+        let hours = Hours::default();
+        for (members, defaults, limit) in [
+            (&invalid[..], hours.clone(), usize::MAX),
+            (
+                &current[..],
+                Hours {
+                    core_end: "09:00".into(),
+                    ..hours.clone()
+                },
+                usize::MAX,
+            ),
+            (&current[..], hours.clone(), 1),
+        ] {
+            assert_eq!(
+                export_roster_with_limit(members, &defaults, limit).unwrap_err(),
+                export_roster_with_limit_typed(members, &defaults, limit)
+                    .unwrap_err()
+                    .to_string()
+            );
+        }
+        assert_eq!(
+            export_roster(&current, &hours).unwrap(),
+            export_roster_typed(&current, &hours).unwrap()
         );
     }
 

@@ -4,8 +4,8 @@ use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
 use easytz_engine::{
-    Analysis, Hours, Meeting, Member, PersonImpact, Tier, Totals, analyze_next_24_hours,
-    normalize_zone_name, zone, zoned_time_range,
+    Analysis, Hours, Meeting, Member, PersonImpact, Tier, Totals, analyze_next_24_hours_typed,
+    normalize_zone_name, zone_typed, zoned_time_range,
 };
 use gtk::{cairo, gdk, glib};
 use jiff::{
@@ -14,12 +14,11 @@ use jiff::{
     tz::{AmbiguousOffset, TimeZone},
 };
 
-use crate::i18n::{gettext, interpolate, ngettext, validation_error};
+use crate::i18n::{gettext, interpolate, ngettext, schedule_error, validation_error, zone_error};
 use crate::roster_view::string_expression;
 use crate::theme::{self, Rgba};
 use crate::widgets::{
-    compact_dropdown, control_box, horizontal_box, legend_item, max_width_breakpoint, stack_at,
-    vertical_box, wrapping_label,
+    compact_dropdown, control_box, horizontal_box, legend_item, vertical_box, wrapping_label,
 };
 
 const DURATIONS: [u16; 3] = [30, 60, 90];
@@ -31,6 +30,7 @@ const MANUAL_SQUAD: &str = "Quick meeting guests";
 const ID_PREFIX: &str = "quick-";
 const HORIZON: SignedDuration = SignedDuration::from_hours(24);
 const NARROW_WIDTH: f64 = 520.0;
+const PARTICIPANTS_NARROW_WIDTH: f64 = 640.0;
 
 pub fn quick_hours() -> Hours {
     Hours {
@@ -90,7 +90,7 @@ pub struct Session {
 
 impl Session {
     pub fn new(reference_name: &str, roster: &[Member]) -> Result<Self, String> {
-        let reference = zone(reference_name)?;
+        let reference = zone_typed(reference_name).map_err(|error| zone_error(&error))?;
         let mut session = Self {
             participants: Vec::new(),
             reserved: roster.iter().map(|member| member.id.clone()).collect(),
@@ -294,7 +294,7 @@ impl Session {
     }
 
     pub fn set_reference(&mut self, name: &str) -> Result<(), String> {
-        let parsed = zone(name)?;
+        let parsed = zone_typed(name).map_err(|error| zone_error(&error))?;
         if self.reference_name != name {
             self.reference = parsed;
             self.reference_name = name.to_owned();
@@ -556,7 +556,7 @@ impl Session {
             return;
         }
         let previous_date = self.selected_date;
-        match analyze_next_24_hours(now, &self.reference, self.duration, &members) {
+        match analyze_next_24_hours_typed(now, &self.reference, self.duration, &members) {
             Ok(analysis) => {
                 self.starts = eligible_starts(analysis, now);
                 if let Some(selected) = self.selected {
@@ -591,7 +591,7 @@ impl Session {
                 self.selected_date = None;
                 self.viewport_anchor = None;
                 self.focused = None;
-                self.error = Some(error);
+                self.error = Some(schedule_error(&error));
             }
         }
     }
@@ -1010,6 +1010,9 @@ impl SlotWidget {
         fold_label.add_css_class("qm-axis-label");
         fold_label.add_css_class("dim-label");
         fold_label.set_halign(gtk::Align::Center);
+        fold_label.set_wrap(true);
+        fold_label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        fold_label.set_justify(gtk::Justification::Center);
         fold_label.set_visible(false);
 
         let content = vertical_box(2);
@@ -1369,6 +1372,7 @@ struct Controller {
     clock: Clock,
     slate: bool,
     updating: Cell<bool>,
+    restore_slot_focus: Cell<Option<Timestamp>>,
     last_choice: Cell<Option<ChoiceKind>>,
     last_dates: RefCell<Vec<Date>>,
     last_date_labels: RefCell<Vec<String>>,
@@ -1628,9 +1632,15 @@ impl Controller {
         let prev_anchor = self.session.borrow().viewport_anchor;
         let next_start = {
             let mut session = self.session.borrow_mut();
+            let rtl = self
+                .slots
+                .first()
+                .is_some_and(|slot| slot.button.direction() == gtk::TextDirection::Rtl);
             let idx = match key {
-                gdk::Key::Left | gdk::Key::KP_Left => session.step_focus(-1),
-                gdk::Key::Right | gdk::Key::KP_Right => session.step_focus(1),
+                gdk::Key::Left | gdk::Key::KP_Left => session.step_focus(if rtl { 1 } else { -1 }),
+                gdk::Key::Right | gdk::Key::KP_Right => {
+                    session.step_focus(if rtl { -1 } else { 1 })
+                }
                 gdk::Key::Home | gdk::Key::KP_Home => session.focus_home(),
                 gdk::Key::End | gdk::Key::KP_End => session.focus_end(),
                 _ => return glib::Propagation::Proceed,
@@ -2065,6 +2075,22 @@ fn weak_handler<W: 'static>(
     }
 }
 
+fn horizontal_above(dialog: &adw::Dialog, width: f64, containers: &[&gtk::Box]) {
+    let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MinWidth,
+        width,
+        adw::LengthUnit::Sp,
+    ));
+    for container in containers {
+        breakpoint.add_setter(
+            *container,
+            "orientation",
+            Some(&gtk::Orientation::Horizontal.to_value()),
+        );
+    }
+    dialog.add_breakpoint(breakpoint);
+}
+
 pub fn show(
     parent: &adw::ApplicationWindow,
     roster: &[Member],
@@ -2079,6 +2105,19 @@ pub fn show(
         Rc::new(Timestamp::now),
     )
     .0;
+    dialog.present(Some(parent));
+    dialog
+}
+
+#[cfg(test)]
+pub(crate) fn show_at(
+    parent: &adw::ApplicationWindow,
+    roster: &[Member],
+    reference_name: &str,
+    slate: bool,
+    now: Timestamp,
+) -> adw::Dialog {
+    let dialog = build(parent, roster, reference_name, slate, Rc::new(move || now)).0;
     dialog.present(Some(parent));
     dialog
 }
@@ -2143,7 +2182,7 @@ fn build(
     heatmap_header.append(&heatmap_titles);
     heatmap_header.append(&pan_group);
 
-    let slots_box = horizontal_box(4);
+    let slots_box = horizontal_box(0);
     slots_box.set_homogeneous(true);
     slots_box.set_hexpand(true);
     let mut slots = Vec::with_capacity(VIEWPORT_SLOTS);
@@ -2166,14 +2205,23 @@ fn build(
     heatmap_overlay.add_overlay(&empty_prompt);
 
     let legend = horizontal_box(12);
-    legend.append(&legend_item("swatch-core", &gettext("Working")));
-    legend.append(&legend_item("swatch-stretch", &gettext("Stretch")));
-    legend.append(&legend_item("swatch-off", &gettext("Off-Hours")));
-    let horizon_note = gtk::Label::new(Some(&gettext("Next 24h · Session only")));
+    for (swatch, text) in [
+        ("swatch-core", gettext("Working")),
+        ("swatch-stretch", gettext("Stretch")),
+        ("swatch-off", gettext("Off-Hours")),
+    ] {
+        let item = legend_item(swatch, &text);
+        let label = item.last_child().and_downcast::<gtk::Label>().unwrap();
+        label.set_wrap(true);
+        label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        legend.append(&item);
+    }
+    let horizon_note = wrapping_label(&gettext("Next 24h · Session only"));
     horizon_note.add_css_class("caption");
     horizon_note.add_css_class("dim-label");
     horizon_note.set_hexpand(true);
     horizon_note.set_halign(gtk::Align::End);
+    horizon_note.set_xalign(1.0);
     legend.append(&horizon_note);
 
     let heatmap_card = vertical_box(8);
@@ -2227,7 +2275,7 @@ fn build(
         .build();
     compact_dropdown(&start_dropdown);
 
-    let controls_row1 = horizontal_box(12);
+    let controls_row1 = vertical_box(12);
     controls_row1.set_homogeneous(true);
     controls_row1.append(&control_box(&gettext("Meeting date"), &date_dropdown));
     controls_row1.append(&control_box(
@@ -2235,7 +2283,7 @@ fn build(
         &reference_dropdown,
     ));
 
-    let controls_row2 = horizontal_box(12);
+    let controls_row2 = vertical_box(12);
     controls_row2.set_homogeneous(true);
     controls_row2.append(&control_box(&gettext("Duration"), &duration_dropdown));
     controls_row2.append(&control_box(&gettext("Start time"), &start_dropdown));
@@ -2285,7 +2333,13 @@ fn build(
     )));
     let add_person = gtk::Button::with_label(&gettext("Add person"));
     add_person.add_css_class("pill");
-    let add_actions = horizontal_box(8);
+    for button in [&from_roster, &add_person] {
+        let label = button.child().and_downcast::<gtk::Label>().unwrap();
+        label.set_wrap(true);
+        label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        label.set_justify(gtk::Justification::Center);
+    }
+    let add_actions = vertical_box(8);
     add_actions.set_halign(gtk::Align::End);
     add_actions.append(&from_roster);
     add_actions.append(&add_person);
@@ -2334,7 +2388,7 @@ fn build(
     list_col.append(&include_self);
     list_col.append(&participant_scroll);
 
-    let participants_row = horizontal_box(14);
+    let participants_row = vertical_box(14);
     participants_row.set_homogeneous(true);
     participants_row.append(&add_col);
     participants_row.append(&list_col);
@@ -2393,11 +2447,21 @@ fn build(
         .build();
     apply_slate(&dialog, slate);
 
-    let narrow = max_width_breakpoint(NARROW_WIDTH);
-    stack_at(&narrow, &controls_row1);
-    stack_at(&narrow, &controls_row2);
-    stack_at(&narrow, &participants_row);
-    dialog.add_breakpoint(narrow);
+    horizontal_above(
+        &dialog,
+        NARROW_WIDTH,
+        &[&controls_row1, &controls_row2, &add_actions],
+    );
+    horizontal_above(
+        &dialog,
+        PARTICIPANTS_NARROW_WIDTH,
+        &[
+            &controls_row1,
+            &controls_row2,
+            &add_actions,
+            &participants_row,
+        ],
+    );
 
     let controller = Rc::new_cyclic(|this| Controller {
         this: this.clone(),
@@ -2408,6 +2472,7 @@ fn build(
         clock,
         slate,
         updating: Cell::new(false),
+        restore_slot_focus: Cell::new(None),
         last_choice: Cell::new(None),
         last_dates: RefCell::new(Vec::new()),
         last_date_labels: RefCell::new(Vec::new()),
@@ -2513,6 +2578,32 @@ fn build(
         });
         slot.button.add_controller(focus);
     }
+
+    dialog.connect_focus_widget_notify(weak_handler(&weak, |controller, dialog: &adw::Dialog| {
+        if let Some(focused) = dialog.focus() {
+            let start = controller
+                .slots
+                .iter()
+                .find(|slot| slot.button.upcast_ref::<gtk::Widget>() == &focused)
+                .and_then(|slot| slot.start.get());
+            controller.restore_slot_focus.set(start);
+            return;
+        }
+        let Some(start) = controller.restore_slot_focus.get() else {
+            return;
+        };
+        let weak = controller.this.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(controller) = weak.upgrade()
+                && controller
+                    .dialog
+                    .upgrade()
+                    .is_some_and(|dialog| dialog.focus().is_none())
+            {
+                controller.focus_visible_slot(start);
+            }
+        });
+    }));
 
     name.connect_entry_activated(weak_handler(&weak, |controller, _: &adw::EntryRow| {
         controller.add_manual()
@@ -3402,6 +3493,100 @@ mod tests {
         assert!(!controller.schedule.is_sensitive());
         assert_eq!(controller.start_dropdown.selected(), 0);
 
+        close_and_wait(&dialog, controller, &weak);
+    }
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn rtl_dialog_arrow_keys_follow_visual_slot_order() {
+        adw::init().unwrap();
+        gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
+        let application = adw::Application::builder()
+            .application_id("io.github.samkamer.EasyTZ.QuickMeetingRtlKeyTest")
+            .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application.register(gtk::gio::Cancellable::NONE).unwrap();
+        let style = adw::StyleManager::default();
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(&crate::theme::stylesheet(
+            "slate",
+            style.is_dark(),
+            style.is_high_contrast(),
+        ));
+        gtk::style_context_add_provider_for_display(
+            &gdk::Display::default().unwrap(),
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        let window = adw::ApplicationWindow::new(&application);
+        window.set_default_size(640, 650);
+        window.present();
+        let mut roster = roster();
+        roster.push(self_member("me", "Samir", "Europe/London"));
+        let time = Rc::new(Cell::new(now()));
+        let clock: Clock = {
+            let time = time.clone();
+            Rc::new(move || time.get())
+        };
+        let (dialog, weak) = build(&window, &roster, "Europe/London", false, clock);
+        present_and_wait(&dialog, &window);
+        let controller = weak.upgrade().unwrap();
+        let content = dialog.child().unwrap();
+        wait_until("Quick Meeting sheet did not fit the dialog", || {
+            content.width() > 0 && content.width() <= dialog.width()
+        });
+        let (minimum, ..) = content.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            minimum <= content.width(),
+            "Quick Meeting needs {minimum}px but dialog has {}px",
+            content.width()
+        );
+        let bounds = content.compute_bounds(&dialog).unwrap();
+        assert!(bounds.x() >= -1.0);
+        assert!(bounds.x() + bounds.width() <= dialog.width() as f32 + 1.0);
+        let middle = 2;
+        assert!(controller.slots[middle].button.grab_focus());
+        wait_until("slot focus did not update the session", || {
+            controller.session.borrow().focused_index().is_some()
+        });
+        let before = controller.session.borrow().focused_index().unwrap();
+        let left_x = controller.slots[middle - 1]
+            .button
+            .compute_bounds(&dialog)
+            .unwrap()
+            .x();
+        let middle_x = controller.slots[middle]
+            .button
+            .compute_bounds(&dialog)
+            .unwrap()
+            .x();
+        let right_x = controller.slots[middle + 1]
+            .button
+            .compute_bounds(&dialog)
+            .unwrap()
+            .x();
+        assert!(left_x > middle_x && right_x < middle_x);
+        assert_eq!(
+            controller.handle_slot_key(gdk::Key::Left),
+            glib::Propagation::Stop
+        );
+        assert_eq!(
+            controller.session.borrow().focused_index(),
+            Some(before + 1)
+        );
+        assert_eq!(
+            dialog.focus(),
+            Some(controller.slots[middle + 1].button.clone().upcast())
+        );
+        assert_eq!(
+            controller.handle_slot_key(gdk::Key::Right),
+            glib::Propagation::Stop
+        );
+        assert_eq!(controller.session.borrow().focused_index(), Some(before));
+        assert_eq!(
+            dialog.focus(),
+            Some(controller.slots[middle].button.clone().upcast())
+        );
         close_and_wait(&dialog, controller, &weak);
     }
 }

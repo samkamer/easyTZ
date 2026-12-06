@@ -7,7 +7,7 @@ use adw::gdk;
 use adw::gio;
 use adw::glib;
 use adw::prelude::*;
-use easytz_engine::{Tier, closest_start, offset_text, teammate_times_at, zone};
+use easytz_engine::{Tier, closest_start, offset_text, teammate_times_at, zone_typed};
 use gtk::pango;
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -17,7 +17,7 @@ use crate::actions::{
     open_quick_meeting, open_roster, open_settings, recovery_button, select_all, select_slot,
     step_date, step_timeline,
 };
-use crate::i18n::{gettext, interpolate};
+use crate::i18n::{gettext, interpolate, zone_error};
 use crate::roster_view::string_expression;
 use crate::state::{
     APP_LOGO_SVG, App, Planner, announce, apply_slate_class, apply_theme, format_meeting_date,
@@ -109,7 +109,7 @@ impl App {
             }) => (data, None, warning, first_launch),
             Err(error) => (Data::default(), Some(error), None, false),
         };
-        let reference = zone(&data.prefs.reference)?;
+        let reference = zone_typed(&data.prefs.reference).map_err(|error| zone_error(&error))?;
         let reference_zones = zone_list_with(&data.prefs.reference);
         let now = Timestamp::now();
         let initial = closest_start(now, &reference, true);
@@ -752,7 +752,7 @@ impl App {
                     if name == app.state.borrow().data.prefs.reference {
                         return;
                     }
-                    if let Ok(reference) = zone(&name) {
+                    if let Ok(reference) = zone_typed(&name) {
                         {
                             let mut state = app.state.borrow_mut();
                             state.startup_warning = None;
