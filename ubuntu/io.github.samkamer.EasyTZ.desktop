@@ -2,10 +2,13 @@
 Type=Application
 Name=EasyTZ
 GenericName=Time Zone Meeting Planner
+GenericName[fr]=Planificateur de réunions entre fuseaux horaires
 Comment=Find fair meeting times for teams across time zones
+Comment[fr]=Trouvez des horaires de réunion équitables pour les équipes réparties sur plusieurs fuseaux horaires
 Exec=easytz
 Icon=io.github.samkamer.EasyTZ
 Categories=Office;Calendar;
 Keywords=timezone;meeting;scheduling;team;
+Keywords[fr]=fuseau horaire;réunion;planification;équipe;
 Terminal=false
 StartupNotify=true

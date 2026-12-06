@@ -170,6 +170,39 @@ class CatalogTests(unittest.TestCase):
         ]
         self.assertEqual(i18n.parse_po(i18n.render(entries)), entries)
 
+    def test_french_source_catalog_is_complete(self) -> None:
+        pot_path = i18n.PO_DIR / f"{i18n.DOMAIN}.pot"
+        po_path = i18n.PO_DIR / "fr.po"
+        template = i18n.parse_po(pot_path.read_text(encoding="utf-8"))
+        entries = i18n.parse_po(po_path.read_text(encoding="utf-8"))
+        self.assertTrue(entries, "fr.po is missing its header")
+        header, *messages = entries
+        self.assertEqual(header.key(), (None, "", None))
+        self.assertNotIn("fuzzy", header.flags)
+        headers = i18n.header_values(header)
+        self.assertEqual(headers.get("Language"), "fr")
+        self.assertRegex(headers.get("Content-Type", ""), r"(?i)\Atext/plain;\s*charset=UTF-8\Z")
+        self.assertRegex(
+            headers.get("Plural-Forms", ""),
+            r"\Anplurals\s*=\s*2\s*;\s*plural\s*=\s*(?:\(\s*n\s*>\s*1\s*\)|n\s*>\s*1)\s*;\Z",
+        )
+        self.assertCountEqual(
+            [entry.key() for entry in messages], [entry.key() for entry in template[1:]]
+        )
+        seen = set()
+        for entry in messages:
+            with self.subTest(key=entry.key()):
+                key = (entry.msgctxt, entry.msgid)
+                self.assertNotIn(key, seen, "duplicate French catalog entry")
+                seen.add(key)
+                self.assertNotIn("fuzzy", entry.flags)
+                if entry.msgid_plural is None:
+                    self.assertTrue(entry.msgstr.strip(), "empty msgstr")
+                else:
+                    self.assertEqual(set(entry.msgstrs), {0, 1})
+                    for index, translation in entry.msgstrs.items():
+                        self.assertTrue(translation.strip(), f"empty msgstr[{index}]")
+
     def test_pseudo_locale_preserves_dynamic_templates(self) -> None:
         source = "Hello {name}, {0}: {{literal}} {value:.precision$} {width$} %1$s 100% á"
         translated = i18n.pseudo_text(source)

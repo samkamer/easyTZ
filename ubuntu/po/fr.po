@@ -1,0 +1,2498 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: EasyTZ 1.1.1\n"
+"Report-Msgid-Bugs-To: samir.kamerkar@gmail.com\n"
+"POT-Creation-Time: 2026-12-06 05:31+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"PO-Revision-Date: 2026-12-06 00:00+0000\n"
+"Last-Translator: EasyTZ contributors\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: ubuntu/src/actions.rs:33
+msgid "Meeting summary copied to the clipboard"
+msgstr "Résumé de la réunion copié dans le presse-papiers"
+
+#: ubuntu/src/actions.rs:38
+msgid "Select an available meeting before copying"
+msgstr "Sélectionnez une réunion disponible avant de copier"
+
+#: ubuntu/src/actions.rs:43
+msgid "Copy failed: no display clipboard is available"
+msgstr "Échec de la copie : aucun presse-papiers d’affichage n’est disponible"
+
+#: ubuntu/src/actions.rs:99
+msgid "Add teammates to analyze the timeline."
+msgstr "Ajoutez des membres de l’équipe pour analyser la chronologie."
+
+#: ubuntu/src/actions.rs:100 ubuntu/src/app.rs:884 ubuntu/src/views.rs:176
+msgid "Open Roster"
+msgstr "Ouvrir l’équipe"
+
+#: ubuntu/src/actions.rs:106
+msgid "Unable to analyze this date: {error}. Try a different date or check the selected teammates’ time zones and hours."
+msgstr "Impossible d’analyser cette date : {error}. Essayez une autre date ou vérifiez les fuseaux horaires et les horaires des membres de l’équipe sélectionnés."
+
+#: ubuntu/src/actions.rs:111 ubuntu/src/views.rs:483
+msgid "Choose date"
+msgstr "Choisir une date"
+
+#: ubuntu/src/actions.rs:116
+msgid "No participants selected. Choose a squad or select all teammates to see scored windows."
+msgstr "Aucun participant sélectionné. Choisissez un groupe ou sélectionnez tous les membres de l’équipe pour voir les créneaux évalués."
+
+#: ubuntu/src/actions.rs:119 ubuntu/src/roster_view.rs:90
+msgid "Select all"
+msgstr "Tout sélectionner"
+
+#: ubuntu/src/actions.rs:129
+msgid "Open Roster to add or import teammates."
+msgstr "Ouvrez l’équipe pour ajouter ou importer des membres de l’équipe."
+
+#: ubuntu/src/actions.rs:131
+msgid "Analysis failed. Try another date or check your roster."
+msgstr "L’analyse a échoué. Essayez une autre date ou vérifiez votre liste de l’équipe."
+
+#: ubuntu/src/actions.rs:133
+msgid "Select at least one teammate to score meeting windows."
+msgstr "Sélectionnez au moins un membre de l’équipe pour évaluer les créneaux de réunion."
+
+#: ubuntu/src/actions.rs:135
+msgid "Choose an available half-hour start on the timeline."
+msgstr "Choisissez un début d’une demi-heure disponible sur la chronologie."
+
+#: ubuntu/src/actions.rs:224
+msgid "Meeting date updated; the selected wall time is unavailable in a DST gap"
+msgstr "Date de la réunion mise à jour ; l’heure locale sélectionnée n’existe pas lors d’un saut d’heure d’été"
+
+#: ubuntu/src/actions.rs:227 ubuntu/src/app.rs:723
+msgid "Meeting date updated"
+msgstr "Date de la réunion mise à jour"
+
+#: ubuntu/src/actions.rs:253
+msgid "Selected meeting start updated"
+msgstr "Heure de début sélectionnée mise à jour"
+
+#: ubuntu/src/actions.rs:322
+msgid "Current time slot selected"
+msgstr "Créneau horaire actuel sélectionné"
+
+#: ubuntu/src/actions.rs:326
+msgid "Meeting date reset to the current slot’s date"
+msgstr "Date de la réunion réinitialisée à la date du créneau actuel"
+
+#: ubuntu/src/actions.rs:353
+msgid "Could not use this teammate’s reference time zone"
+msgstr "Impossible d’utiliser le fuseau horaire de référence de ce membre de l’équipe"
+
+#: ubuntu/src/actions.rs:369
+msgid "Could not save the Self marker: {error}"
+msgstr "Impossible d’enregistrer le marqueur Moi : {error}"
+
+#: ubuntu/src/actions.rs:391
+msgid "Marked {person} as Self · Reference time zone: {name}"
+msgstr "{person} est maintenant Moi · Fuseau horaire de référence : {name}"
+
+#: ubuntu/src/actions.rs:395
+msgid "Marked {person} as Self · Reference time zone: {name} (this session only)"
+msgstr "{person} est maintenant Moi · Fuseau horaire de référence : {name} (cette session uniquement)"
+
+#: ubuntu/src/actions.rs:398
+msgid "Cleared the Self marker"
+msgstr "Marqueur Moi effacé"
+
+#: ubuntu/src/actions.rs:399
+msgid "Cleared the Self marker (this session only)"
+msgstr "Marqueur Moi effacé (cette session uniquement)"
+
+#: ubuntu/src/actions.rs:464 ubuntu/src/actions.rs:567
+msgid "The planner is no longer available"
+msgstr "Le Planificateur n’est plus disponible"
+
+#: ubuntu/src/actions.rs:526 ubuntu/src/actions.rs:610 ubuntu/src/state.rs:250
+msgid "Change applied for this session only; existing storage was not overwritten"
+msgstr "Modification appliquée pour cette session uniquement ; le stockage existant n’a pas été écrasé"
+
+#: ubuntu/src/app.rs:134
+msgid "Reference IANA time zone (searchable)"
+msgstr "Fuseau horaire IANA de référence (avec recherche)"
+
+#: ubuntu/src/app.rs:185 ubuntu/src/app.rs:189
+msgid "Easy Timezone Sync for Global Teams"
+msgstr "Synchronisation simple des fuseaux horaires pour les équipes internationales"
+
+#: ubuntu/src/app.rs:193
+msgid "Quick meeting"
+msgstr "Réunion express"
+
+#: ubuntu/src/app.rs:194
+msgid "Plan a one-off meeting in the next 24 hours without changing your roster (Ctrl+M)"
+msgstr "Planifiez une réunion ponctuelle dans les prochaines 24 heures sans modifier votre liste de l’équipe (Ctrl+M)"
+
+#: ubuntu/src/app.rs:197 ubuntu/src/app.rs:211
+msgid "Quick view"
+msgstr "Aperçu"
+
+#: ubuntu/src/app.rs:198
+msgid "Current squad times and ranked meeting windows"
+msgstr "Heures actuelles du groupe et créneaux de réunion classés"
+
+#: ubuntu/src/app.rs:202 ubuntu/src/app.rs:204
+msgid "Preferences"
+msgstr "Préférences"
+
+#: ubuntu/src/app.rs:242
+msgid "Choose meeting date in the reference time zone"
+msgstr "Choisir la date de la réunion dans le fuseau horaire de référence"
+
+#: ubuntu/src/app.rs:244 ubuntu/src/app.rs:421
+msgid "Target meeting date"
+msgstr "Date cible de la réunion"
+
+#: ubuntu/src/app.rs:248
+msgid "Previous meeting date (unavailable today or earlier in the reference time zone)"
+msgstr "Date de réunion précédente (indisponible aujourd’hui ou plus tôt dans le fuseau horaire de référence)"
+
+#: ubuntu/src/app.rs:251
+msgid "Previous meeting date"
+msgstr "Date de réunion précédente"
+
+#: ubuntu/src/app.rs:255
+msgid "Next meeting date in the reference time zone"
+msgstr "Date de réunion suivante dans le fuseau horaire de référence"
+
+#: ubuntu/src/app.rs:258
+msgid "Next meeting date"
+msgstr "Date de réunion suivante"
+
+#: ubuntu/src/app.rs:263 ubuntu/src/roster_view.rs:1695
+msgid "30 minutes"
+msgstr "30 minutes"
+
+#: ubuntu/src/app.rs:264 ubuntu/src/roster_view.rs:1696
+msgid "60 minutes"
+msgstr "60 minutes"
+
+#: ubuntu/src/app.rs:265 ubuntu/src/roster_view.rs:1697
+msgid "90 minutes"
+msgstr "90 minutes"
+
+#: ubuntu/src/app.rs:273
+msgid "Elapsed meeting duration"
+msgstr "Durée écoulée de la réunion"
+
+#: ubuntu/src/app.rs:285
+msgid "Half-hour start"
+msgstr "Début d’une demi-heure"
+
+#: ubuntu/src/app.rs:289
+msgid "All nominal half-hour starts, including DST gaps and folds"
+msgstr "Tous les débuts nominaux d’une demi-heure, y compris les sauts d’heure d’été et les heures répétées"
+
+#: ubuntu/src/app.rs:293
+msgid "Previous half-hour start (Alt+Left)"
+msgstr "Début précédent d’une demi-heure (Alt+Left)"
+
+#: ubuntu/src/app.rs:294
+msgid "Previous half-hour start"
+msgstr "Début précédent d’une demi-heure"
+
+#: ubuntu/src/app.rs:298
+msgid "Next half-hour start (Alt+Right)"
+msgstr "Début suivant d’une demi-heure (Alt+Right)"
+
+#: ubuntu/src/app.rs:299
+msgid "Next half-hour start"
+msgstr "Début suivant d’une demi-heure"
+
+#: ubuntu/src/app.rs:302 ubuntu/src/views.rs:380
+msgid "Now"
+msgstr "Maintenant"
+
+#: ubuntu/src/app.rs:303
+msgid "Jump to current half-hour slot (Ctrl+T)"
+msgstr "Aller au créneau actuel d’une demi-heure (Ctrl+T)"
+
+#: ubuntu/src/app.rs:304
+msgid "Jump to current half-hour slot"
+msgstr "Aller au créneau actuel d’une demi-heure"
+
+#: ubuntu/src/app.rs:397
+msgid "Meeting Pain Scale Across Timezones"
+msgstr "Échelle de pénibilité des réunions selon les fuseaux horaires"
+
+#: ubuntu/src/app.rs:425 ubuntu/src/roster_view.rs:1705
+msgid "Meeting duration"
+msgstr "Durée de la réunion"
+
+#: ubuntu/src/app.rs:433 ubuntu/src/quick_meeting.rs:2289
+msgid "Start time"
+msgstr "Heure de début"
+
+#: ubuntu/src/app.rs:438 ubuntu/src/quick_meeting.rs:2282
+#: ubuntu/src/roster_view.rs:1690
+msgid "Reference time zone"
+msgstr "Fuseau horaire de référence"
+
+#: ubuntu/src/app.rs:462
+msgid "24-hour availability"
+msgstr "Disponibilité sur 24 heures"
+
+#: ubuntu/src/app.rs:474 ubuntu/src/app.rs:1055
+#: ubuntu/src/quick_meeting.rs:799 ubuntu/src/quick_meeting.rs:2209
+#: ubuntu/src/state.rs:414 ubuntu/src/views.rs:599 ubuntu/src/views.rs:1025
+msgid "Working"
+msgstr "Heures de travail"
+
+#: ubuntu/src/app.rs:475 ubuntu/src/app.rs:1056
+#: ubuntu/src/quick_meeting.rs:800 ubuntu/src/quick_meeting.rs:2210
+#: ubuntu/src/state.rs:415 ubuntu/src/views.rs:600 ubuntu/src/views.rs:1030
+msgid "Stretch"
+msgstr "Heures élargies"
+
+#: ubuntu/src/app.rs:476 ubuntu/src/app.rs:1057
+#: ubuntu/src/quick_meeting.rs:801 ubuntu/src/quick_meeting.rs:2211
+#: ubuntu/src/state.rs:416 ubuntu/src/views.rs:601 ubuntu/src/views.rs:1035
+msgid "Off-Hours"
+msgstr "Hors horaires"
+
+#: ubuntu/src/app.rs:477
+msgid "DST gap"
+msgstr "Saut d’heure d’été"
+
+#: ubuntu/src/app.rs:490
+msgid "Proposed meeting participants"
+msgstr "Participants proposés à la réunion"
+
+#: ubuntu/src/app.rs:496
+msgid "All"
+msgstr "Tous"
+
+#: ubuntu/src/app.rs:497 ubuntu/src/roster_view.rs:91
+msgid "Clear"
+msgstr "Effacer"
+
+#: ubuntu/src/app.rs:498 ubuntu/src/roster_view.rs:92
+msgid "Invert"
+msgstr "Inverser"
+
+#: ubuntu/src/app.rs:506
+msgid "Manage roster"
+msgstr "Gérer l’équipe"
+
+#: ubuntu/src/app.rs:704
+msgid "Past dates are disabled; choose today or a future date."
+msgstr "Les dates passées sont désactivées ; choisissez aujourd’hui ou une date future."
+
+#: ubuntu/src/app.rs:706
+msgid "Past dates are disabled"
+msgstr "Les dates passées sont désactivées"
+
+#: ubuntu/src/app.rs:766 ubuntu/src/roster_view.rs:1957
+msgid "Reference time zone updated"
+msgstr "Fuseau horaire de référence mis à jour"
+
+#: ubuntu/src/app.rs:865
+msgid "Could not confirm saving"
+msgstr "Impossible de confirmer l’enregistrement"
+
+#: ubuntu/src/app.rs:866
+msgid "Check available disk space and permissions for the EasyTZ data folder, then retry. You can export the roster before closing EasyTZ."
+msgstr "Vérifiez l’espace disque disponible et les autorisations du dossier de données EasyTZ, puis réessayez. Vous pouvez exporter la liste de l’équipe avant de fermer EasyTZ."
+
+#: ubuntu/src/app.rs:872
+msgid "Saved data is unavailable"
+msgstr "Données enregistrées indisponibles"
+
+#: ubuntu/src/app.rs:873
+msgid "EasyTZ will not overwrite existing data in this session. Check the data file and its permissions, then restart. Export any roster changes before closing EasyTZ."
+msgstr "EasyTZ n’écrasera pas les données existantes durant cette session. Vérifiez le fichier de données et ses autorisations, puis redémarrez. Exportez toute modification de la liste de l’équipe avant de fermer EasyTZ."
+
+#: ubuntu/src/app.rs:879
+msgid ""
+"{error}\n"
+"\n"
+"{guidance}"
+msgstr ""
+"{error}\n"
+"\n"
+"{guidance}"
+
+#: ubuntu/src/app.rs:883 ubuntu/src/calendar.rs:491
+msgid "Close"
+msgstr "Fermer"
+
+#: ubuntu/src/app.rs:886
+msgid "Retry save"
+msgstr "Réessayer l’enregistrement"
+
+#: ubuntu/src/app.rs:898
+msgid "Changes saved"
+msgstr "Modifications enregistrées"
+
+#: ubuntu/src/app.rs:923
+msgid "the desktop indicator service disconnected"
+msgstr "le service d’indicateur du bureau s’est déconnecté"
+
+#: ubuntu/src/app.rs:957
+msgid "That quick-view window is no longer in the current plan"
+msgstr "Ce créneau de l’aperçu ne fait plus partie du plan actuel."
+
+#: ubuntu/src/app.rs:1014
+msgid "Start with a demo roster?"
+msgstr "Démarrer avec une liste de l’équipe de démonstration ?"
+
+#: ubuntu/src/app.rs:1015
+msgid "No saved roster was found. Load a fictional 10-person Marvel demo roster across 6+ time zones to explore EasyTZ, or start with an empty roster."
+msgstr "Aucune liste de l’équipe enregistrée n’a été trouvée. Chargez une liste de l’équipe de démonstration fictive de 10 personnes (Marvel) réparties sur plus de 6 fuseaux horaires pour explorer EasyTZ, ou démarrez avec une liste de l’équipe vide."
+
+#: ubuntu/src/app.rs:1017
+msgid "Start empty"
+msgstr "Démarrer à vide"
+
+#: ubuntu/src/app.rs:1018
+msgid "Load demo roster"
+msgstr "Charger la liste de l’équipe de démonstration"
+
+#: ubuntu/src/app.rs:1037
+msgid "Loaded fictional demo roster"
+msgstr "Liste de l’équipe de démonstration fictive chargée"
+
+#: ubuntu/src/app.rs:1072 ubuntu/src/tray.rs:130 ubuntu/src/tray.rs:175
+msgid "EasyTZ Quick View"
+msgstr "Aperçu EasyTZ"
+
+#: ubuntu/src/app.rs:1097
+msgid "Open planner"
+msgstr "Ouvrir le Planificateur"
+
+#: ubuntu/src/app.rs:1112 ubuntu/src/tray.rs:179 ubuntu/src/views.rs:840
+msgid "Teammates’ time"
+msgstr "Heure des membres de l’équipe"
+
+#: ubuntu/src/app.rs:1145
+msgid "Local time at {ref_clock} ({ref_off}) for selected participants."
+msgstr "Heure locale à {ref_clock} ({ref_off}) pour les participants sélectionnés."
+
+#: ubuntu/src/app.rs:1150
+msgid "No valid time zones selected"
+msgstr "Aucun fuseau horaire valide sélectionné"
+
+#: ubuntu/src/app.rs:1151
+msgid "Check your teammates’ time zones in the planner."
+msgstr "Vérifiez les fuseaux horaires des membres de l’équipe dans le Planificateur."
+
+#: ubuntu/src/app.rs:1161
+msgid ""
+"{name} — {zone} ({offset}) · {tier} · Weekend\n"
+"{offset_help}"
+msgstr ""
+"{name} — {zone} ({offset}) · {tier} · Week-end\n"
+"{offset_help}"
+
+#: ubuntu/src/app.rs:1165
+msgid ""
+"{name} — {zone} ({offset}) · {tier}\n"
+"{offset_help}"
+msgstr ""
+"{name} — {zone} ({offset}) · {tier}\n"
+"{offset_help}"
+
+#: ubuntu/src/app.rs:1167 ubuntu/src/views.rs:877
+msgid ""
+"{name} — {zone} ({offset})\n"
+"{offset_help}"
+msgstr ""
+"{name} — {zone} ({offset})\n"
+"{offset_help}"
+
+#: ubuntu/src/app.rs:1179 ubuntu/src/quick_meeting.rs:1573
+#: ubuntu/src/roster_view.rs:503 ubuntu/src/views.rs:32
+msgid "Offset is the time difference from the selected reference time zone."
+msgstr "Le décalage est la différence horaire par rapport au fuseau horaire de référence sélectionné."
+
+#: ubuntu/src/app.rs:1198 ubuntu/src/app.rs:1211
+msgid "Local start time for selected participants."
+msgstr "Heure locale de début pour les participants sélectionnés."
+
+#: ubuntu/src/app.rs:1202
+msgid "No selected teammates"
+msgstr "Aucun membre de l’équipe sélectionné"
+
+#: ubuntu/src/app.rs:1204
+msgid "Add or import teammates in the planner."
+msgstr "Ajoutez ou importez des membres de l’équipe dans le Planificateur."
+
+#: ubuntu/src/app.rs:1206
+msgid "Select teammates in the planner to see local times."
+msgstr "Sélectionnez des membres de l’équipe dans le Planificateur pour voir les heures locales."
+
+#: ubuntu/src/app.rs:1215 ubuntu/src/views.rs:911
+msgid "No start time selected"
+msgstr "Aucune heure de début sélectionnée"
+
+#: ubuntu/src/app.rs:1218
+msgid "This start falls in a DST gap. Choose an available start in the planner."
+msgstr "Ce début tombe dans un saut d’heure d’été. Choisissez un début disponible dans le Planificateur."
+
+#: ubuntu/src/app.rs:1230 ubuntu/src/tray.rs:182
+msgid "Historical meeting windows"
+msgstr "Créneaux de réunion historiques"
+
+#: ubuntu/src/app.rs:1232 ubuntu/src/tray.rs:184
+msgid "Ranked meeting windows"
+msgstr "Créneaux de réunion classés"
+
+#: ubuntu/src/app.rs:1237 ubuntu/src/tray.rs:163
+msgid "No ranked windows"
+msgstr "Aucun créneau classé"
+
+#: ubuntu/src/app.rs:1242
+msgid "This historical date has no rankable starts. Try another date in the planner."
+msgstr "Cette date historique ne comporte aucun début classable. Essayez une autre date dans le Planificateur."
+
+#: ubuntu/src/app.rs:1246
+msgid "No upcoming starts remain. Choose another date in the planner."
+msgstr "Il ne reste aucun créneau à venir. Choisissez une autre date dans le Planificateur."
+
+#: ubuntu/src/calendar.rs:159
+msgid "Guest emails cleared from clipboard."
+msgstr "Adresses e-mail des invités effacées du presse-papiers."
+
+#: ubuntu/src/calendar.rs:168 ubuntu/src/calendar.rs:177
+msgid "Could not access the clipboard."
+msgstr "Impossible d’accéder au presse-papiers."
+
+#: ubuntu/src/calendar.rs:196
+msgid "Guest emails copied. Clipboard will clear in 60 seconds."
+msgstr "Adresses e-mail des invités copiées. Le presse-papiers sera vidé dans 60 secondes."
+
+#: ubuntu/src/calendar.rs:250
+msgid "No guest emails to prefill."
+msgstr "Aucune adresse e-mail d’invité à préremplir."
+
+#: ubuntu/src/calendar.rs:258
+msgid ""
+"Guest email available ({count}):\n"
+"{guests}"
+msgid_plural ""
+"Guest emails available ({count}):\n"
+"{guests}"
+msgstr[0] ""
+"Adresse e-mail d’invité disponible ({count}) :\n"
+"{guests}"
+msgstr[1] ""
+"Adresses e-mail d’invités disponibles ({count}) :\n"
+"{guests}"
+
+#: ubuntu/src/calendar.rs:271
+msgid "Add {count} guest manually: {names}"
+msgid_plural "Add {count} guests manually: {names}"
+msgstr[0] "Ajouter {count} invité manuellement : {names}"
+msgstr[1] "Ajouter {count} invités manuellement : {names}"
+
+#: ubuntu/src/calendar.rs:284
+msgid "Duplicate address skipped ({count}): {names}"
+msgid_plural "Duplicate addresses skipped ({count}): {names}"
+msgstr[0] "Adresse en double ignorée ({count}) : {names}"
+msgstr[1] "Adresses en double ignorées ({count}) : {names}"
+
+#: ubuntu/src/calendar.rs:311
+msgid "Enter a meeting title without line breaks."
+msgstr "Saisissez un titre de réunion sans sauts de ligne."
+
+#: ubuntu/src/calendar.rs:330
+msgid "The draft link is too long. Shorten the meeting title and try again."
+msgstr "Le lien du brouillon est trop long. Raccourcissez le titre de la réunion et réessayez."
+
+#: ubuntu/src/calendar.rs:332
+msgid "The draft link is too long with these guests. Uncheck guest prefilling and use Copy guest emails to add them manually."
+msgstr "Le lien du brouillon est trop long avec ces invités. Décochez le préremplissage des invités et utilisez « Copier les adresses e-mail des invités » pour les ajouter manuellement."
+
+#: ubuntu/src/calendar.rs:437
+msgid "Meeting title"
+msgstr "Titre de la réunion"
+
+#: ubuntu/src/calendar.rs:438
+msgid "Team sync"
+msgstr "Point d’équipe"
+
+#: ubuntu/src/calendar.rs:444
+msgid "Reference: {zone}"
+msgstr "Référence : {zone}"
+
+#: ubuntu/src/calendar.rs:448
+msgid "Event details"
+msgstr "Détails de l’événement"
+
+#: ubuntu/src/calendar.rs:455
+msgid "Prefill guest emails in link"
+msgstr "Préremplir les adresses e-mail des invités dans le lien"
+
+#: ubuntu/src/calendar.rs:456
+msgid "Copy guest emails"
+msgstr "Copier les adresses e-mail des invités"
+
+#: ubuntu/src/calendar.rs:466
+msgid "Google handles sign-in. Review and save the event in Google Calendar, or keep this dialog open to reopen the draft or copy guest emails."
+msgstr "Google gère la connexion. Vérifiez et enregistrez l’événement dans Google Agenda, ou laissez cette boîte de dialogue ouverte pour rouvrir le brouillon ou copier les adresses e-mail des invités."
+
+#: ubuntu/src/calendar.rs:481
+msgid "Opening the draft shares the title and exact times with Google. If guest prefilling is checked, email addresses are also in the link and may be stored in browser history. EasyTZ does not send invitations."
+msgstr "L’ouverture du brouillon partage le titre et les horaires exacts avec Google. Si le préremplissage des invités est coché, les adresses e-mail figurent également dans le lien et peuvent être enregistrées dans l’historique du navigateur. EasyTZ n’envoie pas d’invitations."
+
+#: ubuntu/src/calendar.rs:493
+msgid "Open Google Calendar"
+msgstr "Ouvrir Google Agenda"
+
+#: ubuntu/src/calendar.rs:519 ubuntu/src/views.rs:953
+msgid "Schedule meeting"
+msgstr "Planifier une réunion"
+
+#: ubuntu/src/calendar.rs:571
+msgid "Opening the browser…"
+msgstr "Ouverture du navigateur…"
+
+#: ubuntu/src/calendar.rs:582
+msgid "Draft link sent to the browser. No event has been saved by EasyTZ."
+msgstr "Lien du brouillon envoyé au navigateur. Aucun événement n’a été enregistré par EasyTZ."
+
+#: ubuntu/src/calendar.rs:589
+msgid "Could not open the browser. Check your default browser and try again."
+msgstr "Impossible d’ouvrir le navigateur. Vérifiez votre navigateur par défaut et réessayez."
+
+#: ubuntu/src/heatmap.rs:60
+msgid "24-hour meeting availability heatmap"
+msgstr "Carte thermique de disponibilité pour les réunions sur 24 heures"
+
+#: ubuntu/src/heatmap.rs:65
+msgid "Select teammates to view the 24-hour availability heatmap"
+msgstr "Sélectionnez des membres de l’équipe pour afficher la carte thermique de disponibilité sur 24 heures"
+
+#: ubuntu/src/heatmap.rs:351
+msgid "No slot selected"
+msgstr "Aucun créneau sélectionné"
+
+#: ubuntu/src/heatmap.rs:369
+msgid "[Now] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}"
+msgstr "[Maintenant] {range} — {score} · Heures de travail {core}/{total}, Heures élargies {stretch}/{total}, Hors horaires {off}/{total}, Week-end {weekend}"
+
+#: ubuntu/src/heatmap.rs:372
+msgid "[Now] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}"
+msgstr "[Maintenant] {range} — {score} · Heures de travail {core}/{total}, Heures élargies {stretch}/{total}, Hors horaires {off}/{total}"
+
+#: ubuntu/src/heatmap.rs:375
+msgid "[Elapsed] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}"
+msgstr "[Écoulé] {range} — {score} · Heures de travail {core}/{total}, Heures élargies {stretch}/{total}, Hors horaires {off}/{total}, Week-end {weekend}"
+
+#: ubuntu/src/heatmap.rs:378
+msgid "[Elapsed] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}"
+msgstr "[Écoulé] {range} — {score} · Heures de travail {core}/{total}, Heures élargies {stretch}/{total}, Hors horaires {off}/{total}"
+
+#: ubuntu/src/heatmap.rs:381
+msgid "{range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}"
+msgstr "{range} — {score} · Heures de travail {core}/{total}, Heures élargies {stretch}/{total}, Hors horaires {off}/{total}, Week-end {weekend}"
+
+#: ubuntu/src/heatmap.rs:384
+msgid "{range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}"
+msgstr "{range} — {score} · Heures de travail {core}/{total}, Heures élargies {stretch}/{total}, Hors horaires {off}/{total}"
+
+#: ubuntu/src/heatmap.rs:402
+msgid "{label} — Unavailable (DST gap)"
+msgstr "{label} — Indisponible (passage à l’heure d’été)"
+
+#: ubuntu/src/heatmap.rs:407
+msgid "{range} — Unscored"
+msgstr "{range} — Non évalué"
+
+#: ubuntu/src/heatmap.rs:416
+msgid "{range} ({score} fairness)"
+msgstr "{range} (équité : {score})"
+
+#: ubuntu/src/heatmap.rs:424
+msgid "{label} (unavailable DST gap)"
+msgstr "{label} (indisponible, passage à l’heure d’été)"
+
+#: ubuntu/src/heatmap.rs:429
+msgid "{range} (unscored)"
+msgstr "{range} (non évalué)"
+
+#: ubuntu/src/heatmap.rs:436
+msgid "NOW"
+msgstr "MAINTENANT"
+
+#: ubuntu/src/i18n.rs:111
+msgid "ID"
+msgstr "Identifiant"
+
+#: ubuntu/src/i18n.rs:112 ubuntu/src/roster_view.rs:826
+msgid "Full name"
+msgstr "Nom complet"
+
+#: ubuntu/src/i18n.rs:113 ubuntu/src/roster_view.rs:827
+msgid "Squad"
+msgstr "Groupe"
+
+#: ubuntu/src/i18n.rs:114
+msgid "City or label"
+msgstr "Ville ou libellé"
+
+#: ubuntu/src/i18n.rs:115 ubuntu/src/roster_view.rs:858
+msgid "IANA time zone"
+msgstr "Fuseau horaire IANA"
+
+#: ubuntu/src/i18n.rs:116 ubuntu/src/roster_view.rs:766
+msgid "Calendar email"
+msgstr "E-mail d’agenda"
+
+#: ubuntu/src/i18n.rs:117
+msgid "Working start"
+msgstr "Début des heures de travail"
+
+#: ubuntu/src/i18n.rs:118
+msgid "Working end"
+msgstr "Fin des heures de travail"
+
+#: ubuntu/src/i18n.rs:119
+msgid "Stretch start"
+msgstr "Début des heures élargies"
+
+#: ubuntu/src/i18n.rs:120
+msgid "Stretch end"
+msgstr "Fin des heures élargies"
+
+#: ubuntu/src/i18n.rs:127
+msgid "Unsupported time zone: {name}"
+msgstr "Fuseau horaire non pris en charge : {name}"
+
+#: ubuntu/src/i18n.rs:130
+msgid "Invalid time zone data for {name}: {detail}"
+msgstr "Données de fuseau horaire non valides pour {name} : {detail}"
+
+#: ubuntu/src/i18n.rs:138 ubuntu/src/quick_meeting.rs:287
+msgid "Duration must be 30, 60, or 90 minutes"
+msgstr "La durée doit être de 30, 60 ou 90 minutes"
+
+#: ubuntu/src/i18n.rs:141
+msgid "Invalid working time: {value}"
+msgstr "Heure de travail non valide : {value}"
+
+#: ubuntu/src/i18n.rs:145
+msgid "Working-hour start and end must differ"
+msgstr "Le début et la fin des heures de travail doivent être différents"
+
+#: ubuntu/src/i18n.rs:148
+msgid "Time zone transition did not advance"
+msgstr "La transition de fuseau horaire n’a pas progressé"
+
+#: ubuntu/src/i18n.rs:151
+msgid "Could not resolve meeting time: {detail}"
+msgstr "Impossible de déterminer l’heure de la réunion : {detail}"
+
+#: ubuntu/src/i18n.rs:155
+msgid "Could not calculate meeting end: {detail}"
+msgstr "Impossible de calculer la fin de la réunion : {detail}"
+
+#: ubuntu/src/i18n.rs:159
+msgid "Could not calculate scheduling horizon: {detail}"
+msgstr "Impossible de calculer l’horizon de planification : {detail}"
+
+#: ubuntu/src/i18n.rs:163
+msgid "Could not advance scheduling date: {detail}"
+msgstr "Impossible d’avancer la date de planification : {detail}"
+
+#: ubuntu/src/i18n.rs:172
+msgid "{field} must not contain control characters"
+msgstr "Le champ « {field} » ne doit pas contenir de caractères de contrôle"
+
+#: ubuntu/src/i18n.rs:176
+msgid "{field} must not be blank"
+msgstr "Le champ « {field} » ne doit pas être vide"
+
+#: ubuntu/src/i18n.rs:180
+msgid "{field} must be at most {max} character"
+msgid_plural "{field} must be at most {max} characters"
+msgstr[0] "Le champ « {field} » doit comporter au maximum {max} caractère"
+msgstr[1] "Le champ « {field} » doit comporter au maximum {max} caractères"
+
+#: ubuntu/src/i18n.rs:190
+msgid "Invalid email address"
+msgstr "Adresse e-mail non valide"
+
+#: ubuntu/src/i18n.rs:192
+msgid "Unsupported time zone {value}"
+msgstr "Fuseau horaire {value} non pris en charge"
+
+#: ubuntu/src/i18n.rs:196
+msgid "Expected a time in HH:MM (00:00–23:59), got {value}"
+msgstr "Heure attendue au format HH:MM (00:00–23:59), reçu {value}"
+
+#: ubuntu/src/i18n.rs:206
+msgid "{start} and {end} must differ"
+msgstr "Les champs « {start} » et « {end} » doivent être différents"
+
+#: ubuntu/src/i18n.rs:214
+msgid "Roster has {count} teammate, exceeding the maximum of {max}"
+msgid_plural "Roster has {count} teammates, exceeding the maximum of {max}"
+msgstr[0] "La liste de l’équipe compte {count} membre, ce qui dépasse le maximum de {max}"
+msgstr[1] "La liste de l’équipe compte {count} membres, ce qui dépasse le maximum de {max}"
+
+#: ubuntu/src/i18n.rs:222
+msgid "duplicate ID {id}"
+msgstr "identifiant en double {id}"
+
+#: ubuntu/src/i18n.rs:224
+msgid "multiple teammates marked as Self"
+msgstr "plusieurs membres de l’équipe marqués comme Moi"
+
+#: ubuntu/src/i18n.rs:226
+msgid "{field}: {error}"
+msgstr "{field} : {error}"
+
+#: ubuntu/src/i18n.rs:233
+msgid "Roster record {index}: {error}"
+msgstr "Enregistrement {index} de la liste de l’équipe : {error}"
+
+#: ubuntu/src/i18n.rs:245
+msgid "Local default hours: {error}"
+msgstr "Horaires locaux par défaut : {error}"
+
+#: ubuntu/src/i18n.rs:249
+msgid "Invalid roster JSON: {error}"
+msgstr "JSON de la liste de l’équipe non valide : {error}"
+
+#: ubuntu/src/i18n.rs:253
+msgid "Unsupported roster version {version}"
+msgstr "Version {version} de la liste de l’équipe non prise en charge"
+
+#: ubuntu/src/i18n.rs:257 ubuntu/src/i18n.rs:334
+msgid "defaultHours: {error}"
+msgstr "defaultHours : {error}"
+
+#: ubuntu/src/i18n.rs:261
+msgid "Expected a JSON roster array or an object containing a roster array"
+msgstr "Tableau JSON de liste de l’équipe ou objet contenant un tableau de liste de l’équipe attendu"
+
+#: ubuntu/src/i18n.rs:264
+msgid "Import has {count} teammate, exceeding the maximum of {max}"
+msgid_plural "Import has {count} teammates, exceeding the maximum of {max}"
+msgstr[0] "L’importation contient {count} membre de l’équipe, ce qui dépasse le maximum de {max}"
+msgstr[1] "L’importation contient {count} membres de l’équipe, ce qui dépasse le maximum de {max}"
+
+#: ubuntu/src/i18n.rs:272
+msgid "Roster record {index}: missing required time zone (tz). Provide a valid IANA time zone; EasyTZ does not substitute UTC."
+msgstr "Enregistrement {index} de la liste de l’équipe : fuseau horaire obligatoire manquant (tz). Fournissez un fuseau horaire IANA valide ; EasyTZ ne le remplace pas par UTC."
+
+#: ubuntu/src/i18n.rs:278
+msgid "Roster record {index}: self: Expected true or false"
+msgstr "Enregistrement {index} de la liste de l’équipe : self : valeur true ou false attendue"
+
+#: ubuntu/src/i18n.rs:307
+msgid "{field} → {value}"
+msgstr "{field} → {value}"
+
+#: ubuntu/src/i18n.rs:317
+msgid "Roster record {index}: proposed defaults for missing fields: {fields}"
+msgstr "Enregistrement {index} de la liste de l’équipe : valeurs par défaut proposées pour les champs manquants : {fields}"
+
+#: ubuntu/src/i18n.rs:324
+msgid "This file contains default hours. Restore them only if you choose to import that setting."
+msgstr "Ce fichier contient des horaires par défaut. Ne les restaurez que si vous choisissez d’importer ce paramètre."
+
+#: ubuntu/src/i18n.rs:338
+msgid "Could not serialize roster: {error}"
+msgstr "Impossible de sérialiser la liste de l’équipe : {error}"
+
+#: ubuntu/src/i18n.rs:342
+msgid "Exported roster exceeds the 10 MiB import/export limit ({bytes} byte); export a smaller subset of teammates"
+msgid_plural "Exported roster exceeds the 10 MiB import/export limit ({bytes} bytes); export a smaller subset of teammates"
+msgstr[0] "La liste de l’équipe exportée dépasse la limite d’importation/exportation de 10 Mio ({bytes} octet) ; exportez un sous-ensemble plus petit de membres de l’équipe"
+msgstr[1] "La liste de l’équipe exportée dépasse la limite d’importation/exportation de 10 Mio ({bytes} octets) ; exportez un sous-ensemble plus petit de membres de l’équipe"
+
+#: ubuntu/src/i18n.rs:356
+msgid "Current roster: {error}"
+msgstr "Liste de l’équipe actuelle : {error}"
+
+#: ubuntu/src/i18n.rs:362
+msgid "Imported roster: {error}"
+msgstr "Liste de l’équipe importée : {error}"
+
+#: ubuntu/src/i18n.rs:371
+msgid "ID {id} belongs to {current_name}, not {incoming_name}"
+msgstr "L’identifiant {id} appartient à {current_name}, et non à {incoming_name}"
+
+#: ubuntu/src/i18n.rs:379
+msgid "ID {id} and name {name} match different teammates"
+msgstr "L’identifiant {id} et le nom {name} correspondent à des membres de l’équipe différents"
+
+#: ubuntu/src/i18n.rs:383
+msgid "Name {name} is ambiguous in the current roster"
+msgstr "Le nom {name} est ambigu dans la liste de l’équipe actuelle"
+
+#: ubuntu/src/i18n.rs:387
+msgid "Multiple import records target {name} (ID {id})"
+msgstr "Plusieurs enregistrements importés ciblent {name} (identifiant {id})"
+
+#: ubuntu/src/i18n.rs:391
+msgid "Multiple new import records share the name {name}"
+msgstr "Plusieurs nouveaux enregistrements importés partagent le nom {name}"
+
+#: ubuntu/src/i18n.rs:395
+msgid "Merged roster invalid: {error}"
+msgstr "Liste de l’équipe fusionnée non valide : {error}"
+
+#: ubuntu/src/i18n.rs:400
+msgid "{error}. Correct the import file or use Replace to replace the entire roster."
+msgstr "{error}. Corrigez le fichier d’importation ou utilisez « Remplacer » pour remplacer toute la liste de l’équipe."
+
+#: ubuntu/src/main.rs:59
+msgid "Unable to start EasyTZ: {error}"
+msgstr "Impossible de démarrer EasyTZ : {error}"
+
+#: ubuntu/src/quick_meeting.rs:143
+msgid "Participants changed. Reopen the draft from Quick Meeting."
+msgstr "Les participants ont changé. Rouvrez le brouillon depuis la Réunion express."
+
+#: ubuntu/src/quick_meeting.rs:210
+msgid "Enter a name so this person can be identified."
+msgstr "Saisissez un nom pour pouvoir identifier cette personne."
+
+#: ubuntu/src/quick_meeting.rs:231
+msgid "Enter a valid email address, or leave email empty."
+msgstr "Saisissez une adresse e-mail valide ou laissez le champ vide."
+
+#: ubuntu/src/quick_meeting.rs:658
+msgid "Add at least one participant before scheduling."
+msgstr "Ajoutez au moins un participant avant de planifier."
+
+#: ubuntu/src/quick_meeting.rs:660
+msgid "Include at least one participant before scheduling."
+msgstr "Incluez au moins un participant avant de planifier."
+
+#: ubuntu/src/quick_meeting.rs:663
+msgid "Choose a start time before scheduling."
+msgstr "Choisissez une heure de début avant de planifier."
+
+#: ubuntu/src/quick_meeting.rs:713 ubuntu/src/state.rs:396
+msgid "Unscored"
+msgstr "Non évalué"
+
+#: ubuntu/src/quick_meeting.rs:714
+msgid "{score} fair"
+msgstr "Équité {score}"
+
+#: ubuntu/src/quick_meeting.rs:724
+msgid "{time} · {score}"
+msgstr "{time} · {score}"
+
+#: ubuntu/src/quick_meeting.rs:734
+msgid "{time}, {fairness}, selected"
+msgstr "{time}, {fairness}, sélectionné"
+
+#: ubuntu/src/quick_meeting.rs:736
+msgid "{time}, {fairness}"
+msgstr "{time}, {fairness}"
+
+#: ubuntu/src/quick_meeting.rs:749
+msgid "No start times in the next 24 hours"
+msgstr "Aucune heure de début dans les prochaines 24 heures"
+
+#: ubuntu/src/quick_meeting.rs:770
+msgid "Fairness {fairness} · Working {working} · Stretch {stretch} · Off-Hours {off} · Local weekend {weekend}"
+msgstr "Équité {fairness} · Heures de travail {working} · Heures élargies {stretch} · Hors horaires {off} · Week-end local {weekend}"
+
+#: ubuntu/src/quick_meeting.rs:778
+msgid "unscored"
+msgstr "indisponible"
+
+#: ubuntu/src/quick_meeting.rs:794
+msgid "{city} · {time} local · {tier} · Local weekend"
+msgstr "{city} · {time} heure locale · {tier} · Week-end local"
+
+#: ubuntu/src/quick_meeting.rs:796
+msgid "{city} · {time} local · {tier}"
+msgstr "{city} · {time} heure locale · {tier}"
+
+#: ubuntu/src/quick_meeting.rs:821
+msgid "The start you chose ({label}) is no longer available within the next 24 hours. Choose a start again before scheduling."
+msgstr "L’heure de début choisie ({label}) n’est plus disponible dans les prochaines 24 heures. Choisissez une nouvelle heure de début avant de planifier."
+
+#: ubuntu/src/quick_meeting.rs:835 ubuntu/src/quick_meeting.rs:1315
+#: ubuntu/src/roster_view.rs:251
+msgid "Not shared"
+msgstr "Non partagé"
+
+#: ubuntu/src/quick_meeting.rs:844
+msgid "Added here"
+msgstr "Ajouté ici"
+
+#: ubuntu/src/quick_meeting.rs:846
+msgid "Self · Roster copy · {squad}"
+msgstr "Moi · Copie de l’équipe · {squad}"
+
+#: ubuntu/src/quick_meeting.rs:850
+msgid "Roster copy · {squad}"
+msgstr "Copie de l’équipe · {squad}"
+
+#: ubuntu/src/quick_meeting.rs:855
+msgid "{origin} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
+msgstr "{origin} · {city} · {zone} · Heures de travail {core_start}–{core_end} · Heures élargies {stretch_start}–{stretch_end}"
+
+#: ubuntu/src/quick_meeting.rs:872
+msgid "Self · {squad} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
+msgstr "Moi · {squad} · {city} · {zone} · Heures de travail {core_start}–{core_end} · Heures élargies {stretch_start}–{stretch_end}"
+
+#: ubuntu/src/quick_meeting.rs:876
+msgid "{squad} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
+msgstr "{squad} · {city} · {zone} · Heures de travail {core_start}–{core_end} · Heures élargies {stretch_start}–{stretch_end}"
+
+#: ubuntu/src/quick_meeting.rs:1054
+msgid "Unavailable slot"
+msgstr "Créneau indisponible"
+
+#: ubuntu/src/quick_meeting.rs:1228
+msgid "Add a participant to score start times"
+msgstr "Ajoutez un participant pour évaluer les heures de début"
+
+#: ubuntu/src/quick_meeting.rs:1230
+msgid "No participants selected"
+msgstr "Aucun participant sélectionné"
+
+#: ubuntu/src/quick_meeting.rs:1270
+msgid "Add at least one participant to score start times. Scheduling is off until then."
+msgstr "Ajoutez au moins un participant pour évaluer les heures de début. La planification reste désactivée d’ici là."
+
+#: ubuntu/src/quick_meeting.rs:1274
+msgid "No participants selected. Include yourself or add someone to score start times."
+msgstr "Aucun participant sélectionné. Incluez-vous ou ajoutez quelqu’un pour évaluer les heures de début."
+
+#: ubuntu/src/quick_meeting.rs:1284
+msgid "No start times are available within the next 24 hours."
+msgstr "Aucune heure de début n’est disponible dans les prochaines 24 heures."
+
+#: ubuntu/src/quick_meeting.rs:1286
+msgid "Choose a start time in the heatmap or dropdown to see local times and schedule."
+msgstr "Choisissez une heure de début dans la carte thermique ou la liste déroulante pour voir les heures locales et planifier."
+
+#: ubuntu/src/quick_meeting.rs:1302
+msgid "Selected start: {time} ({zone})"
+msgstr "Début sélectionné : {time} ({zone})"
+
+#: ubuntu/src/quick_meeting.rs:1418
+msgid "Meeting date switched to {date} because no start times remain on the earlier date."
+msgstr "La date de réunion a été déplacée au {date}, car il ne reste aucune heure de début à la date précédente."
+
+#: ubuntu/src/quick_meeting.rs:1447 ubuntu/src/quick_meeting.rs:2234
+msgid "No eligible dates"
+msgstr "Aucune date éligible"
+
+#: ubuntu/src/quick_meeting.rs:1462 ubuntu/src/quick_meeting.rs:2270
+msgid "Choose a start time"
+msgstr "Choisir une heure de début"
+
+#: ubuntu/src/quick_meeting.rs:1478 ubuntu/src/quick_meeting.rs:2359
+msgid "Participants ({count})"
+msgid_plural "Participants ({count})"
+msgstr[0] "Participants ({count})"
+msgstr[1] "Participants ({count})"
+
+#: ubuntu/src/quick_meeting.rs:1487
+msgid "Participants ({included} of {count} included)"
+msgid_plural "Participants ({included} of {count} included)"
+msgstr[0] "Participants ({included} sur {count} inclus)"
+msgstr[1] "Participants ({included} sur {count} inclus)"
+
+#: ubuntu/src/quick_meeting.rs:1507
+msgid "No participants yet"
+msgstr "Aucun participant pour l’instant"
+
+#: ubuntu/src/quick_meeting.rs:1508
+msgid "Add people by name or copy them from the roster."
+msgstr "Ajoutez des personnes par leur nom ou copiez-les depuis la liste de l’équipe."
+
+#: ubuntu/src/quick_meeting.rs:1523 ubuntu/src/roster_view.rs:531
+msgid "Remove {name}"
+msgstr "Retirer {name}"
+
+#: ubuntu/src/quick_meeting.rs:1528
+msgid "Remove {name} from this quick meeting"
+msgstr "Retirer {name} de cette Réunion express"
+
+#: ubuntu/src/quick_meeting.rs:1542
+msgid "Participant removed."
+msgstr "Participant retiré."
+
+#: ubuntu/src/quick_meeting.rs:1602
+msgid "Showing {range}"
+msgstr "Affichage : {range}"
+
+#: ubuntu/src/quick_meeting.rs:1697
+msgid "{name} added."
+msgstr "Ajout de {name}."
+
+#: ubuntu/src/quick_meeting.rs:1720
+msgid "{count} copied from the roster with their configured hours."
+msgid_plural "{count} copied from the roster with their configured hours."
+msgstr[0] "{count} membre copié depuis la liste de l’équipe avec ses horaires configurés."
+msgstr[1] "{count} membres copiés depuis la liste de l’équipe avec leurs horaires configurés."
+
+#: ubuntu/src/quick_meeting.rs:1729
+msgid "Already in this meeting: {names}."
+msgstr "Déjà dans cette réunion : {names}."
+
+#: ubuntu/src/quick_meeting.rs:1735
+msgid "Skipped invalid roster records: {names}."
+msgstr "Entrées invalides de la liste de l’équipe ignorées : {names}."
+
+#: ubuntu/src/quick_meeting.rs:1774
+msgid "The selected start changed. Reopen the draft from Quick Meeting."
+msgstr "L’heure de début sélectionnée a changé. Rouvrez le brouillon depuis la Réunion express."
+
+#: ubuntu/src/quick_meeting.rs:1780
+msgid "This start time has passed. Choose a new start in Quick Meeting."
+msgstr "Cette heure de début est passée. Choisissez une nouvelle heure de début dans la Réunion express."
+
+#: ubuntu/src/quick_meeting.rs:1791
+msgid "Participants could not be verified. Reopen the draft from Quick Meeting."
+msgstr "Impossible de vérifier les participants. Rouvrez le brouillon depuis la Réunion express."
+
+#: ubuntu/src/quick_meeting.rs:1811
+msgid "There is nobody to invite yet."
+msgstr "Il n’y a encore personne à inviter."
+
+#: ubuntu/src/quick_meeting.rs:1823
+msgid "Nothing here is saved. Closing discards your changes to this quick meeting."
+msgstr "Rien n’est enregistré ici. La fermeture annule vos modifications de cette Réunion express."
+
+#: ubuntu/src/quick_meeting.rs:1825
+msgid "This quick meeting has {count} participant. Nothing here is saved, so closing discards your changes and any chosen time."
+msgid_plural "This quick meeting has {count} participants. Nothing here is saved, so closing discards your changes and any chosen time."
+msgstr[0] "Cette Réunion express compte {count} participant. Rien n’est enregistré ici : la fermeture annulera vos modifications et toute heure choisie."
+msgstr[1] "Cette Réunion express compte {count} participants. Rien n’est enregistré ici : la fermeture annulera vos modifications et toute heure choisie."
+
+#: ubuntu/src/quick_meeting.rs:1831
+msgid "Discard quick meeting?"
+msgstr "Abandonner cette Réunion express ?"
+
+#: ubuntu/src/quick_meeting.rs:1832
+msgid "Keep editing"
+msgstr "Continuer la modification"
+
+#: ubuntu/src/quick_meeting.rs:1833
+msgid "Discard"
+msgstr "Abandonner"
+
+#: ubuntu/src/quick_meeting.rs:1882 ubuntu/src/roster_view.rs:79
+msgid "Search names, squads, cities, or zones"
+msgstr "Rechercher des noms, groupes, villes ou fuseaux"
+
+#: ubuntu/src/quick_meeting.rs:1885 ubuntu/src/roster_view.rs:82
+msgid "Filter roster by name, squad, city, or time zone"
+msgstr "Filtrer la liste de l’équipe par nom, groupe, ville ou fuseau horaire"
+
+#: ubuntu/src/quick_meeting.rs:1888
+msgid "Copies keep each teammate's configured working and stretch hours. They are added only to this quick meeting; your saved roster and its planner selection are not changed."
+msgstr "Les copies conservent les heures de travail et les heures élargies configurées pour chaque membre de l’équipe. Elles ne sont ajoutées qu’à cette Réunion express ; votre liste de l’équipe enregistrée et sa sélection dans le Planificateur restent inchangées."
+
+#: ubuntu/src/quick_meeting.rs:1892 ubuntu/src/quick_meeting.rs:1956
+msgid "No teammates chosen."
+msgstr "Aucun membre sélectionné."
+
+#: ubuntu/src/quick_meeting.rs:1900
+msgid "Add selected"
+msgstr "Ajouter la sélection"
+
+#: ubuntu/src/quick_meeting.rs:1903 ubuntu/src/roster_view.rs:906
+#: ubuntu/src/roster_view.rs:1307 ubuntu/src/roster_view.rs:1531
+#: ubuntu/src/roster_view.rs:2159
+msgid "Cancel"
+msgstr "Annuler"
+
+#: ubuntu/src/quick_meeting.rs:1919
+msgid "Already in this quick meeting · {subtitle}"
+msgstr "Déjà dans cette Réunion express · {subtitle}"
+
+#: ubuntu/src/quick_meeting.rs:1930
+msgid "Add {name} to this quick meeting"
+msgstr "Ajouter {name} à cette Réunion express"
+
+#: ubuntu/src/quick_meeting.rs:1958
+msgid "{count} teammate chosen."
+msgid_plural "{count} teammates chosen."
+msgstr[0] "{count} membre sélectionné."
+msgstr[1] "{count} membres sélectionnés."
+
+#: ubuntu/src/quick_meeting.rs:1971
+msgid "Your roster is empty. Add people by name in Quick Meeting instead."
+msgstr "Votre liste de l’équipe est vide. Ajoutez plutôt des personnes par leur nom dans la Réunion express."
+
+#: ubuntu/src/quick_meeting.rs:1998
+msgid "No teammates match this search. Chosen teammates stay chosen."
+msgstr "Aucun membre de l’équipe ne correspond à cette recherche. Les membres sélectionnés le restent."
+
+#: ubuntu/src/quick_meeting.rs:2021
+msgid "Add from roster"
+msgstr "Ajouter depuis l’équipe"
+
+#: ubuntu/src/quick_meeting.rs:2147
+msgid "4-hour availability"
+msgstr "Disponibilité sur 4 heures"
+
+#: ubuntu/src/quick_meeting.rs:2162
+msgid "Previous 4 hours"
+msgstr "4 heures précédentes"
+
+#: ubuntu/src/quick_meeting.rs:2165
+msgid "Show earlier 4 hours"
+msgstr "Afficher les 4 heures précédentes"
+
+#: ubuntu/src/quick_meeting.rs:2170
+msgid "Next 4 hours"
+msgstr "4 heures suivantes"
+
+#: ubuntu/src/quick_meeting.rs:2173
+msgid "Show later 4 hours"
+msgstr "Afficher les 4 heures suivantes"
+
+#: ubuntu/src/quick_meeting.rs:2195
+msgid "Add a participant to see availability"
+msgstr "Ajoutez un participant pour voir les disponibilités"
+
+#: ubuntu/src/quick_meeting.rs:2200
+msgid "Focus the Name entry to add a participant"
+msgstr "Activer le champ Nom pour ajouter un participant"
+
+#: ubuntu/src/quick_meeting.rs:2219
+msgid "Next 24h · Session only"
+msgstr "Prochaines 24 h · Session uniquement"
+
+#: ubuntu/src/quick_meeting.rs:2253
+msgid "{minutes} minute"
+msgid_plural "{minutes} minutes"
+msgstr[0] "{minutes} minute"
+msgstr[1] "{minutes} minutes"
+
+#: ubuntu/src/quick_meeting.rs:2280
+msgid "Meeting date"
+msgstr "Date de la réunion"
+
+#: ubuntu/src/quick_meeting.rs:2288
+msgid "Duration"
+msgstr "Durée"
+
+#: ubuntu/src/quick_meeting.rs:2297
+msgid "Add a person"
+msgstr "Ajouter une personne"
+
+#: ubuntu/src/quick_meeting.rs:2300
+msgid "Temporary: Working 09:00–17:00 · Stretch 07:00–19:00"
+msgstr "Temporaire : Heures de travail 09:00–17:00 · Heures élargies 07:00–19:00"
+
+#: ubuntu/src/quick_meeting.rs:2308
+msgid "Name (required)"
+msgstr "Nom (obligatoire)"
+
+#: ubuntu/src/quick_meeting.rs:2312
+msgid "Email (optional)"
+msgstr "E-mail (facultatif)"
+
+#: ubuntu/src/quick_meeting.rs:2317
+msgid "Time zone"
+msgstr "Fuseau horaire"
+
+#: ubuntu/src/quick_meeting.rs:2330
+msgid "Add from roster…"
+msgstr "Ajouter depuis l’équipe…"
+
+#: ubuntu/src/quick_meeting.rs:2331
+msgid "Copy teammates into this quick meeting with their configured hours"
+msgstr "Copier des membres de l’équipe dans cette Réunion express avec leurs horaires configurés"
+
+#: ubuntu/src/quick_meeting.rs:2334
+msgid "Add person"
+msgstr "Ajouter la personne"
+
+#: ubuntu/src/quick_meeting.rs:2379
+msgid "Include me in this meeting"
+msgstr "M’inclure dans cette réunion"
+
+#: ubuntu/src/quick_meeting.rs:2381
+msgid "When unchecked, your availability and email are excluded from this meeting."
+msgstr "Si cette case est décochée, votre disponibilité et votre adresse e-mail sont exclues de cette réunion."
+
+#: ubuntu/src/quick_meeting.rs:2403
+msgid "Local time, tier, and weekend status for each participant"
+msgstr "Heure locale, plage horaire et statut de week-end pour chaque participant"
+
+#: ubuntu/src/quick_meeting.rs:2424
+msgid "Open in Calendar…"
+msgstr "Ouvrir dans Google Agenda…"
+
+#: ubuntu/src/quick_meeting.rs:2426
+msgid "Rechecks the chosen start, then opens a calendar draft"
+msgstr "Vérifie à nouveau l’heure de début choisie, puis ouvre un brouillon de calendrier"
+
+#: ubuntu/src/quick_meeting.rs:2441
+msgid "Quick Meeting"
+msgstr "Réunion express"
+
+#: ubuntu/src/quick_meeting.rs:2519
+msgid "You are included in this meeting."
+msgstr "Vous êtes inclus dans cette réunion."
+
+#: ubuntu/src/quick_meeting.rs:2521
+msgid "You are excluded from this meeting."
+msgstr "Vous êtes exclu de cette réunion."
+
+#: ubuntu/src/roster_view.rs:62 ubuntu/src/roster_view.rs:64
+#: ubuntu/src/roster_view.rs:623 ubuntu/src/roster_view.rs:903
+#: ubuntu/src/roster_view.rs:917
+msgid "Add teammate"
+msgstr "Ajouter un membre"
+
+#: ubuntu/src/roster_view.rs:66
+msgid "Import"
+msgstr "Importer"
+
+#: ubuntu/src/roster_view.rs:67
+msgid "Import an RC02-compatible JSON roster"
+msgstr "Importer une liste de l’équipe JSON compatible RC02"
+
+#: ubuntu/src/roster_view.rs:70 ubuntu/src/roster_view.rs:1570
+msgid "Export"
+msgstr "Exporter"
+
+#: ubuntu/src/roster_view.rs:71
+msgid "Export roster and default hours as JSON"
+msgstr "Exporter la liste de l’équipe et les horaires par défaut au format JSON"
+
+#: ubuntu/src/roster_view.rs:85
+msgid "Show selected only"
+msgstr "Afficher uniquement la sélection"
+
+#: ubuntu/src/roster_view.rs:101
+msgid "Checkboxes choose the scored cohort. Search, grouping, and visibility filters never change it."
+msgstr "Les cases à cocher définissent la cohorte évaluée. La recherche, le regroupement et les filtres de visibilité ne la modifient jamais."
+
+#: ubuntu/src/roster_view.rs:129
+msgid "Roster"
+msgstr "Équipe"
+
+#: ubuntu/src/roster_view.rs:188
+msgid "All teammates selected"
+msgstr "Tous les membres sont sélectionnés"
+
+#: ubuntu/src/roster_view.rs:195
+msgid "Scored cohort cleared"
+msgstr "Cohorte évaluée effacée"
+
+#: ubuntu/src/roster_view.rs:215
+msgid "Selection inverted"
+msgstr "Sélection inversée"
+
+#: ubuntu/src/roster_view.rs:302
+msgid "Change was not saved. Existing data is unchanged: {error}"
+msgstr "La modification n’a pas été enregistrée. Les données existantes sont inchangées : {error}"
+
+#: ubuntu/src/roster_view.rs:324
+msgid "{selected} of {total} teammate selected for scoring"
+msgid_plural "{selected} of {total} teammates selected for scoring"
+msgstr[0] "Sélection pour l’évaluation : {selected} sur {total} membre"
+msgstr[1] "Sélection pour l’évaluation : {selected} sur {total} membres"
+
+#: ubuntu/src/roster_view.rs:360
+msgid "No teammates match these visibility filters. The scored cohort is unchanged."
+msgstr "Aucun membre ne correspond à ces filtres de visibilité. La cohorte évaluée reste inchangée."
+
+#: ubuntu/src/roster_view.rs:391
+msgid "{squad} · {selected}/{total} selected (visible)"
+msgstr "{squad} · {selected}/{total} sélectionné(s) (visibles)"
+
+#: ubuntu/src/roster_view.rs:393
+msgid "{squad} · {selected}/{total} selected"
+msgstr "{squad} · {selected}/{total} sélectionné(s)"
+
+#: ubuntu/src/roster_view.rs:409
+msgid "Deselect visible"
+msgstr "Désélectionner les visibles"
+
+#: ubuntu/src/roster_view.rs:410
+msgid "Select visible"
+msgstr "Sélectionner les visibles"
+
+#: ubuntu/src/roster_view.rs:411
+msgid "Deselect squad"
+msgstr "Désélectionner le groupe"
+
+#: ubuntu/src/roster_view.rs:412
+msgid "Select squad"
+msgstr "Sélectionner le groupe"
+
+#: ubuntu/src/roster_view.rs:427
+msgid "Squad deselected"
+msgstr "Groupe désélectionné"
+
+#: ubuntu/src/roster_view.rs:432
+msgid "Squad selected"
+msgstr "Groupe sélectionné"
+
+#: ubuntu/src/roster_view.rs:450
+msgid "{name} (Self)"
+msgstr "{name} (Moi)"
+
+#: ubuntu/src/roster_view.rs:477
+msgid "Scored cohort updated"
+msgstr "Cohorte évaluée mise à jour"
+
+#: ubuntu/src/roster_view.rs:488
+msgid "{clock} · {city} · {zone}"
+msgstr "{clock} · {city} · {zone}"
+
+#: ubuntu/src/roster_view.rs:493
+msgid "{city} · {zone}"
+msgstr "{city} · {zone}"
+
+#: ubuntu/src/roster_view.rs:506
+msgid "Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
+msgstr "Heures de travail {core_start}–{core_end} · Heures élargies {stretch_start}–{stretch_end}"
+
+#: ubuntu/src/roster_view.rs:523
+msgid "Edit {name}"
+msgstr "Modifier {name}"
+
+#: ubuntu/src/roster_view.rs:573
+msgid "Remove teammate?"
+msgstr "Supprimer le membre ?"
+
+#: ubuntu/src/roster_view.rs:575
+msgid "Remove {name} from the roster and scored cohort? This cannot be undone."
+msgstr "Supprimer {name} de la liste de l’équipe et de la cohorte évaluée ? Cette action est irréversible."
+
+#: ubuntu/src/roster_view.rs:580
+msgid "Remove"
+msgstr "Supprimer"
+
+#: ubuntu/src/roster_view.rs:597
+msgid "Teammate removed"
+msgstr "Membre supprimé"
+
+#: ubuntu/src/roster_view.rs:609
+msgid "The roster is empty (active search or filter is showing no results). Add or import teammates, or load a fictional demo."
+msgstr "La liste de l’équipe est vide (la recherche ou le filtre actif ne donne aucun résultat). Ajoutez ou importez des membres, ou chargez une démonstration fictive."
+
+#: ubuntu/src/roster_view.rs:613
+msgid "Add or import a roster, or explicitly load a fictional demo. No real team data is included."
+msgstr "Ajoutez ou importez une liste de l’équipe, ou chargez explicitement une démonstration fictive. Aucune donnée réelle d’équipe n’est incluse."
+
+#: ubuntu/src/roster_view.rs:618
+msgid "No teammates yet"
+msgstr "Aucun membre pour l’instant"
+
+#: ubuntu/src/roster_view.rs:625
+msgid "Use fictional demo roster"
+msgstr "Utiliser la liste de l’équipe fictive"
+
+#: ubuntu/src/roster_view.rs:660
+msgid "Fictional demo roster loaded"
+msgstr "Liste de l’équipe fictive chargée"
+
+#: ubuntu/src/roster_view.rs:768
+msgid "An email address is saved. It is only shown in calendar drafts. Leave this field blank to keep the saved address."
+msgstr "Une adresse e-mail est enregistrée. Elle n’apparaît que dans les brouillons d’agenda. Laissez ce champ vide pour conserver l’adresse enregistrée."
+
+#: ubuntu/src/roster_view.rs:772
+msgid "Optional. Used only when preparing a calendar draft."
+msgstr "Facultatif. Utilisée uniquement lors de la préparation d’un brouillon d’agenda."
+
+#: ubuntu/src/roster_view.rs:777
+msgid "New email address"
+msgstr "Nouvelle adresse e-mail"
+
+#: ubuntu/src/roster_view.rs:779
+msgid "Email address"
+msgstr "Adresse e-mail"
+
+#: ubuntu/src/roster_view.rs:789
+msgid "Remove saved email on save"
+msgstr "Supprimer l’adresse e-mail enregistrée lors de l’enregistrement"
+
+#: ubuntu/src/roster_view.rs:828
+msgid "City or label (optional)"
+msgstr "Ville ou libellé (facultatif)"
+
+#: ubuntu/src/roster_view.rs:833
+msgid "This is me (Self)"
+msgstr "C’est moi (Moi)"
+
+#: ubuntu/src/roster_view.rs:836
+msgid "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here)."
+msgstr "Ajouté automatiquement à Réunion express. Actuellement Moi : {name} (activer cette option déplace Moi ici)."
+
+#: ubuntu/src/roster_view.rs:841
+msgid "Auto-added as the default participant when Quick Meeting opens."
+msgstr "Ajouté automatiquement comme participant par défaut à l’ouverture de Réunion express."
+
+#: ubuntu/src/roster_view.rs:859 ubuntu/src/roster_view.rs:1796
+msgid "Working start (HH:MM)"
+msgstr "Début des heures de travail (HH:MM)"
+
+#: ubuntu/src/roster_view.rs:860 ubuntu/src/roster_view.rs:1800
+msgid "Working end (HH:MM)"
+msgstr "Fin des heures de travail (HH:MM)"
+
+#: ubuntu/src/roster_view.rs:862 ubuntu/src/roster_view.rs:1804
+msgid "Stretch start (HH:MM)"
+msgstr "Début des heures élargies (HH:MM)"
+
+#: ubuntu/src/roster_view.rs:865 ubuntu/src/roster_view.rs:1808
+msgid "Stretch end (HH:MM)"
+msgstr "Fin des heures élargies (HH:MM)"
+
+#: ubuntu/src/roster_view.rs:868
+msgid "Teammate details"
+msgstr "Détails du membre"
+
+#: ubuntu/src/roster_view.rs:877
+msgid "Working hours (24h local time)"
+msgstr "Horaires de travail (heure locale 24 h)"
+
+#: ubuntu/src/roster_view.rs:878
+msgid "Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep."
+msgstr "Heures de travail et Heures élargies sont des plages locales récurrentes. Les plages nocturnes sont prises en charge ; des bornes identiques ne sont pas valides. Hors horaires ne signifie pas endormi."
+
+#: ubuntu/src/roster_view.rs:901
+msgid "Save changes"
+msgstr "Enregistrer les modifications"
+
+#: ubuntu/src/roster_view.rs:915
+msgid "Edit teammate"
+msgstr "Modifier le membre"
+
+#: ubuntu/src/roster_view.rs:964
+msgid "Correct this teammate before saving: {error}"
+msgstr "Corrigez ce membre avant d’enregistrer : {error}"
+
+#: ubuntu/src/roster_view.rs:987
+msgid "This teammate no longer exists. Close and reopen the editor."
+msgstr "Ce membre n’existe plus. Fermez puis rouvrez l’éditeur."
+
+#: ubuntu/src/roster_view.rs:999
+msgid "Roster validation failed: {error}"
+msgstr "Échec de la validation de la liste de l’équipe : {error}"
+
+#: ubuntu/src/roster_view.rs:1022
+msgid "Teammate updated (Self moved from {name})"
+msgstr "Membre mis à jour (Moi déplacé depuis {name})"
+
+#: ubuntu/src/roster_view.rs:1026
+msgid "Teammate added and selected (Self moved from {name})"
+msgstr "Membre ajouté et sélectionné (Moi déplacé depuis {name})"
+
+#: ubuntu/src/roster_view.rs:1029
+msgid "Teammate updated"
+msgstr "Membre mis à jour"
+
+#: ubuntu/src/roster_view.rs:1030
+msgid "Teammate added and selected"
+msgstr "Membre ajouté et sélectionné"
+
+#: ubuntu/src/roster_view.rs:1039
+msgid "Could not save teammate: {error}"
+msgstr "Impossible d’enregistrer le membre : {error}"
+
+#: ubuntu/src/roster_view.rs:1066 ubuntu/src/roster_view.rs:1092
+msgid "the file could not be read: {error}"
+msgstr "le fichier n’a pas pu être lu : {error}"
+
+#: ubuntu/src/roster_view.rs:1074 ubuntu/src/roster_view.rs:1088
+msgid "the file exceeds the 10 MiB limit"
+msgstr "le fichier dépasse la limite de 10 Mio"
+
+#: ubuntu/src/roster_view.rs:1101 ubuntu/src/roster_view.rs:1566
+msgid "JSON roster"
+msgstr "Liste de l’équipe JSON"
+
+#: ubuntu/src/roster_view.rs:1105
+msgid "Import EasyTZ roster"
+msgstr "Importer une liste de l’équipe EasyTZ"
+
+#: ubuntu/src/roster_view.rs:1106
+msgid "Preview import"
+msgstr "Aperçu de l’importation"
+
+#: ubuntu/src/roster_view.rs:1124
+msgid "Import was not applied: {error}. Correct the JSON file and preview it again."
+msgstr "L’importation n’a pas été appliquée : {error}. Corrigez le fichier JSON et prévisualisez-le à nouveau."
+
+#: ubuntu/src/roster_view.rs:1134
+msgid "Import was not applied because {error}."
+msgstr "L’importation n’a pas été appliquée car {error}."
+
+#: ubuntu/src/roster_view.rs:1142 ubuntu/src/roster_view.rs:1604
+msgid "File chooser failed: {error}"
+msgstr "Échec du sélecteur de fichiers : {error}"
+
+#: ubuntu/src/roster_view.rs:1176
+msgid ""
+"Preview: {count} imported teammate.\n"
+msgid_plural ""
+"Preview: {count} imported teammates.\n"
+msgstr[0] ""
+"Aperçu : {count} membre importé.\n"
+msgstr[1] ""
+"Aperçu : {count} membres importés.\n"
+
+#: ubuntu/src/roster_view.rs:1187
+msgid ""
+"Merge: {added} new, {updated} updated. Existing IDs and selections are preserved; new teammates are selected.\n"
+msgstr ""
+"Fusionner : {added} nouveau(x), {updated} mis à jour. Les identifiants et sélections existants sont conservés ; les nouveaux membres sont sélectionnés.\n"
+
+#: ubuntu/src/roster_view.rs:1197
+msgid ""
+"Self conflict: {old_name} is currently marked Self, while the import marks {new_name} as Self. Confirm moving Self below to merge.\n"
+msgstr ""
+"Conflit Moi : {old_name} est actuellement marqué comme Moi, tandis que l’importation marque {new_name} comme Moi. Confirmez le déplacement de Moi ci-dessous pour fusionner.\n"
+
+#: ubuntu/src/roster_view.rs:1206
+msgid ""
+"Merge unavailable: {error}\n"
+"Correct conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n"
+msgstr ""
+"Fusion impossible : {error}\n"
+"Corrigez les identifiants/noms conflictuels ou ambigus dans le fichier d’importation, ou choisissez explicitement Remplacer.\n"
+
+#: ubuntu/src/roster_view.rs:1214
+msgid ""
+"Replace: discard the current roster and select every imported teammate.\n"
+msgstr ""
+"Remplacer : ignorer la liste de l’équipe actuelle et sélectionner tous les membres importés.\n"
+
+#: ubuntu/src/roster_view.rs:1219
+msgid ""
+"Note: Replace removes the Self marker from {old_name} (no Self in imported file).\n"
+msgstr ""
+"Remarque : Remplacer retire le marqueur Moi de {old_name} (aucun Moi dans le fichier importé).\n"
+
+#: ubuntu/src/roster_view.rs:1226
+msgid ""
+"Note: Replace moves the Self marker from {old_name} to {new_name}.\n"
+msgstr ""
+"Remarque : Remplacer déplace le marqueur Moi de {old_name} vers {new_name}.\n"
+
+#: ubuntu/src/roster_view.rs:1233
+msgid ""
+"Note: Replace marks {new_name} as Self.\n"
+msgstr ""
+"Remarque : Remplacer marque {new_name} comme Moi.\n"
+
+#: ubuntu/src/roster_view.rs:1240
+msgid ""
+"Replace unavailable: {error}\n"
+msgstr ""
+"Remplacement indisponible : {error}\n"
+
+#: ubuntu/src/roster_view.rs:1246
+msgid "Import notes:"
+msgstr "Remarques d’importation :"
+
+#: ubuntu/src/roster_view.rs:1253
+msgid "Also restore imported default hours"
+msgstr "Restaurer aussi les horaires par défaut importés"
+
+#: ubuntu/src/roster_view.rs:1257
+msgid "Working {core_start}–{core_end}; Stretch {stretch_start}–{stretch_end}"
+msgstr "Heures de travail {core_start}–{core_end} ; Heures élargies {stretch_start}–{stretch_end}"
+
+#: ubuntu/src/roster_view.rs:1266
+msgid "This file contains no default hours"
+msgstr "Ce fichier ne contient aucun horaire par défaut"
+
+#: ubuntu/src/roster_view.rs:1273
+msgid "Confirm moving Self from {old_name} to {new_name}"
+msgstr "Confirmer le déplacement de Moi de {old_name} vers {new_name}"
+
+#: ubuntu/src/roster_view.rs:1280
+msgid "Also clear existing email or Self flags where explicitly removed in this file"
+msgstr "Effacer aussi l’adresse e-mail ou le marqueur Moi lorsqu’ils sont explicitement supprimés dans ce fichier"
+
+#: ubuntu/src/roster_view.rs:1285
+msgid "Nothing changes until you confirm Merge or Replace. Replace overwrites the current roster."
+msgstr "Rien ne change tant que vous ne confirmez pas la fusion ou le remplacement. Remplacer écrase la liste de l’équipe actuelle."
+
+#: ubuntu/src/roster_view.rs:1293
+msgid "Merge with current roster"
+msgstr "Fusionner avec la liste de l’équipe"
+
+#: ubuntu/src/roster_view.rs:1304
+msgid "Replace entire roster"
+msgstr "Remplacer toute la liste de l’équipe"
+
+#: ubuntu/src/roster_view.rs:1332
+msgid "Import preview"
+msgstr "Aperçu de l’importation"
+
+#: ubuntu/src/roster_view.rs:1371
+msgid "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed."
+msgstr "Fusion bloquée : {error}. Corrigez le fichier ou choisissez Remplacer ; rien n’a été modifié."
+
+#: ubuntu/src/roster_view.rs:1402
+msgid "Roster merged successfully"
+msgstr "Liste de l’équipe fusionnée avec succès"
+
+#: ubuntu/src/roster_view.rs:1410
+msgid "Save failed. The import was not applied; existing data is unchanged: {error}"
+msgstr "Échec de l’enregistrement. L’importation n’a pas été appliquée ; les données existantes sont inchangées : {error}"
+
+#: ubuntu/src/roster_view.rs:1431
+msgid "Replace blocked: {error}. Correct the file; nothing changed."
+msgstr "Remplacement bloqué : {error}. Corrigez le fichier ; rien n’a été modifié."
+
+#: ubuntu/src/roster_view.rs:1459
+msgid "Replace the entire roster?"
+msgstr "Remplacer toute la liste de l’équipe ?"
+
+#: ubuntu/src/roster_view.rs:1461
+msgid "Replace roster"
+msgstr "Remplacer la liste de l’équipe"
+
+#: ubuntu/src/roster_view.rs:1468
+msgid "Roster replaced successfully"
+msgstr "Liste de l’équipe remplacée avec succès"
+
+#: ubuntu/src/roster_view.rs:1476
+msgid "Save failed. Replace was not applied; existing data is unchanged: {error}"
+msgstr "Échec de l’enregistrement. Le remplacement n’a pas été appliqué ; les données existantes sont inchangées : {error}"
+
+#: ubuntu/src/roster_view.rs:1493
+msgid "The current roster contains {count} teammate."
+msgid_plural "The current roster contains {count} teammates."
+msgstr[0] "La liste de l’équipe actuelle contient {count} membre."
+msgstr[1] "La liste de l’équipe actuelle contient {count} membres."
+
+#: ubuntu/src/roster_view.rs:1501
+msgid "The imported roster contains {count} teammate."
+msgid_plural "The imported roster contains {count} teammates."
+msgstr[0] "La liste de l’équipe importée contient {count} membre."
+msgstr[1] "La liste de l’équipe importée contient {count} membres."
+
+#: ubuntu/src/roster_view.rs:1509
+msgid "{current} {imported} Confirming permanently replaces the current roster. Cancel leaves it untouched."
+msgstr "{current} {imported} Confirmer remplace définitivement la liste de l’équipe actuelle. Annuler la laisse intacte."
+
+#: ubuntu/src/roster_view.rs:1523
+msgid "Include calendar email addresses"
+msgstr "Inclure les adresses e-mail de calendrier"
+
+#: ubuntu/src/roster_view.rs:1525
+msgid "Export roster"
+msgstr "Exporter la liste de l’équipe"
+
+#: ubuntu/src/roster_view.rs:1526
+msgid "This roster contains calendar email addresses. Include them only if you intend to share them. The exported JSON is not encrypted by EasyTZ."
+msgstr "Cette liste de l’équipe contient des adresses e-mail de calendrier. Ne les incluez que si vous souhaitez les partager. Le fichier JSON exporté n’est pas chiffré par EasyTZ."
+
+#: ubuntu/src/roster_view.rs:1532
+msgid "Continue to export"
+msgstr "Poursuivre l’exportation"
+
+#: ubuntu/src/roster_view.rs:1558 ubuntu/src/roster_view.rs:1598
+msgid "Export failed: {error}"
+msgstr "Échec de l’exportation : {error}"
+
+#: ubuntu/src/roster_view.rs:1569
+msgid "Export EasyTZ roster"
+msgstr "Exporter la liste de l’équipe EasyTZ"
+
+#: ubuntu/src/roster_view.rs:1588
+msgid "Exported {count} teammate. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases."
+msgid_plural "Exported {count} teammates. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases."
+msgstr[0] "{count} membre exporté. Le fichier JSON exporté contient les noms, fuseaux horaires et horaires de travail, et n’est pas nécessairement chiffré. RC02 peut rejeter les listes vides ou les alias de fuseaux non pris en charge."
+msgstr[1] "{count} membres exportés. Le fichier JSON exporté contient les noms, fuseaux horaires et horaires de travail, et n’est pas nécessairement chiffré. RC02 peut rejeter les listes vides ou les alias de fuseaux non pris en charge."
+
+#: ubuntu/src/roster_view.rs:1614
+msgid "Apply to {count} teammate"
+msgstr "Appliquer à {count} membre"
+
+#: ubuntu/src/roster_view.rs:1616
+msgid "Apply to all {count} teammate"
+msgid_plural "Apply to all {count} teammates"
+msgstr[0] "Appliquer à {count} membre"
+msgstr[1] "Appliquer aux {count} membres"
+
+#: ubuntu/src/roster_view.rs:1627
+msgid "Overwrite Working and Stretch hours for {count} teammate and save them as the new-teammate default? This cannot be undone."
+msgstr "Remplacer les Heures de travail et les Heures élargies pour {count} membre de l’équipe et les enregistrer par défaut pour les nouveaux membres ? Cette action est irréversible."
+
+#: ubuntu/src/roster_view.rs:1631
+msgid "Overwrite Working and Stretch hours for all {count} teammate and save them as the new-teammate default? This cannot be undone."
+msgid_plural "Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone."
+msgstr[0] "Remplacer les Heures de travail et les Heures élargies pour {count} membre de l’équipe et les enregistrer par défaut pour les nouveaux membres ? Cette action est irréversible."
+msgstr[1] "Remplacer les Heures de travail et les Heures élargies pour les {count} membres de l’équipe et les enregistrer par défaut pour les nouveaux membres ? Cette action est irréversible."
+
+#: ubuntu/src/roster_view.rs:1642
+msgid "Default hours saved and applied to {count} teammate"
+msgstr "Horaires par défaut enregistrés et appliqués à {count} membre"
+
+#: ubuntu/src/roster_view.rs:1644
+msgid "Default hours saved and applied to all {count} teammate"
+msgid_plural "Default hours saved and applied to all {count} teammates"
+msgstr[0] "Horaires par défaut enregistrés et appliqués à {count} membre"
+msgstr[1] "Horaires par défaut enregistrés et appliqués aux {count} membres"
+
+#: ubuntu/src/roster_view.rs:1659
+msgid "EasyTZ preferences"
+msgstr "Préférences d’EasyTZ"
+
+#: ubuntu/src/roster_view.rs:1664
+msgid "General"
+msgstr "Général"
+
+#: ubuntu/src/roster_view.rs:1670
+msgid "Planning"
+msgstr "Planification"
+
+#: ubuntu/src/roster_view.rs:1671
+msgid "Changes apply immediately and are saved locally with the roster."
+msgstr "Les modifications s’appliquent immédiatement et sont enregistrées localement avec la liste de l’équipe."
+
+#: ubuntu/src/roster_view.rs:1709
+msgid "Appearance and roster"
+msgstr "Apparence et liste de l’équipe"
+
+#: ubuntu/src/roster_view.rs:1715
+msgid "EasyTZ Slate"
+msgstr "EasyTZ Ardoise"
+
+#: ubuntu/src/roster_view.rs:1716
+msgid "System"
+msgstr "Système"
+
+#: ubuntu/src/roster_view.rs:1717
+msgid "GNOME Light"
+msgstr "GNOME Clair"
+
+#: ubuntu/src/roster_view.rs:1718
+msgid "GNOME Dark"
+msgstr "GNOME Sombre"
+
+#: ubuntu/src/roster_view.rs:1727
+msgid "Theme"
+msgstr "Thème"
+
+#: ubuntu/src/roster_view.rs:1732
+msgid "Group by time zone"
+msgstr "Classer par fuseau horaire"
+
+#: ubuntu/src/roster_view.rs:1733
+msgid "Group by squad"
+msgstr "Classer par groupe"
+
+#: ubuntu/src/roster_view.rs:1734
+msgid "Flat list"
+msgstr "Liste simple"
+
+#: ubuntu/src/roster_view.rs:1742
+msgid "Default roster view"
+msgstr "Vue par défaut de la liste de l’équipe"
+
+#: ubuntu/src/roster_view.rs:1747
+msgid "Local time"
+msgstr "Heure locale"
+
+#: ubuntu/src/roster_view.rs:1748
+msgid "Availability tier"
+msgstr "Niveau de disponibilité"
+
+#: ubuntu/src/roster_view.rs:1749
+msgid "Name (A–Z)"
+msgstr "Nom (A–Z)"
+
+#: ubuntu/src/roster_view.rs:1757
+msgid "Default flat list sort"
+msgstr "Tri par défaut de la liste simple"
+
+#: ubuntu/src/roster_view.rs:1761
+msgid "Desktop integration"
+msgstr "Intégration au bureau"
+
+#: ubuntu/src/roster_view.rs:1762
+msgid "Indicator availability depends on the Ubuntu desktop and AppIndicator support."
+msgstr "La disponibilité de l’indicateur dépend du bureau Ubuntu et de la prise en charge d’AppIndicator."
+
+#: ubuntu/src/roster_view.rs:1771
+msgid "Show status-bar indicator"
+msgstr "Afficher l’indicateur dans la barre d’état"
+
+#: ubuntu/src/roster_view.rs:1778
+msgid "Continue in background"
+msgstr "Continuer en arrière-plan"
+
+#: ubuntu/src/roster_view.rs:1780 ubuntu/src/roster_view.rs:1892
+msgid "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice"
+msgstr "Maintenir l’indicateur actif après la fermeture de la fenêtre principale ; le lancement à l’ouverture de session reste un réglage système distinct"
+
+#: ubuntu/src/roster_view.rs:1784 ubuntu/src/roster_view.rs:1896
+msgid "Requires the status-bar indicator to be enabled"
+msgstr "Nécessite l’activation de l’indicateur de la barre d’état"
+
+#: ubuntu/src/roster_view.rs:1789
+msgid "Default working hours"
+msgstr "Horaires de travail par défaut"
+
+#: ubuntu/src/roster_view.rs:1790
+msgid "Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation."
+msgstr "L’enregistrement des valeurs par défaut ne concerne que les nouveaux membres de l’équipe. L’application aux membres existants est distincte et nécessite une confirmation."
+
+#: ubuntu/src/roster_view.rs:1814
+msgid "Save as default for new teammates"
+msgstr "Enregistrer par défaut pour les nouveaux membres"
+
+#: ubuntu/src/roster_view.rs:1816
+msgid "New teammate template"
+msgstr "Modèle pour les nouveaux membres"
+
+#: ubuntu/src/roster_view.rs:1817
+msgid "Does not modify existing teammates"
+msgstr "Ne modifie pas les membres existants"
+
+#: ubuntu/src/roster_view.rs:1825
+msgid "Overwrite every teammate's hours"
+msgstr "Remplacer les horaires de tous les membres"
+
+#: ubuntu/src/roster_view.rs:1826
+msgid "Also saves these values as the new-teammate default"
+msgstr "Enregistre aussi ces valeurs par défaut pour les nouveaux membres"
+
+#: ubuntu/src/roster_view.rs:1961
+msgid "Meeting duration updated"
+msgstr "Durée de réunion mise à jour"
+
+#: ubuntu/src/roster_view.rs:1965
+msgid "Theme updated"
+msgstr "Thème mis à jour"
+
+#: ubuntu/src/roster_view.rs:1969
+msgid "Default roster view updated"
+msgstr "Vue par défaut de la liste de l’équipe mise à jour"
+
+#: ubuntu/src/roster_view.rs:1973
+msgid "Default flat list sort updated"
+msgstr "Tri par défaut de la liste simple mis à jour"
+
+#: ubuntu/src/roster_view.rs:1977
+msgid "Status-bar indicator preference updated"
+msgstr "Préférence de l’indicateur de la barre d’état mise à jour"
+
+#: ubuntu/src/roster_view.rs:1981
+msgid "Background preference updated"
+msgstr "Préférence d’arrière-plan mise à jour"
+
+#: ubuntu/src/roster_view.rs:1995
+msgid "Correct default hours before saving: {error}"
+msgstr "Corrigez les horaires par défaut avant d’enregistrer : {error}"
+
+#: ubuntu/src/roster_view.rs:2008
+msgid "Default hours saved for new teammates; existing teammates unchanged"
+msgstr "Horaires par défaut enregistrés pour les nouveaux membres ; membres existants inchangés"
+
+#: ubuntu/src/roster_view.rs:2027
+msgid "Correct hours before applying them: {error}"
+msgstr "Corrigez les horaires avant de les appliquer : {error}"
+
+#: ubuntu/src/roster_view.rs:2037
+msgid "Apply hours to every teammate?"
+msgstr "Appliquer ces horaires à tous les membres ?"
+
+#: ubuntu/src/roster_view.rs:2089
+msgid "Preferences were not saved. Existing data is unchanged: {error}"
+msgstr "Les préférences n’ont pas été enregistrées. Les données existantes sont inchangées : {error}"
+
+#: ubuntu/src/state.rs:264
+msgid "Saving failed; the latest change remains in this session"
+msgstr "Échec de l’enregistrement ; la dernière modification reste active pour cette session"
+
+#: ubuntu/src/state.rs:363
+msgid "Status-bar indicator unavailable. Use the in-app Quick view."
+msgstr "Indicateur de barre d’état indisponible. Utilisez l’Aperçu intégré."
+
+#: ubuntu/src/state.rs:388
+msgid "Start UTC{offset} (repeated time)"
+msgstr "Début UTC{offset} (heure répétée)"
+
+#: ubuntu/src/state.rs:397
+msgid "{score}%"
+msgstr "{score} %"
+
+#: ubuntu/src/state.rs:406
+msgid "{name} · {time} {weekday} · {status}"
+msgstr "{name} · {time} {weekday} · {status}"
+
+#: ubuntu/src/state.rs:422
+msgid "{name} · current time unavailable: {error}"
+msgstr "{name} · heure actuelle indisponible : {error}"
+
+#: ubuntu/src/state.rs:444
+msgid "#{rank} · {range} · {fold} · {score}"
+msgstr "n° {rank} · {range} · {fold} · {score}"
+
+#: ubuntu/src/state.rs:453 ubuntu/src/views.rs:496
+msgid "#{rank} · {range} · {score}"
+msgstr "n° {rank} · {range} · {score}"
+
+#: ubuntu/src/state.rs:471
+msgid "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected · Historical"
+msgid_plural "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected · Historical"
+msgstr[0] "Date de la réunion : {date} · Référence : {reference} · {duration} min · {count} sélectionné · Historique"
+msgstr[1] "Date de la réunion : {date} · Référence : {reference} · {duration} min · {count} sélectionnés · Historique"
+
+#: ubuntu/src/state.rs:477
+msgid "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected"
+msgid_plural "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected"
+msgstr[0] "Date de la réunion : {date} · Référence : {reference} · {duration} min · {count} sélectionné"
+msgstr[1] "Date de la réunion : {date} · Référence : {reference} · {duration} min · {count} sélectionnés"
+
+#: ubuntu/src/storage.rs:92
+msgid "Neither {xdg_data_home} nor {home} is set to an absolute path"
+msgstr "Ni {xdg_data_home} ni {home} n’est défini sur un chemin absolu"
+
+#: ubuntu/src/storage.rs:105 ubuntu/src/storage.rs:121
+msgid "Cannot read saved EasyTZ data: {error}"
+msgstr "Impossible de lire les données EasyTZ enregistrées : {error}"
+
+#: ubuntu/src/storage.rs:114 ubuntu/src/storage.rs:126
+msgid "Saved EasyTZ data exceeds the 25 MiB size limit"
+msgstr "Les données EasyTZ enregistrées dépassent la limite de 25 Mio"
+
+#: ubuntu/src/storage.rs:145
+msgid "Saved EasyTZ data is unreadable: {error}"
+msgstr "Les données EasyTZ enregistrées sont illisibles : {error}"
+
+#: ubuntu/src/storage.rs:156
+msgid "Saved reference zone {zone} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone."
+msgstr "Le fuseau horaire de référence enregistré {zone} n’est pas pris en charge ({error}). Utilisation temporaire d’UTC ; choisissez un fuseau horaire de référence valide."
+
+#: ubuntu/src/storage.rs:168
+msgid "Saved EasyTZ data is invalid: {error}"
+msgstr "Les données EasyTZ enregistrées ne sont pas valides : {error}"
+
+#: ubuntu/src/storage.rs:187
+msgid "Cannot serialize EasyTZ data: {error}"
+msgstr "Impossible de sérialiser les données EasyTZ : {error}"
+
+#: ubuntu/src/storage.rs:192
+msgid "The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates"
+msgstr "La liste de l’équipe et les préférences dépassent la limite de 25 Mio ; essayez un import plus petit ou supprimez des membres de l’équipe"
+
+#: ubuntu/src/storage.rs:198
+msgid "EasyTZ storage path has no parent directory"
+msgstr "Le chemin de stockage EasyTZ n’a pas de répertoire parent"
+
+#: ubuntu/src/storage.rs:214
+msgid "Invalid reference time zone: {error}"
+msgstr "Fuseau horaire de référence non valide : {error}"
+
+#: ubuntu/src/storage.rs:219
+msgid "Meeting duration must be 30, 60, or 90 minutes"
+msgstr "La durée de la réunion doit être de 30, 60 ou 90 minutes"
+
+#: ubuntu/src/storage.rs:223
+msgid "Invalid default hours: {error}"
+msgstr "Horaires par défaut non valides : {error}"
+
+#: ubuntu/src/storage.rs:232
+msgid "Theme must be {slate}, {system}, {light}, or {dark}"
+msgstr "Le thème doit être {slate}, {system}, {light} ou {dark}"
+
+#: ubuntu/src/storage.rs:243
+msgid "Roster view must be {zone}, {squad}, or {flat}"
+msgstr "La vue de la liste de l’équipe doit être {zone}, {squad} ou {flat}"
+
+#: ubuntu/src/storage.rs:252
+msgid "Flat sort must be {local_time}, {tier}, or {name}"
+msgstr "Le tri de la liste simple doit être {local_time}, {tier} ou {name}"
+
+#: ubuntu/src/storage.rs:273 ubuntu/src/storage.rs:289
+msgid "Cannot create EasyTZ storage directory: {error}"
+msgstr "Impossible de créer le répertoire de stockage EasyTZ : {error}"
+
+#: ubuntu/src/storage.rs:279
+msgid "Cannot secure EasyTZ storage directory: {error}"
+msgstr "Impossible de sécuriser le répertoire de stockage EasyTZ : {error}"
+
+#: ubuntu/src/storage.rs:311
+msgid "Cannot create temporary EasyTZ data: {error}"
+msgstr "Impossible de créer le fichier temporaire de données EasyTZ : {error}"
+
+#: ubuntu/src/storage.rs:317
+msgid "Cannot allocate a temporary EasyTZ storage file"
+msgstr "Impossible d’allouer un fichier temporaire de stockage EasyTZ"
+
+#: ubuntu/src/storage.rs:331
+msgid "Cannot write EasyTZ data: {error}"
+msgstr "Impossible d’écrire les données EasyTZ : {error}"
+
+#: ubuntu/src/storage.rs:338
+msgid "Cannot replace EasyTZ data atomically: {error}"
+msgstr "Impossible de remplacer les données EasyTZ de manière atomique : {error}"
+
+#: ubuntu/src/tray.rs:156
+msgid "Current local time (not meeting duration)"
+msgstr "Heure locale actuelle (hors durée de réunion)"
+
+#: ubuntu/src/tray.rs:158 ubuntu/src/views.rs:847
+msgid "No teammates in roster"
+msgstr "Aucun membre dans la liste de l’équipe"
+
+#: ubuntu/src/tray.rs:172
+msgid "Open EasyTZ"
+msgstr "Ouvrir EasyTZ"
+
+#: ubuntu/src/tray.rs:189
+msgid "Quit EasyTZ"
+msgstr "Quitter EasyTZ"
+
+#: ubuntu/src/views.rs:53
+msgid "{count} teammate"
+msgid_plural "{count} teammates"
+msgstr[0] "{count} membre de l’équipe"
+msgstr[1] "{count} membres de l’équipe"
+
+#: ubuntu/src/views.rs:57
+msgid "{count} time zone"
+msgid_plural "{count} time zones"
+msgstr[0] "{count} fuseau horaire"
+msgstr[1] "{count} fuseaux horaires"
+
+#: ubuntu/src/views.rs:65
+msgid "{count} squad"
+msgid_plural "{count} squads"
+msgstr[0] "{count} groupe"
+msgstr[1] "{count} groupes"
+
+#: ubuntu/src/views.rs:69
+msgid "Easy Timezone Sync for Global Teams · {teammates} across {zones} & {squads}"
+msgstr "Synchronisation simple des fuseaux horaires pour les équipes internationales · {teammates} sur {zones} et {squads}"
+
+#: ubuntu/src/views.rs:123
+msgid "{selected} of {total} teammate selected · selected-only scoring"
+msgid_plural "{selected} of {total} teammates selected · selected-only scoring"
+msgstr[0] "Sélection : {selected} sur {total} membre · score sur la sélection uniquement"
+msgstr[1] "Sélection : {selected} sur {total} membres · score sur la sélection uniquement"
+
+#: ubuntu/src/views.rs:135
+msgid "Saved data is unavailable. Changes are session-only."
+msgstr "Données enregistrées indisponibles. Les modifications ne valent que pour cette session."
+
+#: ubuntu/src/views.rs:140 ubuntu/src/views.rs:148
+msgid "Details"
+msgstr "Détails"
+
+#: ubuntu/src/views.rs:143
+msgid "Could not confirm saving. Changes are available in this session."
+msgstr "Impossible de confirmer l’enregistrement. Les modifications restent actives pour cette session."
+
+#: ubuntu/src/views.rs:153
+msgid "Saved reference zone is unsupported. Using UTC."
+msgstr "Le fuseau horaire de référence enregistré n’est pas pris en charge. Utilisation d’UTC."
+
+#: ubuntu/src/views.rs:156
+msgid "Choose zone"
+msgstr "Choisir un fuseau"
+
+#: ubuntu/src/views.rs:165
+msgid "Start with your squad"
+msgstr "Commencez avec votre groupe"
+
+#: ubuntu/src/views.rs:166
+msgid ""
+"Easy Timezone Sync for Global Teams\n"
+"\n"
+"Add or import teammates. A fictional demo roster is available only by explicit opt-in in the Roster dialog."
+msgstr ""
+"Synchronisation simple des fuseaux horaires pour les équipes internationales\n"
+"\n"
+"Ajoutez ou importez des membres de l’équipe. Une liste de démonstration fictive est disponible uniquement sur choix explicite dans la fenêtre Équipe."
+
+#: ubuntu/src/views.rs:224
+msgid "Select or deselect the {squad} squad. Selecting a squad includes Self; when everyone is selected, choose a squad to focus on it and Self."
+msgstr "Sélectionner ou désélectionner le groupe {squad}. La sélection d’un groupe inclut Moi ; lorsque tout le monde est sélectionné, choisissez un groupe pour vous concentrer sur celui-ci et Moi."
+
+#: ubuntu/src/views.rs:274
+msgid "NOW · {label} · {score}"
+msgstr "MAINTENANT · {label} · {score}"
+
+#: ubuntu/src/views.rs:276
+msgid "{label} · {score}"
+msgstr "{label} · {score}"
+
+#: ubuntu/src/views.rs:287
+msgid "{label} · unavailable (DST gap)"
+msgstr "{label} · indisponible (saut d’heure d’été)"
+
+#: ubuntu/src/views.rs:331
+msgid "Click or drag across the heatmap, or step through {count} slot. DST gaps are unavailable; repeated fold starts are separate and include offsets."
+msgid_plural "Click or drag across the heatmap, or step through {count} slots. DST gaps are unavailable; repeated fold starts are separate and include offsets."
+msgstr[0] "Cliquez ou glissez sur la carte thermique, ou parcourez {count} créneau. Les sauts d’heure d’été sont indisponibles ; les débuts répétés lors du changement d’heure sont séparés et indiquent leur décalage."
+msgstr[1] "Cliquez ou glissez sur la carte thermique, ou parcourez les {count} créneaux. Les sauts d’heure d’été sont indisponibles ; les débuts répétés lors du changement d’heure sont séparés et indiquent leur décalage."
+
+#: ubuntu/src/views.rs:353
+msgid "{range} ({start_offset} → {end_offset})"
+msgstr "{range} ({start_offset} → {end_offset})"
+
+#: ubuntu/src/views.rs:355
+msgid "{range} ({start_offset})"
+msgstr "{range} ({start_offset})"
+
+#: ubuntu/src/views.rs:378
+msgid "Historical"
+msgstr "Historique"
+
+#: ubuntu/src/views.rs:382
+msgid "Elapsed"
+msgstr "Écoulé"
+
+#: ubuntu/src/views.rs:384
+msgid "#{rank}"
+msgstr "n° {rank}"
+
+#: ubuntu/src/views.rs:388
+msgid "Selected ({tag}) · {range} · {score}"
+msgstr "Sélectionné ({tag}) · {range} · {score}"
+
+#: ubuntu/src/views.rs:393
+msgid "Selected · {range} · {score}"
+msgstr "Sélectionné · {range} · {score}"
+
+#: ubuntu/src/views.rs:401
+msgid "Current vs Top 5 Windows"
+msgstr "Sélection actuelle et 5 meilleurs créneaux"
+
+#: ubuntu/src/views.rs:406
+msgid "Current selection and historical results · not upcoming recommendations"
+msgstr "Sélection actuelle et résultats historiques · hors recommandations à venir"
+
+#: ubuntu/src/views.rs:408
+msgid "Compare your current selection against the top recommendations."
+msgstr "Comparez votre sélection actuelle aux meilleures recommandations."
+
+#: ubuntu/src/views.rs:454
+msgid "Selected · {label} · Unavailable"
+msgstr "Sélectionné · {label} · Indisponible"
+
+#: ubuntu/src/views.rs:457
+msgid "Unavailable (DST gap) · cannot be scheduled. Choose another start time."
+msgstr "Indisponible (saut d’heure d’été) · planification impossible. Choisissez une autre heure de début."
+
+#: ubuntu/src/views.rs:466 ubuntu/src/views.rs:566
+msgid "No window selected"
+msgstr "Aucun créneau sélectionné"
+
+#: ubuntu/src/views.rs:468
+msgid "The previous start time is unavailable in a DST gap. Choose another start time."
+msgstr "L’heure de début précédente est indisponible en raison d’un saut d’heure d’été. Choisissez une autre heure de début."
+
+#: ubuntu/src/views.rs:470
+msgid "Choose a start time on the heatmap, timeline, or below."
+msgstr "Choisissez une heure de début sur la carte thermique, la chronologie ou ci-dessous."
+
+#: ubuntu/src/views.rs:477
+msgid "No eligible windows"
+msgstr "Aucun créneau éligible"
+
+#: ubuntu/src/views.rs:479
+msgid "This historical date has no rankable starts."
+msgstr "Cette date historique ne comporte aucun début classable."
+
+#: ubuntu/src/views.rs:481
+msgid "No upcoming valid starts remain on this date. Try another date or inspect the timeline."
+msgstr "Il ne reste aucun créneau valide à cette date. Essayez une autre date ou consultez la chronologie."
+
+#: ubuntu/src/views.rs:508
+msgid "Current selection · {totals}"
+msgstr "Sélection actuelle · {totals}"
+
+#: ubuntu/src/views.rs:540
+msgid "Current selection"
+msgstr "Sélection actuelle"
+
+#: ubuntu/src/views.rs:542
+msgid "Select meeting window"
+msgstr "Sélectionner un créneau de réunion"
+
+#: ubuntu/src/views.rs:545
+msgid "Current selection: {title}"
+msgstr "Sélection actuelle : {title}"
+
+#: ubuntu/src/views.rs:547
+msgid "Select meeting window {title}"
+msgstr "Sélectionner le créneau de réunion {title}"
+
+#: ubuntu/src/views.rs:607
+msgid "{name} · {tier} · Weekend"
+msgstr "{name} · {tier} · Week-end"
+
+#: ubuntu/src/views.rs:609
+msgid "{name} · {tier}"
+msgstr "{name} · {tier}"
+
+#: ubuntu/src/views.rs:622
+msgid "working"
+msgstr "heures de travail"
+
+#: ubuntu/src/views.rs:623
+msgid "stretch"
+msgstr "heures élargies"
+
+#: ubuntu/src/views.rs:624
+msgid "off-hours"
+msgstr "hors horaires"
+
+#: ubuntu/src/views.rs:627
+msgid "{name}, {tier}, weekend"
+msgstr "{name}, {tier}, week-end"
+
+#: ubuntu/src/views.rs:629
+msgid "{name}, {tier}"
+msgstr "{name}, {tier}"
+
+#: ubuntu/src/views.rs:671
+msgid "Show fewer"
+msgstr "Afficher moins"
+
+#: ubuntu/src/views.rs:674
+msgid "Show all {total}"
+msgid_plural "Show all {total}"
+msgstr[0] "Afficher ({total})"
+msgstr[1] "Afficher les {total}"
+
+#: ubuntu/src/views.rs:683
+msgid "Show fewer participants in {zone}"
+msgstr "Afficher moins de participants dans {zone}"
+
+#: ubuntu/src/views.rs:688
+msgid "Show {total} participant in {zone}"
+msgid_plural "Show all {total} participants in {zone}"
+msgstr[0] "Afficher {total} participant dans {zone}"
+msgstr[1] "Afficher les {total} participants dans {zone}"
+
+#: ubuntu/src/views.rs:709
+msgid "{total} person"
+msgid_plural "{total} people"
+msgstr[0] "{total} personne"
+msgstr[1] "{total} personnes"
+
+#: ubuntu/src/views.rs:802
+msgid "Showing {total} participant in {zone}"
+msgid_plural "Showing all {total} participants in {zone}"
+msgstr[0] "Affichage de {total} participant dans {zone}"
+msgstr[1] "Affichage des {total} participants dans {zone}"
+
+#: ubuntu/src/views.rs:808
+msgid "Showing {limit} of {total} participant in {zone}"
+msgid_plural "Showing {limit} of {total} participants in {zone}"
+msgstr[0] "Affichage de {limit} participant sur {total} dans {zone}"
+msgstr[1] "Affichage de {limit} sur {total} participants dans {zone}"
+
+#: ubuntu/src/views.rs:842 ubuntu/src/views.rs:906
+msgid "Local start time for each teammate in your roster."
+msgstr "Heure locale de début pour chaque membre de votre liste de l’équipe."
+
+#: ubuntu/src/views.rs:855
+msgid "Local time at {time} ({offset}) across your roster."
+msgstr "Heure locale à {time} ({offset}) pour toute la liste de l’équipe."
+
+#: ubuntu/src/views.rs:862
+msgid "No valid time zones in roster"
+msgstr "Aucun fuseau horaire valide dans la liste de l’équipe"
+
+#: ubuntu/src/views.rs:863
+msgid "Check your teammates’ time zones in Manage Roster."
+msgstr "Vérifiez les fuseaux horaires des membres de l’équipe dans Gérer l’équipe."
+
+#: ubuntu/src/views.rs:913 ubuntu/src/views.rs:1561
+msgid "This start falls in a DST gap. Choose an available start on the timeline."
+msgstr "Ce début tombe dans un saut d’heure d’été. Choisissez un début disponible sur la chronologie."
+
+#: ubuntu/src/views.rs:926
+msgid "{count}/{total}"
+msgstr "{count}/{total}"
+
+#: ubuntu/src/views.rs:933
+msgid "Selected meeting"
+msgstr "Réunion sélectionnée"
+
+#: ubuntu/src/views.rs:934
+msgid "Offsets are relative to the reference time zone."
+msgstr "Les décalages sont relatifs au fuseau horaire de référence."
+
+#: ubuntu/src/views.rs:947
+msgid "Copy summary"
+msgstr "Copier le résumé"
+
+#: ubuntu/src/views.rs:957
+msgid "Review a draft to open in Google Calendar"
+msgstr "Vérifier un brouillon à ouvrir dans Google Agenda"
+
+#: ubuntu/src/views.rs:985
+msgid "{start_offset} → {end_offset}"
+msgstr "{start_offset} → {end_offset}"
+
+#: ubuntu/src/views.rs:990
+msgid ""
+"{date} · {zone} ({offset})\n"
+"{utc}"
+msgstr ""
+"{date} · {zone} ({offset})\n"
+"{utc}"
+
+#: ubuntu/src/views.rs:1020
+msgid "Fairness"
+msgstr "Équité"
+
+#: ubuntu/src/views.rs:1055
+msgid "{weekend} attendee impacted by local weekend"
+msgid_plural "{weekend} attendees impacted by local weekend"
+msgstr[0] "{weekend} participant concerné par un week-end local"
+msgstr[1] "{weekend} participants concernés par un week-end local"
+
+#: ubuntu/src/views.rs:1070
+msgid "Historical meeting"
+msgstr "Réunion historique"
+
+#: ubuntu/src/views.rs:1071
+msgid "This start is shown for inspection, not as an upcoming recommendation."
+msgstr "Ce début est affiché pour consultation, pas comme recommandation à venir."
+
+#: ubuntu/src/views.rs:1078
+msgid "Unavailable start"
+msgstr "Début indisponible"
+
+#: ubuntu/src/views.rs:1079
+msgid "This reference wall time does not exist because of a DST gap. Choose another half-hour start on the timeline."
+msgstr "Cette heure locale de référence n’existe pas en raison d’un saut d’heure d’été. Choisissez un autre créneau d’une demi-heure sur la chronologie."
+
+#: ubuntu/src/views.rs:1092
+msgid "No meeting selected"
+msgstr "Aucune réunion sélectionnée"
+
+#: ubuntu/src/views.rs:1094
+msgid "The previous start time does not exist on this date because of a DST gap. Choose another start time."
+msgstr "L’heure de début précédente n’existe pas à cette date en raison d’un saut d’heure d’été. Choisissez une autre heure de début."
+
+#: ubuntu/src/views.rs:1121
+msgid "Self"
+msgstr "Moi"
+
+#: ubuntu/src/views.rs:1163
+msgid "Include {name} in scoring"
+msgstr "Inclure {name} dans le score"
+
+#: ubuntu/src/views.rs:1241
+msgid "Mark {name} as Self and use their reference time zone"
+msgstr "Définir {name} comme Moi et utiliser son fuseau horaire de référence"
+
+#: ubuntu/src/views.rs:1244
+msgid "Me"
+msgstr "Moi"
+
+#: ubuntu/src/views.rs:1269
+msgid "Weekend"
+msgstr "Week-end"
+
+#: ubuntu/src/views.rs:1281
+msgid "{name} · {metadata}"
+msgstr "{name} · {metadata}"
+
+#: ubuntu/src/views.rs:1345
+msgid "Teammate impact"
+msgstr "Impact sur les membres"
+
+#: ubuntu/src/views.rs:1347
+msgid "Only checked teammates count toward scoring."
+msgstr "Seuls les membres cochés comptent dans le score."
+
+#: ubuntu/src/views.rs:1360
+msgid "By Time Zone"
+msgstr "Par fuseau horaire"
+
+#: ubuntu/src/views.rs:1361
+msgid "By Squad"
+msgstr "Par groupe"
+
+#: ubuntu/src/views.rs:1362
+msgid "Flat List"
+msgstr "Liste simple"
+
+#: ubuntu/src/views.rs:1392
+msgid "Sort: Local time"
+msgstr "Tri : heure locale"
+
+#: ubuntu/src/views.rs:1393
+msgid "Sort: Availability tier"
+msgstr "Tri : niveau de disponibilité"
+
+#: ubuntu/src/views.rs:1394
+msgid "Sort: Name (A–Z)"
+msgstr "Tri : nom (A–Z)"
+
+#: ubuntu/src/views.rs:1402
+msgid "Flat list sort order"
+msgstr "Ordre de tri de la liste simple"
+
+#: ubuntu/src/views.rs:1425
+msgid "Selected first"
+msgstr "Sélectionnés d’abord"
+
+#: ubuntu/src/views.rs:1427
+msgid "Show selected teammates at the top of the flat list"
+msgstr "Afficher les membres sélectionnés en haut de la liste simple"
+
+#: ubuntu/src/views.rs:1430
+msgid "Show selected teammates first in flat list"
+msgstr "Afficher les membres sélectionnés en premier dans la liste simple"
+
+#: ubuntu/src/views.rs:1521
+msgid "You (Organizer)"
+msgstr "Vous (organisateur)"
+
+#: ubuntu/src/views.rs:1523
+msgid "Clear Self marker for {name}"
+msgstr "Retirer le marqueur Moi pour {name}"
+
+#: ubuntu/src/views.rs:1526
+msgid "Unset Me"
+msgstr "Retirer Moi"
+
+#: ubuntu/src/views.rs:1559
+msgid "Meeting impact unavailable"
+msgstr "Impact de la réunion indisponible"
+
+#: ubuntu/src/views.rs:1609
+msgid "{zone} ({offset})"
+msgstr "{zone} ({offset})"
+
+#: ubuntu/src/views.rs:1656
+msgid "{name} · {score}"
+msgstr "{name} · {score}"
+
+#: ubuntu/src/views.rs:1709
+msgid "{selected}/{total} selected"
+msgid_plural "{selected}/{total} selected"
+msgstr[0] "{selected}/{total} sélectionné"
+msgstr[1] "{selected}/{total} sélectionnés"
+
+#: ubuntu/src/views.rs:1723
+msgid "{selection} · {totals}"
+msgstr "{selection} · {totals}"
+
+#: ubuntu/src/views.rs:1730
+msgid "Working {core} · Stretch {stretch} · Off-Hours {off} · Weekend {weekend}"
+msgstr "Heures de travail {core} · Heures élargies {stretch} · Hors horaires {off} · Week-end {weekend}"
+
+#: ubuntu/src/widgets.rs:152
+msgid "{squad} · {count}/{total}"
+msgstr "{squad} · {count}/{total}"
