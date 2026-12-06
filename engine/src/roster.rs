@@ -128,7 +128,8 @@ pub enum ValidationError {
     InvalidEmail,
     UnsupportedTimeZone(String),
     InvalidTime(String),
-    SameStartEnd(MemberField),
+    SameCoreHours,
+    SameStretchHours,
     TooMany {
         count: usize,
         max: usize,
@@ -158,13 +159,8 @@ impl fmt::Display for ValidationError {
             Self::InvalidTime(value) => {
                 write!(f, "Expected a time in HH:MM (00:00–23:59), got {value:?}")
             }
-            Self::SameStartEnd(field) => {
-                let end = match field {
-                    MemberField::CoreStart => MemberField::CoreEnd,
-                    _ => MemberField::StretchEnd,
-                };
-                write!(f, "{field} and {end} must differ")
-            }
+            Self::SameCoreHours => f.write_str("coreStart and coreEnd must differ"),
+            Self::SameStretchHours => f.write_str("stretchStart and stretchEnd must differ"),
             Self::TooMany { count, max } => write!(
                 f,
                 "Roster has {count} teammates, exceeding the maximum of {max}"
@@ -173,7 +169,7 @@ impl fmt::Display for ValidationError {
             Self::MultipleSelf => f.write_str("multiple teammates marked as Self"),
             Self::At { field, error } => write!(f, "{field}: {error}"),
             Self::Record { index, error } => {
-                write!(f, "Roster record {}: {error}", index + 1)
+                write!(f, "Roster record {}: {error}", *index as u128 + 1)
             }
         }
     }
@@ -189,7 +185,7 @@ impl Member {
         validate_text(MemberField::City, &self.city, false, MAX_CITY_LEN)?;
         validate_text(MemberField::TimeZone, &self.tz, true, 64)?;
         if let Some(email) = &self.email {
-            validate_email(email).map_err(|error| ValidationError::At {
+            validate_email_typed(email).map_err(|error| ValidationError::At {
                 field: MemberField::Email,
                 error: Box::new(error),
             })?;
@@ -223,12 +219,12 @@ impl Hours {
         if time(MemberField::CoreStart, &self.core_start)?
             == time(MemberField::CoreEnd, &self.core_end)?
         {
-            return Err(ValidationError::SameStartEnd(MemberField::CoreStart));
+            return Err(ValidationError::SameCoreHours);
         }
         if time(MemberField::StretchStart, &self.stretch_start)?
             == time(MemberField::StretchEnd, &self.stretch_end)?
         {
-            return Err(ValidationError::SameStartEnd(MemberField::StretchStart));
+            return Err(ValidationError::SameStretchHours);
         }
         Ok(())
     }
@@ -238,7 +234,11 @@ impl Hours {
     }
 }
 
-pub fn validate_email(email: &str) -> Result<(), ValidationError> {
+pub fn validate_email(email: &str) -> Result<(), String> {
+    validate_email_typed(email).map_err(|error| error.to_string())
+}
+
+fn validate_email_typed(email: &str) -> Result<(), ValidationError> {
     let valid = || {
         if email.len() > 254 || !email.is_ascii() {
             return false;

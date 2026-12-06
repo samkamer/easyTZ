@@ -2256,13 +2256,16 @@ fn build(
     add_hint.add_css_class("dim-label");
 
     let name = adw::EntryRow::builder()
+        .use_markup(false)
         .title(gettext("Name (required)"))
         .build();
     let email = adw::EntryRow::builder()
+        .use_markup(false)
         .title(gettext("Email (optional)"))
         .input_purpose(gtk::InputPurpose::Email)
         .build();
     let person_zone = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("Time zone"))
         .model(&gtk::StringList::new(&zone_refs))
         .expression(string_expression())
@@ -2712,11 +2715,14 @@ mod tests {
         let roster = roster();
         let mut session = Session::new("Europe/London", &roster).unwrap();
         assert!(session.add_manual("   ", "", "Europe/London").is_err());
-        assert!(
-            session
-                .add_manual("Dana", "not-an-email", "Europe/London")
-                .is_err()
-        );
+        for email in ["not-an-email", "da\u{0}na@example.com"] {
+            assert_eq!(
+                session
+                    .add_manual("Dana", email, "Europe/London")
+                    .unwrap_err(),
+                "Enter a valid email address, or leave email empty."
+            );
+        }
         assert!(session.add_manual("Dana", "", "Mars/Base").is_err());
         assert!(session.participants().is_empty());
         assert!(!session.has_unsaved());
@@ -3230,14 +3236,41 @@ mod tests {
         present_and_wait(&dialog, &window);
         let controller = weak.upgrade().unwrap();
         assert!(dialog.has_css_class(SLATE_CLASS));
+        assert!(!controller.name.uses_markup());
+        assert!(!controller.email.uses_markup());
+        assert!(!controller.person_zone.uses_markup());
         assert!(dialog.can_close());
         assert!(!controller.schedule.is_sensitive());
         assert!(controller.empty_prompt.is_visible());
 
         controller.add_manual();
         assert!(controller.add_error.is_visible());
-        controller.name.set_text("Dana");
+        controller.name.set_text("<b>Dana</b> & <");
         controller.add_manual();
+        let row = controller
+            .participant_list
+            .first_child()
+            .and_downcast::<adw::ActionRow>()
+            .unwrap();
+        assert!(!row.uses_markup());
+        assert_eq!(row.title(), "<b>Dana</b> & <");
+        let mut widgets = vec![row.upcast::<gtk::Widget>()];
+        let mut remove = None;
+        while let Some(widget) = widgets.pop() {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>()
+                && button.tooltip_text().as_deref() == Some("Remove <b>Dana</b> & <")
+            {
+                remove = Some(button.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                widgets.push(widget);
+            }
+        }
+        let markup = remove.unwrap().tooltip_markup().unwrap();
+        let (_, text, _) = gtk::pango::parse_markup(&markup, '\0').unwrap();
+        assert_eq!(text, "Remove <b>Dana</b> & <");
         assert!(!dialog.can_close());
         assert!(!controller.empty_prompt.is_visible());
         assert_eq!(controller.name.text(), "");

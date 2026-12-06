@@ -612,7 +612,7 @@ fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
     };
     let page = adw::StatusPage::builder()
         .title(gettext("No teammates yet"))
-        .description(description)
+        .description(glib::markup_escape_text(&description))
         .build();
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     actions.set_halign(gtk::Align::Center);
@@ -759,14 +759,14 @@ fn calendar_email_controls(
     has_saved_email: bool,
 ) -> (adw::PreferencesGroup, adw::EntryRow, adw::SwitchRow) {
     let group = adw::PreferencesGroup::builder()
-        .title(gettext("Calendar email"))
-        .description(if has_saved_email {
+        .title(glib::markup_escape_text(&gettext("Calendar email")))
+        .description(glib::markup_escape_text(&if has_saved_email {
             gettext(
                 "An email address is saved. It is only shown in calendar drafts. Leave this field blank to keep the saved address.",
             )
         } else {
             gettext("Optional. Used only when preparing a calendar draft.")
-        })
+        }))
         .build();
     let email = preference_input(
         &if has_saved_email {
@@ -779,6 +779,7 @@ fn calendar_email_controls(
     email.set_input_purpose(gtk::InputPurpose::Email);
     email.set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
     let remove = adw::SwitchRow::builder()
+        .use_markup(false)
         .title(gettext("Remove saved email on save"))
         .visible(has_saved_email)
         .build();
@@ -822,6 +823,7 @@ fn show_member_editor(
     let squad = preference_input(&gettext("Squad"), &member.squad);
     let city = preference_input(&gettext("City or label (optional)"), &member.city);
     let is_self_row = adw::SwitchRow::builder()
+        .use_markup(false)
         .title(gettext("This is me (Self)"))
         .subtitle(match &current_other_self {
             Some(other) => interpolate(
@@ -845,6 +847,7 @@ fn show_member_editor(
         .position(|zone| zone == &member.tz)
         .unwrap_or(0) as u32;
     let zone = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("IANA time zone"))
         .model(&zone_model)
         .expression(string_expression())
@@ -860,7 +863,7 @@ fn show_member_editor(
     let stretch_end = preference_input(&gettext("Stretch end (HH:MM)"), &member.hours.stretch_end);
 
     let details_group = adw::PreferencesGroup::builder()
-        .title(gettext("Teammate details"))
+        .title(glib::markup_escape_text(&gettext("Teammate details")))
         .build();
     details_group.add(&name);
     details_group.add(&squad);
@@ -869,10 +872,10 @@ fn show_member_editor(
     details_group.add(&is_self_row);
 
     let hours_group = adw::PreferencesGroup::builder()
-        .title(gettext("Working hours (24h local time)"))
-        .description(gettext(
+        .title(glib::markup_escape_text(&gettext("Working hours (24h local time)")))
+        .description(glib::markup_escape_text(&gettext(
             "Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep.",
-        ))
+        )))
         .build();
     hours_group.add(&core_start);
     hours_group.add(&core_end);
@@ -1658,15 +1661,16 @@ pub fn show_settings(
     dialog.add(&page);
 
     let planning = adw::PreferencesGroup::builder()
-        .title(gettext("Planning"))
-        .description(gettext(
+        .title(glib::markup_escape_text(&gettext("Planning")))
+        .description(glib::markup_escape_text(&gettext(
             "Changes apply immediately and are saved locally with the roster.",
-        ))
+        )))
         .build();
     page.add(&planning);
     let zones = crate::state::zone_list_with(&data.prefs.reference);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("Reference time zone"))
         .model(&gtk::StringList::new(&zone_refs))
         .expression(string_expression())
@@ -1680,6 +1684,7 @@ pub fn show_settings(
         .build();
     planning.add(&reference);
     let duration = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("Meeting duration"))
         .model(&string_list(&[
             &gettext("30 minutes"),
@@ -1695,10 +1700,11 @@ pub fn show_settings(
     planning.add(&duration);
 
     let appearance = adw::PreferencesGroup::builder()
-        .title(gettext("Appearance and roster"))
+        .title(glib::markup_escape_text(&gettext("Appearance and roster")))
         .build();
     page.add(&appearance);
     let theme = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("Theme"))
         .model(&string_list(&[
             &gettext("EasyTZ Slate"),
@@ -1715,6 +1721,7 @@ pub fn show_settings(
         .build();
     appearance.add(&theme);
     let roster_view = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("Default roster view"))
         .model(&string_list(&[
             &gettext("Group by time zone"),
@@ -1729,6 +1736,7 @@ pub fn show_settings(
         .build();
     appearance.add(&roster_view);
     let flat_sort = adw::ComboRow::builder()
+        .use_markup(false)
         .title(gettext("Default flat list sort"))
         .model(&string_list(&[
             &gettext("Local time"),
@@ -1744,18 +1752,20 @@ pub fn show_settings(
     appearance.add(&flat_sort);
 
     let integration = adw::PreferencesGroup::builder()
-        .title(gettext("Desktop integration"))
-        .description(gettext(
+        .title(glib::markup_escape_text(&gettext("Desktop integration")))
+        .description(glib::markup_escape_text(&gettext(
             "Indicator availability depends on the Ubuntu desktop and AppIndicator support.",
-        ))
+        )))
         .build();
     page.add(&integration);
     let indicator = adw::SwitchRow::builder()
+        .use_markup(false)
         .title(gettext("Show status-bar indicator"))
         .active(data.prefs.indicator)
         .build();
     integration.add(&indicator);
     let background = adw::SwitchRow::builder()
+        .use_markup(false)
         .title(gettext("Continue in background"))
         .subtitle(if data.prefs.indicator {
             gettext(
@@ -1770,10 +1780,10 @@ pub fn show_settings(
     integration.add(&background);
 
     let hours_group = adw::PreferencesGroup::builder()
-        .title(gettext("Default working hours"))
-        .description(gettext(
+        .title(glib::markup_escape_text(&gettext("Default working hours")))
+        .description(glib::markup_escape_text(&gettext(
             "Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation.",
-        ))
+        )))
         .build();
     page.add(&hours_group);
     let core_start = preference_input(
@@ -1797,6 +1807,7 @@ pub fn show_settings(
     }
     let save_defaults = gtk::Button::with_label(&gettext("Save as default for new teammates"));
     let defaults_row = adw::ActionRow::builder()
+        .use_markup(false)
         .title(gettext("New teammate template"))
         .subtitle(gettext("Does not modify existing teammates"))
         .build();
@@ -1807,6 +1818,7 @@ pub fn show_settings(
     apply_all.add_css_class("destructive-action");
     apply_all.set_sensitive(!data.roster.is_empty());
     let apply_row = adw::ActionRow::builder()
+        .use_markup(false)
         .title(gettext("Overwrite every teammate's hours"))
         .subtitle(gettext(
             "Also saves these values as the new-teammate default",
@@ -2084,7 +2096,11 @@ impl SettingsController {
 }
 
 fn preference_input(title: &str, value: &str) -> adw::EntryRow {
-    adw::EntryRow::builder().title(title).text(value).build()
+    adw::EntryRow::builder()
+        .use_markup(false)
+        .title(title)
+        .text(value)
+        .build()
 }
 
 fn preference_hours(entries: &[adw::EntryRow; 4]) -> Hours {
@@ -2281,7 +2297,9 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
         for (language, output) in outputs {
             assert!(
-                output.status.success(),
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .contains("test result: ok. 1 passed;"),
                 "{language}:\n{}\n{}",
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
@@ -2320,6 +2338,148 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn translated_roster_text_and_user_names_remain_plain() {
+        use super::*;
+        use std::process::Command;
+
+        const DIRECTORY_VAR: &str = "EASYTZ_TEST_MARKUP_LOCALE_DIR";
+        const TEXT: &str = "<b>Translated</b> & unclosed <";
+        const NAME: &str = "<i>Person</i> & unclosed <";
+
+        if let Some(directory) = std::env::var_os(DIRECTORY_VAR) {
+            crate::i18n::init(std::path::Path::new(&directory)).unwrap();
+            assert_eq!(gettext("Calendar email"), TEXT);
+            adw::init().unwrap();
+            let (group, email, remove) = calendar_email_controls(false);
+            let (_, title, _) = gtk::pango::parse_markup(&group.title(), '\0').unwrap();
+            let (_, description, _) =
+                gtk::pango::parse_markup(&group.description().unwrap(), '\0').unwrap();
+            assert_eq!(title, TEXT);
+            assert_eq!(description, TEXT);
+            assert!(!email.uses_markup());
+            assert_eq!(email.title(), TEXT);
+            assert!(!remove.uses_markup());
+            assert_eq!(remove.title(), TEXT);
+            let entry = preference_input(NAME, NAME);
+            assert!(!entry.uses_markup());
+            assert_eq!(entry.title(), NAME);
+            assert_eq!(entry.text(), NAME);
+
+            let application = adw::Application::builder()
+                .application_id("io.github.samkamer.EasyTZ.RosterMarkupTest")
+                .flags(gio::ApplicationFlags::NON_UNIQUE)
+                .build();
+            application.register(gio::Cancellable::NONE).unwrap();
+            let window = adw::ApplicationWindow::new(&application);
+            window.present();
+            let parent = adw::Dialog::new();
+            parent.present(Some(&window));
+            let mut data = Data::default();
+            let mut member = fictional_roster(Hours::default()).remove(0);
+            member.name = NAME.to_owned();
+            member.is_self = true;
+            data.roster.push(member);
+            let controller = Rc::new(RosterController {
+                parent: window.clone(),
+                dialog: parent.downgrade(),
+                data: RefCell::new(data),
+                selected: RefCell::new(BTreeSet::new()),
+                instant: Timestamp::now(),
+                on_change: Rc::new(|_| Ok(())),
+                rows: gtk::Box::new(gtk::Orientation::Vertical, 0),
+                search: gtk::SearchEntry::new(),
+                selected_only: gtk::CheckButton::new(),
+                selected_label: gtk::Label::new(None),
+                status: gtk::Label::new(None),
+                focus_member_id: RefCell::new(None),
+            });
+            let empty = empty_roster(&controller, "")
+                .downcast::<adw::StatusPage>()
+                .unwrap();
+            assert_eq!(empty.title(), TEXT);
+            let (_, description, _) =
+                gtk::pango::parse_markup(&empty.description().unwrap(), '\0').unwrap();
+            assert_eq!(description, TEXT);
+
+            show_member_editor(&parent, &controller, None);
+            let editor = window.visible_dialog().unwrap();
+            let mut widgets = vec![editor.child().unwrap()];
+            let mut found = false;
+            while let Some(widget) = widgets.pop() {
+                if let Some(row) = widget.downcast_ref::<adw::SwitchRow>()
+                    && row.subtitle().is_some_and(|text| text.contains(NAME))
+                {
+                    assert!(!row.uses_markup());
+                    assert_eq!(
+                        row.subtitle().unwrap(),
+                        format!(
+                            "Auto-added to Quick Meeting. Currently Self: {NAME} (turning this on moves Self here)."
+                        )
+                    );
+                    found = true;
+                }
+                let mut child = widget.first_child();
+                while let Some(widget) = child {
+                    child = widget.next_sibling();
+                    widgets.push(widget);
+                }
+            }
+            assert!(found);
+            editor.force_close();
+            parent.force_close();
+            window.close();
+            return;
+        }
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory =
+            std::env::temp_dir().join(format!("easytz-markup-{}-{nonce}", std::process::id()));
+        let messages = directory.join("zz/LC_MESSAGES");
+        std::fs::create_dir_all(&messages).unwrap();
+        let mut entries = vec![
+            ("", "Content-Type: text/plain; charset=UTF-8\n"),
+            ("Calendar email", TEXT),
+            ("Email address", TEXT),
+            ("No teammates yet", TEXT),
+            ("Optional. Used only when preparing a calendar draft.", TEXT),
+            ("Remove saved email on save", TEXT),
+            (
+                "Add or import a roster, or explicitly load a fictional demo. No real team data is included.",
+                TEXT,
+            ),
+        ];
+        entries.sort_by_key(|(original, _)| *original);
+        std::fs::write(
+            messages.join("easytz.mo"),
+            crate::i18n::tests::catalog_from(&entries),
+        )
+        .unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "roster_view::tests::translated_roster_text_and_user_names_remain_plain",
+            ])
+            .env(DIRECTORY_VAR, &directory)
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("LANGUAGE", "zz")
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    }
+
+    #[test]
     fn working_hour_errors_use_display_labels() {
         use easytz_engine::ValidationError;
         let label = |error: ValidationError| validation_error(&error);
@@ -2338,14 +2498,12 @@ mod tests {
             "Working end: Expected a time in HH:MM (00:00–23:59), got \"invalid\""
         );
         assert_eq!(
-            label(ValidationError::SameStartEnd(
-                easytz_engine::MemberField::CoreStart
-            )),
+            label(ValidationError::SameCoreHours),
             "Working start and Working end must differ"
         );
         assert_eq!(
             label(ValidationError::Blank(easytz_engine::MemberField::Name)),
-            "name must not be blank"
+            "Full name must not be blank"
         );
     }
 

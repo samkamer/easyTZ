@@ -433,6 +433,7 @@ fn draft_dialog(
     launch: impl Fn(&str, LaunchResult) + 'static,
 ) -> adw::Dialog {
     let title = adw::EntryRow::builder()
+        .use_markup(false)
         .title(gettext("Meeting title"))
         .text(gettext("Team sync"))
         .build();
@@ -444,7 +445,7 @@ fn draft_dialog(
         &[("zone", &reference_name.replace('_', " "))],
     ));
     let event = adw::PreferencesGroup::builder()
-        .title(gettext("Event details"))
+        .title(glib::markup_escape_text(&gettext("Event details")))
         .build();
     event.add(&title);
     event.add(&time_row);
@@ -732,7 +733,7 @@ mod tests {
                 stamp("2026-11-01T05:30:00Z"),
                 stamp("2026-11-01T06:30:00Z"),
                 &easytz_engine::zone("America/New_York").unwrap(),
-                "America/New_York",
+                "<b>Zone</b> & unclosed <",
                 Guests::from_members(&[
                     member("Ada", Some("ada@example.org")),
                     member("Cam", None),
@@ -768,6 +769,23 @@ mod tests {
         let include = find(&root, &|_: &gtk::CheckButton| true).unwrap();
         assert!(!include.is_active());
         let title = find(&root, &|_: &adw::EntryRow| true).unwrap();
+        assert!(!title.uses_markup());
+        let time_row = find(&root, &|row: &adw::ActionRow| {
+            row.subtitle()
+                .is_some_and(|text| text.contains("<b>Zone</b>"))
+        })
+        .unwrap();
+        assert!(!time_row.uses_markup());
+        assert_eq!(
+            time_row.subtitle().as_deref(),
+            Some("Reference: <b>Zone</b> & unclosed <")
+        );
+        assert!(
+            find(&root, &|label: &gtk::Label| {
+                label.text() == "Reference: <b>Zone</b> & unclosed <"
+            })
+            .is_some()
+        );
         assert!(
             find(&root, &|label: &gtk::Label| label
                 .text()
