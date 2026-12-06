@@ -2,6 +2,7 @@ mod actions;
 mod app;
 mod calendar;
 mod heatmap;
+mod i18n;
 mod quick_meeting;
 mod roster_view;
 mod state;
@@ -26,9 +27,17 @@ use crate::app::{
     INSTANCE, current_app, install_actions, present_planner, prompt_first_launch_demo,
     start_tray_timer,
 };
+use crate::i18n::{gettext, interpolate};
 use crate::state::{App, refresh};
 
 fn main() -> glib::ExitCode {
+    if let Err(error) = i18n::init(std::path::Path::new("/usr/share/locale")) {
+        let message = interpolate(
+            &gettext("Unable to initialize translations: {error}"),
+            &[("error", &error.to_string())],
+        );
+        eprintln!("{message}");
+    }
     let application = adw::Application::builder().application_id(APP_ID).build();
     application.connect_activate(|application| {
         if let Some(app) = current_app() {
@@ -50,7 +59,11 @@ fn main() -> glib::ExitCode {
                 }
             }
             Err(error) => {
-                eprintln!("Unable to start EasyTZ: {error}");
+                let message = interpolate(
+                    &gettext("Unable to start EasyTZ: {error}"),
+                    &[("error", &error)],
+                );
+                eprintln!("{message}");
                 application.quit();
             }
         }

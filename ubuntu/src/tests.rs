@@ -1156,6 +1156,218 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
 }
 
 #[test]
+#[ignore = "requires a graphical GTK session and the full pseudo-locale catalog"]
+fn full_pseudo_locale_ui_and_english_fallback() {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    const LOCALE_DIR: &str = "EASYTZ_TEST_LOCALE_DIR";
+    const MODE: &str = "EASYTZ_TEST_FULL_PSEUDO_UI_MODE";
+    if let Ok(mode) = std::env::var(MODE) {
+        let directory = std::env::var_os(LOCALE_DIR).unwrap();
+        crate::i18n::init(Path::new(&directory)).unwrap();
+        match mode.as_str() {
+            "pseudo" => check_localized_ui(true),
+            "fallback" => check_localized_ui(false),
+            _ => panic!("unknown locale test mode: {mode}"),
+        }
+        return;
+    }
+
+    let directory = std::env::var_os(LOCALE_DIR)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/i18n"));
+    assert!(
+        directory.join("zz/LC_MESSAGES/easytz.mo").is_file(),
+        "generate the full pseudo catalog with `python3 ubuntu/po/i18n.py pseudo` (without --only)"
+    );
+    for (mode, directory) in [
+        ("pseudo", directory.clone()),
+        ("fallback", directory.join("missing")),
+    ] {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "tests::full_pseudo_locale_ui_and_english_fallback",
+            ])
+            .env(MODE, mode)
+            .env(LOCALE_DIR, directory)
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("LANGUAGE", "zz")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success()
+                && stdout.lines().any(|line| line == "running 1 test")
+                && stdout
+                    .lines()
+                    .any(|line| line.starts_with("test result: ok. 1 passed;")),
+            "{mode}: {}\n{stdout}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+fn check_localized_ui(translated: bool) {
+    const NAME: &str = "Ada <b>& Bob</b> {name}";
+    let expected = |english, pseudo| if translated { pseudo } else { english };
+    adw::init().unwrap();
+    let application = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    application.register(gio::Cancellable::NONE).unwrap();
+    let mut data = Data::default();
+    data.prefs.indicator = false;
+    data.prefs.reference = "UTC".into();
+    data.roster.push(Member {
+        id: "ada".into(),
+        name: NAME.into(),
+        squad: "Design".into(),
+        city: String::new(),
+        tz: "UTC".into(),
+        email: None,
+        is_self: true,
+        hours: Hours::default(),
+    });
+    let app = App::with_data(
+        application,
+        Ok(Loaded {
+            data,
+            warning: None,
+            first_launch: false,
+        }),
+    )
+    .unwrap();
+    let window = &app.widgets.window;
+    assert_eq!(
+        app.widgets.indicator_banner.button_label().as_deref(),
+        Some(expected("Quick view", "⟦Qúíćķ víéw⟧"))
+    );
+    let off_hours = expected("Off-Hours", "⟦Óff-Hóúŕś⟧");
+    assert_off_hours_legend(window.upcast_ref(), off_hours);
+
+    window.present();
+    let quick_meeting = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| {
+            button.label().as_deref() == Some(expected("Quick meeting", "⟦Qúíćķ méétínǵ⟧"))
+        })
+        .expect("Quick meeting button with the expected translation");
+    quick_meeting.emit_clicked();
+    assert!(wait_until(Duration::from_secs(5), || window
+        .visible_dialog()
+        .is_some()));
+    let dialog = window.visible_dialog().unwrap();
+    assert_eq!(dialog.title(), expected("Quick Meeting", "⟦Qúíćķ Méétínǵ⟧"));
+    let content = dialog.child().unwrap();
+    assert_off_hours_legend(&content, off_hours);
+    let widgets = descendants(&content);
+    let heading = expected("Participants (1)", "⟦Páŕtíćípántś (1)⟧");
+    assert!(
+        widgets.iter().any(|widget| widget
+            .downcast_ref::<gtk::Label>()
+            .is_some_and(|label| label.text() == heading)),
+        "missing heading {heading}"
+    );
+
+    let participant = widgets
+        .iter()
+        .filter_map(|widget| widget.downcast_ref::<adw::ActionRow>())
+        .find(|row| row.title() == NAME)
+        .expect("Quick Meeting participant row");
+    assert!(!participant.uses_markup());
+    let remove = descendants(participant.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.icon_name().as_deref() == Some("user-trash-symbolic"))
+        .expect("remove participant button");
+    let remove_tooltip = if translated {
+        format!("⟦Ŕémóvé {NAME}⟧")
+    } else {
+        format!("Remove {NAME}")
+    };
+    let markup = remove.tooltip_markup().unwrap();
+    let (_, text, _) = gtk::pango::parse_markup(&markup, '\0').unwrap();
+    assert_eq!(text, remove_tooltip);
+    dialog.force_close();
+
+    {
+        let mut state = app.state.borrow_mut();
+        state.selected.insert("ada".into());
+        state.date = "2026-03-09".parse().unwrap();
+        state.selected_start = Some("2026-03-09T09:30:00Z".parse().unwrap());
+        state.selected_slot = None;
+    }
+    refresh(&app);
+    let expected_summary = {
+        let state = app.state.borrow();
+        let meeting = selected_action_meeting(&state).expect("selected meeting to copy");
+        summary(
+            meeting,
+            &state.data.prefs.reference,
+            state.data.prefs.duration,
+        )
+    };
+    copy_summary(&app);
+    let copied = gtk::gdk::Display::default()
+        .unwrap()
+        .clipboard()
+        .content()
+        .expect("copied summary on the clipboard")
+        .value(glib::Type::STRING)
+        .unwrap()
+        .get::<String>()
+        .unwrap();
+    assert_eq!(copied, expected_summary);
+    for english in ["UTC start:", "Overall:", "Working", "Off-Hours", "Design:"] {
+        assert!(copied.contains(english), "missing {english:?} in {copied}");
+    }
+    assert!(
+        !copied.contains('⟦'),
+        "copied summary was localized: {copied}"
+    );
+
+    use easytz_engine::{MemberField, ValidationError};
+    assert_eq!(
+        crate::i18n::validation_error(&ValidationError::Blank(MemberField::Name)),
+        expected("name must not be blank", "⟦⟦námé⟧ múśt nót bé bĺánķ⟧")
+    );
+    assert_eq!(
+        crate::i18n::validation_error(&ValidationError::SameStartEnd(MemberField::CoreStart)),
+        expected(
+            "Working start and Working end must differ",
+            "⟦⟦Wóŕķínǵ śtáŕt⟧ ánd ⟦Wóŕķínǵ énd⟧ múśt dífféŕ⟧",
+        )
+    );
+    assert_eq!(
+        crate::i18n::validation_error(&ValidationError::Record {
+            index: 1,
+            error: Box::new(ValidationError::Blank(MemberField::Name)),
+        }),
+        expected(
+            "Roster record 2: name must not be blank",
+            "⟦Ŕóśtéŕ ŕéćóŕd 2: ⟦⟦námé⟧ múśt nót bé bĺánķ⟧⟧",
+        )
+    );
+    window.close();
+}
+
+fn assert_off_hours_legend(root: &gtk::Widget, expected: &str) {
+    let label = descendants(root)
+        .into_iter()
+        .find(|widget| widget.has_css_class("swatch-off"))
+        .and_then(|swatch| swatch.next_sibling())
+        .and_downcast::<gtk::Label>()
+        .expect("Off-Hours legend label");
+    assert_eq!(label.text(), expected);
+}
+
+#[test]
 #[ignore = "requires a graphical GTK session"]
 fn ranked_windows_group_selected_participants_by_timezone_and_preserve_reveal() {
     adw::init().unwrap();

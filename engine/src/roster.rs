@@ -80,18 +80,126 @@ impl Default for Hours {
     }
 }
 
-impl Member {
-    pub fn validate(&self) -> Result<(), String> {
-        validate_text("id", &self.id, true, MAX_ID_LEN)?;
-        validate_text("name", &self.name, true, MAX_NAME_LEN)?;
-        validate_text("squad", &self.squad, true, MAX_SQUAD_LEN)?;
-        validate_text("city", &self.city, false, MAX_CITY_LEN)?;
-        validate_text("tz", &self.tz, true, 64)?;
-        if let Some(email) = &self.email {
-            validate_email(email).map_err(|err| format!("email: {err}"))?;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MemberField {
+    Id,
+    Name,
+    Squad,
+    City,
+    TimeZone,
+    Email,
+    CoreStart,
+    CoreEnd,
+    StretchStart,
+    StretchEnd,
+}
+
+impl MemberField {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Id => "id",
+            Self::Name => "name",
+            Self::Squad => "squad",
+            Self::City => "city",
+            Self::TimeZone => "tz",
+            Self::Email => "email",
+            Self::CoreStart => "coreStart",
+            Self::CoreEnd => "coreEnd",
+            Self::StretchStart => "stretchStart",
+            Self::StretchEnd => "stretchEnd",
         }
-        crate::zone(&self.tz).map_err(|_| format!("Unsupported time zone {:?}", self.tz))?;
-        self.hours.validate()
+    }
+}
+
+impl fmt::Display for MemberField {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.key())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ValidationError {
+    ControlChars(MemberField),
+    Blank(MemberField),
+    TooLong {
+        field: MemberField,
+        max_chars: usize,
+    },
+    InvalidEmail,
+    UnsupportedTimeZone(String),
+    InvalidTime(String),
+    SameStartEnd(MemberField),
+    TooMany {
+        count: usize,
+        max: usize,
+    },
+    DuplicateId(String),
+    MultipleSelf,
+    At {
+        field: MemberField,
+        error: Box<ValidationError>,
+    },
+    Record {
+        index: usize,
+        error: Box<ValidationError>,
+    },
+}
+
+impl fmt::Display for ValidationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ControlChars(field) => write!(f, "{field} must not contain control characters"),
+            Self::Blank(field) => write!(f, "{field} must not be blank"),
+            Self::TooLong { field, max_chars } => {
+                write!(f, "{field} must be at most {max_chars} characters")
+            }
+            Self::InvalidEmail => f.write_str("Invalid email address"),
+            Self::UnsupportedTimeZone(value) => write!(f, "Unsupported time zone {value:?}"),
+            Self::InvalidTime(value) => {
+                write!(f, "Expected a time in HH:MM (00:00–23:59), got {value:?}")
+            }
+            Self::SameStartEnd(field) => {
+                let end = match field {
+                    MemberField::CoreStart => MemberField::CoreEnd,
+                    _ => MemberField::StretchEnd,
+                };
+                write!(f, "{field} and {end} must differ")
+            }
+            Self::TooMany { count, max } => write!(
+                f,
+                "Roster has {count} teammates, exceeding the maximum of {max}"
+            ),
+            Self::DuplicateId(id) => write!(f, "duplicate ID {id:?}"),
+            Self::MultipleSelf => f.write_str("multiple teammates marked as Self"),
+            Self::At { field, error } => write!(f, "{field}: {error}"),
+            Self::Record { index, error } => {
+                write!(f, "Roster record {}: {error}", index + 1)
+            }
+        }
+    }
+}
+
+impl std::error::Error for ValidationError {}
+
+impl Member {
+    pub fn validate_typed(&self) -> Result<(), ValidationError> {
+        validate_text(MemberField::Id, &self.id, true, MAX_ID_LEN)?;
+        validate_text(MemberField::Name, &self.name, true, MAX_NAME_LEN)?;
+        validate_text(MemberField::Squad, &self.squad, true, MAX_SQUAD_LEN)?;
+        validate_text(MemberField::City, &self.city, false, MAX_CITY_LEN)?;
+        validate_text(MemberField::TimeZone, &self.tz, true, 64)?;
+        if let Some(email) = &self.email {
+            validate_email(email).map_err(|error| ValidationError::At {
+                field: MemberField::Email,
+                error: Box::new(error),
+            })?;
+        }
+        crate::zone(&self.tz).map_err(|_| ValidationError::UnsupportedTimeZone(self.tz.clone()))?;
+        self.hours.validate_typed()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_typed().map_err(|error| error.to_string())
     }
 
     pub fn city_label(&self) -> String {
@@ -105,20 +213,32 @@ impl Member {
 }
 
 impl Hours {
-    pub fn validate(&self) -> Result<(), String> {
-        let time =
-            |field, value: &str| parse_minutes(value).map_err(|err| format!("{field}: {err}"));
-        if time("coreStart", &self.core_start)? == time("coreEnd", &self.core_end)? {
-            return Err("coreStart and coreEnd must differ".into());
+    pub fn validate_typed(&self) -> Result<(), ValidationError> {
+        let time = |field, value: &str| {
+            parse_minutes(value).map_err(|error| ValidationError::At {
+                field,
+                error: Box::new(error),
+            })
+        };
+        if time(MemberField::CoreStart, &self.core_start)?
+            == time(MemberField::CoreEnd, &self.core_end)?
+        {
+            return Err(ValidationError::SameStartEnd(MemberField::CoreStart));
         }
-        if time("stretchStart", &self.stretch_start)? == time("stretchEnd", &self.stretch_end)? {
-            return Err("stretchStart and stretchEnd must differ".into());
+        if time(MemberField::StretchStart, &self.stretch_start)?
+            == time(MemberField::StretchEnd, &self.stretch_end)?
+        {
+            return Err(ValidationError::SameStartEnd(MemberField::StretchStart));
         }
         Ok(())
     }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_typed().map_err(|error| error.to_string())
+    }
 }
 
-pub fn validate_email(email: &str) -> Result<(), String> {
+pub fn validate_email(email: &str) -> Result<(), ValidationError> {
     let valid = || {
         if email.len() > 254 || !email.is_ascii() {
             return false;
@@ -154,11 +274,11 @@ pub fn validate_email(email: &str) -> Result<(), String> {
     if valid() {
         Ok(())
     } else {
-        Err("Invalid email address".into())
+        Err(ValidationError::InvalidEmail)
     }
 }
 
-pub(crate) fn parse_minutes(input: &str) -> Result<u16, String> {
+pub(crate) fn parse_minutes(input: &str) -> Result<u16, ValidationError> {
     if let &[
         a @ b'0'..=b'9',
         b @ b'0'..=b'9',
@@ -173,55 +293,57 @@ pub(crate) fn parse_minutes(input: &str) -> Result<u16, String> {
             return Ok(u16::from(hours) * 60 + u16::from(minutes));
         }
     }
-    Err(format!(
-        "Expected a time in HH:MM (00:00–23:59), got {input:?}"
-    ))
+    Err(ValidationError::InvalidTime(input.to_owned()))
 }
 
-fn validate_text(field: &str, value: &str, required: bool, max_chars: usize) -> Result<(), String> {
+fn validate_text(
+    field: MemberField,
+    value: &str,
+    required: bool,
+    max_chars: usize,
+) -> Result<(), ValidationError> {
     if value.chars().any(char::is_control) {
-        return Err(format!("{field} must not contain control characters"));
+        return Err(ValidationError::ControlChars(field));
     }
     if required && value.trim().is_empty() {
-        return Err(format!("{field} must not be blank"));
+        return Err(ValidationError::Blank(field));
     }
     if value.chars().take(max_chars + 1).count() > max_chars {
-        return Err(format!("{field} must be at most {max_chars} characters"));
+        return Err(ValidationError::TooLong { field, max_chars });
     }
     Ok(())
 }
 
-pub fn validate_roster(members: &[Member]) -> Result<(), String> {
+pub fn validate_roster_typed(members: &[Member]) -> Result<(), ValidationError> {
     if members.len() > MAX_ROSTER_MEMBERS {
-        return Err(format!(
-            "Roster has {} teammates, exceeding the maximum of {MAX_ROSTER_MEMBERS}",
-            members.len()
-        ));
+        return Err(ValidationError::TooMany {
+            count: members.len(),
+            max: MAX_ROSTER_MEMBERS,
+        });
     }
     let mut ids = HashSet::with_capacity(members.len());
     let mut saw_self = false;
     for (index, member) in members.iter().enumerate() {
-        member
-            .validate()
-            .map_err(|err| format!("Roster record {}: {err}", index + 1))?;
+        let record = |error| ValidationError::Record {
+            index,
+            error: Box::new(error),
+        };
+        member.validate_typed().map_err(record)?;
         if !ids.insert(member.id.as_str()) {
-            return Err(format!(
-                "Roster record {}: duplicate ID {:?}",
-                index + 1,
-                member.id
-            ));
+            return Err(record(ValidationError::DuplicateId(member.id.clone())));
         }
         if member.is_self {
             if saw_self {
-                return Err(format!(
-                    "Roster record {}: multiple teammates marked as Self",
-                    index + 1
-                ));
+                return Err(record(ValidationError::MultipleSelf));
             }
             saw_self = true;
         }
     }
     Ok(())
+}
+
+pub fn validate_roster(members: &[Member]) -> Result<(), String> {
+    validate_roster_typed(members).map_err(|error| error.to_string())
 }
 
 #[derive(Debug)]
@@ -1142,6 +1264,79 @@ mod tests {
 
         let untrimmed_dup = member(" 1 ", "Bob");
         assert!(plan_merge(&[ada], &[untrimmed_dup]).is_err());
+    }
+
+    #[test]
+    fn typed_validation_errors_render_the_legacy_english_text() {
+        let mut blank = member("1", "   ");
+        assert_eq!(
+            blank.validate_typed().unwrap_err(),
+            ValidationError::Blank(MemberField::Name)
+        );
+        blank.name = "Ada".into();
+        blank.email = Some("not-an-email".into());
+        assert_eq!(
+            blank.validate().unwrap_err(),
+            "email: Invalid email address"
+        );
+        blank.email = None;
+        blank.tz = "Mars/Olympus".into();
+        assert_eq!(
+            blank.validate_typed().unwrap_err(),
+            ValidationError::UnsupportedTimeZone("Mars/Olympus".into())
+        );
+        blank.tz = "UTC".into();
+        blank.hours.core_start = "9am".into();
+        assert_eq!(
+            blank.validate().unwrap_err(),
+            "coreStart: Expected a time in HH:MM (00:00–23:59), got \"9am\""
+        );
+        blank.hours.core_start = "09:00".into();
+        blank.hours.core_end = "09:00".into();
+        assert_eq!(
+            blank.validate().unwrap_err(),
+            "coreStart and coreEnd must differ"
+        );
+        blank.hours = Hours::default();
+
+        let duplicate = validate_roster_typed(&[blank.clone(), blank.clone()]).unwrap_err();
+        assert_eq!(
+            duplicate,
+            ValidationError::Record {
+                index: 1,
+                error: Box::new(ValidationError::DuplicateId("1".into())),
+            }
+        );
+        assert_eq!(
+            validate_roster(&[blank.clone(), blank.clone()]).unwrap_err(),
+            "Roster record 2: duplicate ID \"1\""
+        );
+        let mut first = blank.clone();
+        first.is_self = true;
+        let mut second = blank.clone();
+        second.id = "2".into();
+        second.is_self = true;
+        assert_eq!(
+            validate_roster(&[first, second]).unwrap_err(),
+            "Roster record 2: multiple teammates marked as Self"
+        );
+        let too_many: Vec<Member> = (0..=MAX_ROSTER_MEMBERS)
+            .map(|index| member(&index.to_string(), "Ada"))
+            .collect();
+        assert_eq!(
+            validate_roster_typed(&too_many).unwrap_err(),
+            ValidationError::TooMany {
+                count: MAX_ROSTER_MEMBERS + 1,
+                max: MAX_ROSTER_MEMBERS,
+            }
+        );
+        assert_eq!(
+            validate_roster(&too_many).unwrap_err(),
+            format!(
+                "Roster has {} teammates, exceeding the maximum of {MAX_ROSTER_MEMBERS}",
+                MAX_ROSTER_MEMBERS + 1
+            )
+        );
     }
 
     #[test]

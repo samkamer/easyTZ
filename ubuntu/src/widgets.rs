@@ -1,6 +1,8 @@
 use adw::prelude::*;
 use gtk::pango;
 
+use crate::i18n::{gettext, interpolate};
+
 pub(crate) fn plain_action_row() -> adw::ActionRow {
     let row = adw::ActionRow::new();
     row.set_use_markup(false);
@@ -146,7 +148,14 @@ pub(crate) fn update_squad_label(
     count: usize,
     total: usize,
 ) {
-    let text = format!("{squad} · {count}/{total}");
+    let text = interpolate(
+        &gettext("{squad} · {count}/{total}"),
+        &[
+            ("squad", squad),
+            ("count", &count.to_string()),
+            ("total", &total.to_string()),
+        ],
+    );
     check
         .child()
         .and_downcast::<gtk::Label>()

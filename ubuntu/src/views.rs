@@ -12,11 +12,11 @@ use gtk::pango;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use crate::OFFSET_TOOLTIP;
 use crate::actions::{
     analysis_recovery, can_step_date, choose_date, copy_summary, empty_analysis_text, open_roster,
     recovery_button, schedule_meeting, select_slot, set_organizer,
 };
+use crate::i18n::{gettext, interpolate, ngettext};
 use crate::state::{
     APP_LOGO_SVG, App, Planner, fold_start_label, format_meeting_date, persist, refresh,
     score_text, selected_action_meeting, selected_impact_meeting, squad_selection, upgrade,
@@ -27,6 +27,10 @@ use crate::widgets::{
 };
 
 const RANKED_TZ_PREVIEW_LIMIT: usize = 3;
+
+fn offset_tooltip() -> String {
+    gettext("Offset is the time difference from the selected reference time zone.")
+}
 
 pub(crate) fn render(app: &Rc<App>) {
     let was_updating = app.updating.replace(true);
@@ -44,11 +48,30 @@ pub(crate) fn render(app: &Rc<App>) {
         .iter()
         .map(|member| &member.squad)
         .collect();
-    let subtitle = format!(
-        "Easy Timezone Sync for Global Teams · {} teammates across {} time zones & {} squads",
-        state.data.roster.len(),
-        zones.len(),
-        squads.len()
+    let total = state.data.roster.len();
+    let teammates = interpolate(
+        &ngettext("{count} teammate", "{count} teammates", total as u32),
+        &[("count", &total.to_string())],
+    );
+    let zones = interpolate(
+        &ngettext(
+            "{count} time zone",
+            "{count} time zones",
+            zones.len() as u32,
+        ),
+        &[("count", &zones.len().to_string())],
+    );
+    let squads = interpolate(
+        &ngettext("{count} squad", "{count} squads", squads.len() as u32),
+        &[("count", &squads.len().to_string())],
+    );
+    let subtitle = interpolate(
+        &gettext("Easy Timezone Sync for Global Teams · {teammates} across {zones} & {squads}"),
+        &[
+            ("teammates", &teammates),
+            ("zones", &zones),
+            ("squads", &squads),
+        ],
     );
     app.widgets.brand_subtitle.set_text(&subtitle);
     app.widgets.brand_subtitle.set_tooltip_text(Some(&subtitle));
@@ -96,28 +119,41 @@ pub(crate) fn render(app: &Rc<App>) {
     app.widgets
         .empty_host
         .set_visible(state.data.roster.is_empty());
-    app.widgets.selection_label.set_text(&format!(
-        "{} of {} teammates selected · selected-only scoring",
-        state.selected.len(),
-        state.data.roster.len()
+    app.widgets.selection_label.set_text(&interpolate(
+        &ngettext(
+            "{selected} of {total} teammate selected · selected-only scoring",
+            "{selected} of {total} teammates selected · selected-only scoring",
+            total as u32,
+        ),
+        &[
+            ("selected", &state.selected.len().to_string()),
+            ("total", &total.to_string()),
+        ],
     ));
+    app.widgets.banner.set_use_markup(false);
     if state.storage_error.is_some() {
+        app.widgets.banner.set_title(&gettext(
+            "Saved data is unavailable. Changes are session-only.",
+        ));
         app.widgets
             .banner
-            .set_title("Saved data is unavailable. Changes are session-only.");
-        app.widgets.banner.set_button_label(Some("Details"));
+            .set_button_label(Some(&gettext("Details")));
         app.widgets.banner.set_revealed(true);
     } else if state.save_error.is_some() {
+        app.widgets.banner.set_title(&gettext(
+            "Could not confirm saving. Changes are available in this session.",
+        ));
         app.widgets
             .banner
-            .set_title("Could not confirm saving. Changes are available in this session.");
-        app.widgets.banner.set_button_label(Some("Details"));
+            .set_button_label(Some(&gettext("Details")));
         app.widgets.banner.set_revealed(true);
     } else if state.startup_warning.is_some() {
         app.widgets
             .banner
-            .set_title("Saved reference zone is unsupported. Using UTC.");
-        app.widgets.banner.set_button_label(Some("Choose zone"));
+            .set_title(&gettext("Saved reference zone is unsupported. Using UTC."));
+        app.widgets
+            .banner
+            .set_button_label(Some(&gettext("Choose zone")));
         app.widgets.banner.set_revealed(true);
     } else {
         app.widgets.banner.set_revealed(false);
@@ -126,17 +162,18 @@ pub(crate) fn render(app: &Rc<App>) {
     if state.data.roster.is_empty() {
         let empty = adw::StatusPage::new();
         empty.add_css_class("compact");
-        empty.set_title("Start with your squad");
-        empty.set_description(Some(
+        empty.set_title(&gettext("Start with your squad"));
+        let description = gettext(
             "Easy Timezone Sync for Global Teams\n\nAdd or import teammates. A fictional demo roster is available only by explicit opt-in in the Roster dialog.",
-        ));
+        );
+        empty.set_description(Some(&glib::markup_escape_text(&description)));
         let welcome = vertical_box(12);
         if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_static(APP_LOGO_SVG)) {
             let logo = gtk::Image::from_paintable(Some(&texture));
             logo.set_pixel_size(64);
             welcome.append(&logo);
         }
-        let button = gtk::Button::with_label("Open Roster");
+        let button = gtk::Button::with_label(&gettext("Open Roster"));
         button.set_halign(gtk::Align::Center);
         button.add_css_class("suggested-action");
         let weak = Rc::downgrade(app);
@@ -183,8 +220,9 @@ pub(crate) fn render(app: &Rc<App>) {
             let partial = count > 0 && count < ids.len();
             check.set_inconsistent(partial);
             check.set_active(count == ids.len());
-            check.set_tooltip_text(Some(&format!(
-                "Select or deselect the {squad} squad. Selecting a squad includes Self; when everyone is selected, choose a squad to focus on it and Self."
+            check.set_tooltip_text(Some(&interpolate(
+                &gettext("Select or deselect the {squad} squad. Selecting a squad includes Self; when everyone is selected, choose a squad to focus on it and Self."),
+                &[("squad", &squad)],
             )));
             let weak = Rc::downgrade(app);
             let squad_name = squad.clone();
@@ -232,14 +270,23 @@ fn render_timeline(app: &Rc<App>, state: &Planner) {
                 .iter()
                 .map(|slot| {
                     if let Some(meeting) = &slot.meeting {
-                        let prefix = if slot.is_now { "NOW · " } else { "" };
-                        format!(
-                            "{prefix}{} · {}",
-                            slot.label,
-                            score_text(meeting.totals.score())
+                        let template = if slot.is_now {
+                            gettext("NOW · {label} · {score}")
+                        } else {
+                            gettext("{label} · {score}")
+                        };
+                        interpolate(
+                            &template,
+                            &[
+                                ("label", &slot.label),
+                                ("score", &score_text(meeting.totals.score())),
+                            ],
                         )
                     } else {
-                        format!("{} · unavailable (DST gap)", slot.label)
+                        interpolate(
+                            &gettext("{label} · unavailable (DST gap)"),
+                            &[("label", &slot.label)],
+                        )
                     }
                 })
                 .collect()
@@ -278,10 +325,15 @@ fn render_timeline(app: &Rc<App>, state: &Planner) {
         app.widgets.timeline_note.set_text(&message);
         app.widgets
             .timeline_actions
-            .append(&recovery_button(app, label, action));
+            .append(&recovery_button(app, &label, action));
     } else {
-        app.widgets.timeline_note.set_text(&format!(
-            "Click or drag across the heatmap, or step through {count} slots. DST gaps are unavailable; repeated fold starts are separate and include offsets."
+        app.widgets.timeline_note.set_text(&interpolate(
+            &ngettext(
+                "Click or drag across the heatmap, or step through {count} slot. DST gaps are unavailable; repeated fold starts are separate and include offsets.",
+                "Click or drag across the heatmap, or step through {count} slots. DST gaps are unavailable; repeated fold starts are separate and include offsets.",
+                count as u32,
+            ),
+            &[("count", &count.to_string())],
         ));
     }
     app.widgets
@@ -294,15 +346,24 @@ fn ranked_range_label(
     slot: &easytz_engine::Slot,
     meeting: &easytz_engine::Meeting,
 ) -> String {
-    let (mut range, _) = hero_time_range(reference, meeting.start, meeting.end);
+    let (range, _) = hero_time_range(reference, meeting.start, meeting.end);
     let start_offset = easytz_engine::offset_text(reference, meeting.start);
     let end_offset = easytz_engine::offset_text(reference, meeting.end);
-    if start_offset != end_offset {
-        range.push_str(&format!(" ({start_offset} → {end_offset})"));
+    let template = if start_offset != end_offset {
+        gettext("{range} ({start_offset} → {end_offset})")
     } else if slot.label.contains(' ') {
-        range.push_str(&format!(" ({start_offset})"));
-    }
-    range
+        gettext("{range} ({start_offset})")
+    } else {
+        return range;
+    };
+    interpolate(
+        &template,
+        &[
+            ("range", &range),
+            ("start_offset", &start_offset),
+            ("end_offset", &end_offset),
+        ],
+    )
 }
 
 pub(crate) fn current_selection_title(
@@ -314,29 +375,39 @@ pub(crate) fn current_selection_title(
     is_past: bool,
 ) -> String {
     let tag = if historical {
-        Some("Historical".to_owned())
+        Some(gettext("Historical"))
     } else if is_now {
-        Some("Now".to_owned())
+        Some(gettext("Now"))
     } else if is_past {
-        Some("Elapsed".to_owned())
+        Some(gettext("Elapsed"))
     } else {
-        rank.map(|position| format!("#{position}"))
+        rank.map(|position| interpolate(&gettext("#{rank}"), &[("rank", &position.to_string())]))
     };
-    match tag {
-        Some(tag) => format!("Selected ({tag}) · {range} · {score}"),
-        None => format!("Selected · {range} · {score}"),
+    if let Some(tag) = tag {
+        interpolate(
+            &gettext("Selected ({tag}) · {range} · {score}"),
+            &[("tag", &tag), ("range", range), ("score", score)],
+        )
+    } else {
+        interpolate(
+            &gettext("Selected · {range} · {score}"),
+            &[("range", range), ("score", score)],
+        )
     }
 }
 
 fn render_ranked(app: &Rc<App>, state: &Planner) {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Current vs Top 5 Windows");
+    group.set_title(&glib::markup_escape_text(&gettext(
+        "Current vs Top 5 Windows",
+    )));
     if let Some(analysis) = &state.analysis {
-        group.set_description(Some(if analysis.historical {
-            "Current selection and historical results · not upcoming recommendations"
+        let description = if analysis.historical {
+            gettext("Current selection and historical results · not upcoming recommendations")
         } else {
-            "Compare your current selection against the top recommendations."
-        }));
+            gettext("Compare your current selection against the top recommendations.")
+        };
+        group.set_description(Some(&glib::markup_escape_text(&description)));
         let ranked_top5: Vec<usize> = analysis.ranked.iter().copied().take(5).collect();
         match state.selected_slot.and_then(|slot_index| {
             analysis
@@ -379,34 +450,37 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
                 } else {
                     let row = plain_action_row();
                     row.add_css_class("current-selection-row");
-                    row.set_title(&format!("Selected · {} · Unavailable", slot.label));
-                    row.set_subtitle(
+                    row.set_title(&interpolate(
+                        &gettext("Selected · {label} · Unavailable"),
+                        &[("label", &slot.label)],
+                    ));
+                    row.set_subtitle(&gettext(
                         "Unavailable (DST gap) · cannot be scheduled. Choose another start time.",
-                    );
+                    ));
                     group.add(&row);
                 }
             }
             None => {
                 let row = plain_action_row();
                 row.add_css_class("current-selection-row");
-                row.set_title("No window selected");
-                row.set_subtitle(if state.date_step_wall_clock.is_some() {
-                    "The previous start time is unavailable in a DST gap. Choose another start time."
+                row.set_title(&gettext("No window selected"));
+                row.set_subtitle(&if state.date_step_wall_clock.is_some() {
+                    gettext("The previous start time is unavailable in a DST gap. Choose another start time.")
                 } else {
-                    "Choose a start time on the heatmap, timeline, or below."
+                    gettext("Choose a start time on the heatmap, timeline, or below.")
                 });
                 group.add(&row);
             }
         }
         if ranked_top5.is_empty() {
             let row = plain_action_row();
-            row.set_title("No eligible windows");
-            row.set_subtitle(if analysis.historical {
-                "This historical date has no rankable starts."
+            row.set_title(&gettext("No eligible windows"));
+            row.set_subtitle(&if analysis.historical {
+                gettext("This historical date has no rankable starts.")
             } else {
-                "No upcoming valid starts remain on this date. Try another date or inspect the timeline."
+                gettext("No upcoming valid starts remain on this date. Try another date or inspect the timeline.")
             });
-            row.add_suffix(&recovery_button(app, "Choose date", choose_date));
+            row.add_suffix(&recovery_button(app, &gettext("Choose date"), choose_date));
             group.add(&row);
         }
         for (position, slot_index) in ranked_top5.into_iter().enumerate() {
@@ -418,17 +492,24 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
             };
             let row = plain_expander_row();
             let range = ranked_range_label(&state.reference, slot, meeting);
-            let title = format!(
-                "#{} · {range} · {}",
-                position + 1,
-                score_text(meeting.totals.score())
+            let title = interpolate(
+                &gettext("#{rank} · {range} · {score}"),
+                &[
+                    ("rank", &(position + 1).to_string()),
+                    ("range", &range),
+                    ("score", &score_text(meeting.totals.score())),
+                ],
             );
             let selected = state.selected_slot == Some(slot_index);
             row.set_title(&title);
+            let totals = totals_text(&meeting.totals);
             row.set_subtitle(&if selected {
-                format!("Current selection · {}", totals_text(&meeting.totals))
+                interpolate(
+                    &gettext("Current selection · {totals}"),
+                    &[("totals", &totals)],
+                )
             } else {
-                totals_text(&meeting.totals)
+                totals
             });
             if selected {
                 row.add_css_class("ranked-current-match");
@@ -455,16 +536,18 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
             let select = gtk::CheckButton::new();
             select.set_valign(gtk::Align::Center);
             select.set_active(selected);
-            select.set_tooltip_text(Some(if selected {
-                "Current selection"
+            select.set_tooltip_text(Some(&if selected {
+                gettext("Current selection")
             } else {
-                "Select meeting window"
+                gettext("Select meeting window")
             }));
-            select.update_property(&[gtk::accessible::Property::Label(&if selected {
-                format!("Current selection: {title}")
+            let a11y_template = if selected {
+                gettext("Current selection: {title}")
             } else {
-                format!("Select meeting window {title}")
-            })]);
+                gettext("Select meeting window {title}")
+            };
+            let a11y_label = interpolate(&a11y_template, &[("title", &title)]);
+            select.update_property(&[gtk::accessible::Property::Label(&a11y_label)]);
             let weak = Rc::downgrade(app);
             select.connect_toggled(move |check| {
                 if !selected && check.is_active() {
@@ -480,8 +563,8 @@ fn render_ranked(app: &Rc<App>, state: &Planner) {
     } else {
         let row = plain_action_row();
         row.add_css_class("current-selection-row");
-        row.set_title("No window selected");
-        row.set_subtitle(empty_analysis_text(state));
+        row.set_title(&gettext("No window selected"));
+        row.set_subtitle(&empty_analysis_text(state));
         group.add(&row);
     }
     app.widgets.ranked_host.append(&group);
@@ -511,31 +594,44 @@ pub(crate) fn compact_name(display_name: &str) -> String {
     }
 }
 
+fn tier_label(tier: Tier) -> String {
+    match tier {
+        Tier::Core => gettext("Working"),
+        Tier::Stretch => gettext("Stretch"),
+        Tier::Off => gettext("Off-Hours"),
+    }
+}
+
 pub(crate) fn participant_badge_label(participant: &TimeZoneParticipant) -> String {
-    let tier = match participant.tier {
-        Tier::Core => "Working",
-        Tier::Stretch => "Stretch",
-        Tier::Off => "Off-Hours",
-    };
-    let close = if participant.weekend {
-        " · Weekend"
+    let template = if participant.weekend {
+        gettext("{name} · {tier} · Weekend")
     } else {
-        ""
+        gettext("{name} · {tier}")
     };
-    format!(
-        "{} · {tier}{close}",
-        compact_name(&participant.display_name)
+    interpolate(
+        &template,
+        &[
+            ("name", &compact_name(&participant.display_name)),
+            ("tier", &tier_label(participant.tier)),
+        ],
     )
 }
 
 fn participant_a11y_label(participant: &TimeZoneParticipant) -> String {
     let tier = match participant.tier {
-        Tier::Core => "working",
-        Tier::Stretch => "stretch",
-        Tier::Off => "off-hours",
+        Tier::Core => gettext("working"),
+        Tier::Stretch => gettext("stretch"),
+        Tier::Off => gettext("off-hours"),
     };
-    let close = if participant.weekend { ", weekend" } else { "" };
-    format!("{}, {tier}{close}", participant.display_name)
+    let template = if participant.weekend {
+        gettext("{name}, {tier}, weekend")
+    } else {
+        gettext("{name}, {tier}")
+    };
+    interpolate(
+        &template,
+        &[("name", &participant.display_name), ("tier", &tier)],
+    )
 }
 
 fn repopulate_participant_flow(
@@ -563,11 +659,39 @@ fn repopulate_participant_flow(
             pill.remove_css_class("tier-off");
             pill.add_css_class("tier-wknd");
         }
-        pill.update_property(&[gtk::accessible::Property::Label(&participant_a11y_label(
-            participant,
-        ))]);
-        pill.set_tooltip_text(Some(&participant_a11y_label(participant)));
+        let accessible_label = participant_a11y_label(participant);
+        pill.update_property(&[gtk::accessible::Property::Label(&accessible_label)]);
+        pill.set_tooltip_text(Some(&accessible_label));
         flow.insert(&pill, -1);
+    }
+}
+
+fn participant_toggle_label(total: usize, revealed: bool) -> String {
+    if revealed {
+        gettext("Show fewer")
+    } else {
+        interpolate(
+            &ngettext("Show all {total}", "Show all {total}", total as u32),
+            &[("total", &total.to_string())],
+        )
+    }
+}
+
+fn participant_toggle_a11y_label(zone: &str, total: usize, revealed: bool) -> String {
+    if revealed {
+        interpolate(
+            &gettext("Show fewer participants in {zone}"),
+            &[("zone", zone)],
+        )
+    } else {
+        interpolate(
+            &ngettext(
+                "Show {total} participant in {zone}",
+                "Show all {total} participants in {zone}",
+                total as u32,
+            ),
+            &[("total", &total.to_string()), ("zone", zone)],
+        )
     }
 }
 
@@ -581,11 +705,10 @@ fn append_ranked_timezone_rows(
     for group in groups {
         let total = group.participants.len();
         let zone_display = group.tz.replace('_', " ");
-        let count_text = if total == 1 {
-            "1 person".to_owned()
-        } else {
-            format!("{total} people")
-        };
+        let count_text = interpolate(
+            &ngettext("{total} person", "{total} people", total as u32),
+            &[("total", &total.to_string())],
+        );
 
         let zone_label = wrapping_label(&zone_display);
         zone_label.set_hexpand(true);
@@ -634,20 +757,12 @@ fn append_ranked_timezone_rows(
         body.append(&participants_flow);
 
         if total > RANKED_TZ_PREVIEW_LIMIT {
-            let toggle = gtk::Button::with_label(&if revealed {
-                "Show fewer".to_owned()
-            } else {
-                format!("Show all {total}")
-            });
+            let toggle = gtk::Button::with_label(&participant_toggle_label(total, revealed));
             toggle.add_css_class("flat");
             toggle.add_css_class("ranked-tz-toggle");
             toggle.set_halign(gtk::Align::Start);
             toggle.set_can_shrink(true);
-            let a11y_label = if revealed {
-                format!("Show fewer participants in {zone_display}")
-            } else {
-                format!("Show all {total} participants in {zone_display}")
-            };
+            let a11y_label = participant_toggle_a11y_label(&zone_display, total, revealed);
             toggle.update_property(&[gtk::accessible::Property::Label(&a11y_label)]);
             toggle.update_state(&[gtk::accessible::State::Expanded(Some(revealed))]);
             toggle.update_relation(&[gtk::accessible::Relation::Controls(&[
@@ -678,26 +793,33 @@ fn append_ranked_timezone_rows(
                     RANKED_TZ_PREVIEW_LIMIT,
                     next_revealed,
                 );
-                button.set_label(&if next_revealed {
-                    "Show fewer".to_owned()
-                } else {
-                    format!("Show all {total}")
-                });
-                let next_a11y = if next_revealed {
-                    format!("Show fewer participants in {zone_display_cb}")
-                } else {
-                    format!("Show all {total} participants in {zone_display_cb}")
-                };
+                button.set_label(&participant_toggle_label(total, next_revealed));
+                let next_a11y =
+                    participant_toggle_a11y_label(&zone_display_cb, total, next_revealed);
                 button.update_property(&[gtk::accessible::Property::Label(&next_a11y)]);
                 button.update_state(&[gtk::accessible::State::Expanded(Some(next_revealed))]);
+                let announcement = if next_revealed {
+                    ngettext(
+                        "Showing {total} participant in {zone}",
+                        "Showing all {total} participants in {zone}",
+                        total as u32,
+                    )
+                } else {
+                    ngettext(
+                        "Showing {limit} of {total} participant in {zone}",
+                        "Showing {limit} of {total} participants in {zone}",
+                        total as u32,
+                    )
+                };
                 participants_flow_cb.announce(
-                    &if next_revealed {
-                        format!("Showing all {total} participants in {zone_display_cb}")
-                    } else {
-                        format!(
-                            "Showing {RANKED_TZ_PREVIEW_LIMIT} of {total} participants in {zone_display_cb}"
-                        )
-                    },
+                    &interpolate(
+                        &announcement,
+                        &[
+                            ("limit", &RANKED_TZ_PREVIEW_LIMIT.to_string()),
+                            ("total", &total.to_string()),
+                            ("zone", &zone_display_cb),
+                        ],
+                    ),
                     gtk::AccessibleAnnouncementPriority::Medium,
                 );
             });
@@ -715,27 +837,32 @@ fn append_ranked_timezone_rows(
 
 fn render_tz_overview(app: &Rc<App>, state: &Planner) {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Teammates’ time");
+    group.set_title(&glib::markup_escape_text(&gettext("Teammates’ time")));
     if state.data.roster.is_empty() {
-        group.set_description(Some("Local start time for each teammate in your roster."));
+        group.set_description(Some(&glib::markup_escape_text(&gettext(
+            "Local start time for each teammate in your roster.",
+        ))));
         let row = plain_action_row();
         row.set_activatable(false);
-        row.set_title("No teammates in roster");
-        row.set_subtitle(empty_analysis_text(state));
+        row.set_title(&gettext("No teammates in roster"));
+        row.set_subtitle(&empty_analysis_text(state));
         group.add(&row);
     } else if let Some(meeting) = selected_impact_meeting(state) {
         let ref_dt = state.reference.to_datetime(meeting.start);
         let ref_clock = format!("{:02}:{:02}", ref_dt.hour(), ref_dt.minute());
         let ref_off = offset_text(&state.reference, meeting.start);
-        group.set_description(Some(&format!(
-            "Local time at {ref_clock} ({ref_off}) across your roster."
-        )));
+        group.set_description(Some(&glib::markup_escape_text(&interpolate(
+            &gettext("Local time at {time} ({offset}) across your roster."),
+            &[("time", &ref_clock), ("offset", &ref_off)],
+        ))));
         let entries = teammate_times_at(meeting.start, &state.reference, &state.data.roster);
         if entries.is_empty() {
             let row = plain_action_row();
             row.set_activatable(false);
-            row.set_title("No valid time zones in roster");
-            row.set_subtitle("Check your teammates’ time zones in Manage Roster.");
+            row.set_title(&gettext("No valid time zones in roster"));
+            row.set_subtitle(&gettext(
+                "Check your teammates’ time zones in Manage Roster.",
+            ));
             group.add(&row);
         } else {
             let list = gtk::ListBox::new();
@@ -746,12 +873,14 @@ fn render_tz_overview(app: &Rc<App>, state: &Planner) {
                 row.add_css_class("tz-overview-row");
                 row.set_activatable(false);
                 row.set_title(&entry.name);
-                row.set_tooltip_text(Some(&format!(
-                    "{} — {} ({})\n{}",
-                    entry.name,
-                    entry.tz.replace('_', " "),
-                    entry.offset_label,
-                    OFFSET_TOOLTIP
+                row.set_tooltip_text(Some(&interpolate(
+                    &gettext("{name} — {zone} ({offset})\n{offset_help}"),
+                    &[
+                        ("name", &entry.name),
+                        ("zone", &entry.tz.replace('_', " ")),
+                        ("offset", &entry.offset_label),
+                        ("offset_help", &offset_tooltip()),
+                    ],
                 )));
                 let time_box = horizontal_box(6);
                 time_box.set_valign(gtk::Align::Center);
@@ -774,26 +903,37 @@ fn render_tz_overview(app: &Rc<App>, state: &Planner) {
             group.add(&scroll);
         }
     } else {
-        group.set_description(Some("Local start time for each teammate in your roster."));
+        group.set_description(Some(&glib::markup_escape_text(&gettext(
+            "Local start time for each teammate in your roster.",
+        ))));
         let row = plain_action_row();
         row.set_activatable(false);
-        row.set_title("No start time selected");
-        row.set_subtitle(
-            if state.analysis.is_some() && state.selected_slot.is_some() {
-                "This start falls in a DST gap. Choose an available start on the timeline."
-            } else {
-                empty_analysis_text(state)
-            },
-        );
+        row.set_title(&gettext("No start time selected"));
+        if state.analysis.is_some() && state.selected_slot.is_some() {
+            row.set_subtitle(&gettext(
+                "This start falls in a DST gap. Choose an available start on the timeline.",
+            ));
+        } else {
+            row.set_subtitle(&empty_analysis_text(state));
+        }
         group.add(&row);
     }
     app.widgets.tz_overview_host.append(&group);
 }
 
+fn metric_ratio(count: usize, total: usize) -> String {
+    interpolate(
+        &gettext("{count}/{total}"),
+        &[("count", &count.to_string()), ("total", &total.to_string())],
+    )
+}
+
 fn render_summary(app: &Rc<App>, state: &Planner) {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Selected meeting");
-    group.set_description(Some("Offsets are relative to the reference time zone."));
+    group.set_title(&glib::markup_escape_text(&gettext("Selected meeting")));
+    group.set_description(Some(&glib::markup_escape_text(&gettext(
+        "Offsets are relative to the reference time zone.",
+    ))));
     let selected = state.selected_slot.and_then(|index| {
         state
             .analysis
@@ -804,17 +944,17 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
     actions.set_valign(gtk::Align::Center);
     actions.set_halign(gtk::Align::End);
     let enabled = selected_action_meeting(state).is_some();
-    let copy = gtk::Button::with_label("Copy summary");
+    let copy = gtk::Button::with_label(&gettext("Copy summary"));
     copy.set_can_shrink(true);
     copy.set_sensitive(enabled);
     let weak = Rc::downgrade(app);
     copy.connect_clicked(move |_| upgrade(&weak, copy_summary));
     actions.append(&copy);
-    let schedule = gtk::Button::with_label("Schedule meeting");
+    let schedule = gtk::Button::with_label(&gettext("Schedule meeting"));
     schedule.set_can_shrink(true);
     schedule.add_css_class("suggested-action");
     schedule.set_sensitive(enabled);
-    schedule.set_tooltip_text(Some("Review a draft to open in Google Calendar"));
+    schedule.set_tooltip_text(Some(&gettext("Review a draft to open in Google Calendar")));
     let weak = Rc::downgrade(app);
     schedule.connect_clicked(move |_| upgrade(&weak, schedule_meeting));
     actions.append(&schedule);
@@ -841,11 +981,19 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                 let ref_offset_text = if start_off == end_off {
                     start_off
                 } else {
-                    format!("{start_off} → {end_off}")
+                    interpolate(
+                        &gettext("{start_offset} → {end_offset}"),
+                        &[("start_offset", &start_off), ("end_offset", &end_off)],
+                    )
                 };
-                let reference_sub = wrapping_label(&format!(
-                    "{ref_date} · {} ({ref_offset_text})\n{utc_text}",
-                    state.data.prefs.reference.replace('_', " "),
+                let reference_sub = wrapping_label(&interpolate(
+                    &gettext("{date} · {zone} ({offset})\n{utc}"),
+                    &[
+                        ("date", &ref_date),
+                        ("zone", &state.data.prefs.reference.replace('_', " ")),
+                        ("offset", &ref_offset_text),
+                        ("utc", &utc_text),
+                    ],
                 ));
                 reference_sub.add_css_class("dim-label");
                 time_col.append(&time_big);
@@ -867,20 +1015,24 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                 metrics.set_row_spacing(8);
                 metrics.set_hexpand(true);
                 for tile in [
-                    metric_tile(&score_text(meeting.totals.score()), "Fairness", None),
                     metric_tile(
-                        &format!("{}/{total}", meeting.totals.core),
-                        "Working",
+                        &score_text(meeting.totals.score()),
+                        &gettext("Fairness"),
+                        None,
+                    ),
+                    metric_tile(
+                        &metric_ratio(meeting.totals.core, total),
+                        &gettext("Working"),
                         Some("metric-core"),
                     ),
                     metric_tile(
-                        &format!("{}/{total}", meeting.totals.stretch),
-                        "Stretch",
+                        &metric_ratio(meeting.totals.stretch, total),
+                        &gettext("Stretch"),
                         Some("metric-stretch"),
                     ),
                     metric_tile(
-                        &format!("{}/{total}", meeting.totals.off),
-                        "Off-Hours",
+                        &metric_ratio(meeting.totals.off, total),
+                        &gettext("Off-Hours"),
                         Some("metric-off"),
                     ),
                 ] {
@@ -898,9 +1050,14 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                 group.add(&hero_row);
                 if meeting.totals.weekend > 0 {
                     let wknd = plain_action_row();
-                    wknd.set_title(&format!(
-                        "{} attendee(s) impacted by local weekend",
-                        meeting.totals.weekend
+                    let weekend = meeting.totals.weekend;
+                    wknd.set_title(&interpolate(
+                        &ngettext(
+                            "{weekend} attendee impacted by local weekend",
+                            "{weekend} attendees impacted by local weekend",
+                            weekend as u32,
+                        ),
+                        &[("weekend", &weekend.to_string())],
                     ));
                     group.add(&wknd);
                 }
@@ -910,16 +1067,16 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
                     .is_some_and(|analysis| analysis.historical)
                 {
                     let historical = plain_action_row();
-                    historical.set_title("Historical meeting");
-                    historical.set_subtitle(
+                    historical.set_title(&gettext("Historical meeting"));
+                    historical.set_subtitle(&gettext(
                         "This start is shown for inspection, not as an upcoming recommendation.",
-                    );
+                    ));
                     group.add(&historical);
                 }
             } else {
                 let row = plain_action_row();
-                row.set_title("Unavailable start");
-                row.set_subtitle("This reference wall time does not exist because of a DST gap. Choose another half-hour start on the timeline.");
+                row.set_title(&gettext("Unavailable start"));
+                row.set_subtitle(&gettext("This reference wall time does not exist because of a DST gap. Choose another half-hour start on the timeline."));
                 group.add(&row);
                 let action_row = adw::PreferencesRow::new();
                 action_row.set_activatable(false);
@@ -932,11 +1089,11 @@ fn render_summary(app: &Rc<App>, state: &Planner) {
         }
         None => {
             let row = plain_action_row();
-            row.set_title("No meeting selected");
+            row.set_title(&gettext("No meeting selected"));
             if state.date_step_wall_clock.is_some() && state.analysis.is_some() {
-                row.set_subtitle("The previous start time does not exist on this date because of a DST gap. Choose another start time.");
+                row.set_subtitle(&gettext("The previous start time does not exist on this date because of a DST gap. Choose another start time."));
             } else {
-                row.set_subtitle(empty_analysis_text(state));
+                row.set_subtitle(&empty_analysis_text(state));
             }
             group.add(&row);
             let action_row = adw::PreferencesRow::new();
@@ -961,7 +1118,7 @@ fn person_line1_meta(member: &Member, view_mode: &str, pinned: bool) -> String {
         parts.push(city);
     }
     if member.is_self && !pinned {
-        parts.push("Self".to_owned());
+        parts.push(gettext("Self"));
     }
     parts.join(" · ")
 }
@@ -1002,7 +1159,10 @@ fn person_impact_row(
             check_ref.grab_focus();
         });
     }
-    let label = format!("Include {} in scoring", member.name);
+    let label = interpolate(
+        &gettext("Include {name} in scoring"),
+        &[("name", &member.name)],
+    );
     check.update_property(&[gtk::accessible::Property::Label(&label)]);
     check.set_tooltip_text(Some(&label));
     let weak = Rc::downgrade(app);
@@ -1077,11 +1237,11 @@ fn person_impact_row(
     outer.append(&text_col);
 
     if !pinned && !has_self && !member.is_self {
-        let action_label = format!(
-            "Mark {} as Self and use their reference time zone",
-            member.name
+        let action_label = interpolate(
+            &gettext("Mark {name} as Self and use their reference time zone"),
+            &[("name", &member.name)],
         );
-        let organizer = gtk::Button::with_label("Me");
+        let organizer = gtk::Button::with_label(&gettext("Me"));
         organizer.set_valign(gtk::Align::Center);
         organizer.add_css_class("flat");
         organizer.set_tooltip_text(Some(&action_label));
@@ -1097,7 +1257,7 @@ fn person_impact_row(
     if let Some(person) = impact {
         let badges = gtk::Box::new(gtk::Orientation::Vertical, 4);
         badges.set_valign(gtk::Align::Center);
-        let tier_pill = gtk::Label::new(Some(&person.tier.to_string()));
+        let tier_pill = gtk::Label::new(Some(&tier_label(person.tier)));
         tier_pill.add_css_class("tier-pill");
         tier_pill.add_css_class(match person.tier {
             Tier::Core => "tier-core",
@@ -1106,7 +1266,7 @@ fn person_impact_row(
         });
         badges.append(&tier_pill);
         if person.weekend {
-            let wknd_pill = gtk::Label::new(Some("Weekend"));
+            let wknd_pill = gtk::Label::new(Some(&gettext("Weekend")));
             wknd_pill.add_css_class("tier-pill");
             wknd_pill.add_css_class("tier-wknd");
             badges.append(&wknd_pill);
@@ -1117,13 +1277,16 @@ fn person_impact_row(
     let mut tooltip_parts = vec![if meta_text.is_empty() {
         member.name.clone()
     } else {
-        format!("{} · {meta_text}", member.name)
+        interpolate(
+            &gettext("{name} · {metadata}"),
+            &[("name", &member.name), ("metadata", &meta_text)],
+        )
     }];
     if !line2_text.is_empty() {
         tooltip_parts.push(line2_text.clone());
     }
     if impact.is_some() {
-        tooltip_parts.push(OFFSET_TOOLTIP.to_owned());
+        tooltip_parts.push(offset_tooltip());
     }
     let full_tooltip = tooltip_parts.join("\n");
     row.set_tooltip_text(Some(&full_tooltip));
@@ -1179,9 +1342,9 @@ pub(crate) fn sort_flat_members<'a>(
 
 fn render_impact(app: &Rc<App>, state: &Planner) {
     let view_mode = state.data.prefs.roster_view.as_str();
-    let title = wrapping_label("Teammate impact");
+    let title = wrapping_label(&gettext("Teammate impact"));
     title.add_css_class("heading");
-    let description = wrapping_label("Only checked teammates count toward scoring.");
+    let description = wrapping_label(&gettext("Only checked teammates count toward scoring."));
     description.add_css_class("dim-label");
     let title_col = vertical_box(6);
     title_col.set_hexpand(true);
@@ -1194,11 +1357,11 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
     segmented.add_css_class("linked");
     let mut first_toggle: Option<gtk::ToggleButton> = None;
     for (mode, label) in [
-        ("zone", "By Time Zone"),
-        ("squad", "By Squad"),
-        ("flat", "Flat List"),
+        ("zone", gettext("By Time Zone")),
+        ("squad", gettext("By Squad")),
+        ("flat", gettext("Flat List")),
     ] {
-        let btn = gtk::ToggleButton::with_label(label);
+        let btn = gtk::ToggleButton::with_label(&label);
         btn.set_can_shrink(true);
         if let Some(ref group_btn) = first_toggle {
             btn.set_group(Some(group_btn));
@@ -1226,9 +1389,9 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
 
     if view_mode == "flat" {
         let sort_dropdown = gtk::DropDown::from_strings(&[
-            "Sort: Local time",
-            "Sort: Availability tier",
-            "Sort: Name (A–Z)",
+            &gettext("Sort: Local time"),
+            &gettext("Sort: Availability tier"),
+            &gettext("Sort: Name (A–Z)"),
         ]);
         compact_dropdown(&sort_dropdown);
         sort_dropdown.set_selected(match state.data.prefs.flat_sort.as_str() {
@@ -1236,7 +1399,9 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
             "name" => 2,
             _ => 0,
         });
-        sort_dropdown.update_property(&[gtk::accessible::Property::Label("Flat list sort order")]);
+        sort_dropdown.update_property(&[gtk::accessible::Property::Label(&gettext(
+            "Flat list sort order",
+        ))]);
         let weak = Rc::downgrade(app);
         sort_dropdown.connect_selected_notify(move |dropdown| {
             upgrade(&weak, |app| {
@@ -1257,13 +1422,14 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
             });
         });
         view_bar.append(&sort_dropdown);
-        let selected_first = gtk::CheckButton::with_label("Selected first");
+        let selected_first = gtk::CheckButton::with_label(&gettext("Selected first"));
         selected_first.set_active(state.data.prefs.flat_selected_first);
-        selected_first
-            .set_tooltip_text(Some("Show selected teammates at the top of the flat list"));
-        selected_first.update_property(&[gtk::accessible::Property::Label(
+        selected_first.set_tooltip_text(Some(&gettext(
+            "Show selected teammates at the top of the flat list",
+        )));
+        selected_first.update_property(&[gtk::accessible::Property::Label(&gettext(
             "Show selected teammates first in flat list",
-        )]);
+        ))]);
         if app.focus_selected_first.take() {
             let check_ref = selected_first.clone();
             glib::idle_add_local_once(move || {
@@ -1352,9 +1518,12 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
         let header = plain_action_row();
         header.add_css_class("organizer-header");
         header.set_activatable(false);
-        header.set_title("You (Organizer)");
-        let action_label = format!("Clear Self marker for {}", member.name);
-        let unset = gtk::Button::with_label("Unset Me");
+        header.set_title(&gettext("You (Organizer)"));
+        let action_label = interpolate(
+            &gettext("Clear Self marker for {name}"),
+            &[("name", &member.name)],
+        );
+        let unset = gtk::Button::with_label(&gettext("Unset Me"));
         unset.set_valign(gtk::Align::Center);
         unset.add_css_class("flat");
         unset.set_tooltip_text(Some(&action_label));
@@ -1387,14 +1556,14 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
     if meeting.is_none() {
         let row = plain_action_row();
         row.set_activatable(false);
-        row.set_title("Meeting impact unavailable");
-        row.set_subtitle(
-            if state.analysis.is_some() && state.selected_slot.is_some() {
-                "This start falls in a DST gap. Choose an available start on the timeline."
-            } else {
-                empty_analysis_text(state)
-            },
-        );
+        row.set_title(&gettext("Meeting impact unavailable"));
+        if state.analysis.is_some() && state.selected_slot.is_some() {
+            row.set_subtitle(&gettext(
+                "This start falls in a DST gap. Choose an available start on the timeline.",
+            ));
+        } else {
+            row.set_subtitle(&empty_analysis_text(state));
+        }
         roster_list.append(&row);
     }
 
@@ -1432,17 +1601,20 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                     (tier.is_none(), tier)
                 });
                 let selected_count = people.iter().filter(|member| is_selected(member)).count();
-                let selection = format!("{selected_count}/{} selected", people.len());
+                let selection = selected_count_text(selected_count, people.len());
                 let row = impact_group_row(app, state, format!("zone:{tz}"));
                 let name = tz.replace('_', " ");
                 if let Some(first) = people.iter().find_map(|member| impact(member)) {
-                    row.set_title(&format!("{name} ({})", first.offset_label));
-                    row.set_tooltip_text(Some(OFFSET_TOOLTIP));
+                    row.set_title(&interpolate(
+                        &gettext("{zone} ({offset})"),
+                        &[("zone", &name), ("offset", &first.offset_label)],
+                    ));
+                    row.set_tooltip_text(Some(&offset_tooltip()));
                 } else {
                     row.set_title(&name);
                 }
                 if let Some(totals) = selected_totals.get(tz) {
-                    row.set_subtitle(&format!("{selection} · {}", totals_text(totals)));
+                    row.set_subtitle(&selection_with_totals(&selection, totals));
                 } else {
                     row.set_subtitle(&selection);
                 }
@@ -1477,11 +1649,14 @@ fn render_impact(app: &Rc<App>, state: &Planner) {
                             .map_or(usize::MAX, |(order, _)| *order)
                     });
                     let selected_count = people.iter().filter(|member| is_selected(member)).count();
-                    let selection = format!("{selected_count}/{} selected", people.len());
+                    let selection = selected_count_text(selected_count, people.len());
                     let row = impact_group_row(app, state, format!("squad:{name}"));
                     if let Some(totals) = totals {
-                        row.set_title(&format!("{name} · {}", score_text(totals.score())));
-                        row.set_subtitle(&format!("{selection} · {}", totals_text(totals)));
+                        row.set_title(&interpolate(
+                            &gettext("{name} · {score}"),
+                            &[("name", name), ("score", &score_text(totals.score()))],
+                        ));
+                        row.set_subtitle(&selection_with_totals(&selection, totals));
                     } else {
                         row.set_title(name);
                         row.set_subtitle(&selection);
@@ -1529,9 +1704,35 @@ fn roster_impact_preview(
     .ok()
 }
 
+fn selected_count_text(selected: usize, total: usize) -> String {
+    interpolate(
+        &ngettext(
+            "{selected}/{total} selected",
+            "{selected}/{total} selected",
+            selected as u32,
+        ),
+        &[
+            ("selected", &selected.to_string()),
+            ("total", &total.to_string()),
+        ],
+    )
+}
+
+fn selection_with_totals(selection: &str, totals: &easytz_engine::Totals) -> String {
+    interpolate(
+        &gettext("{selection} · {totals}"),
+        &[("selection", selection), ("totals", &totals_text(totals))],
+    )
+}
+
 fn totals_text(totals: &easytz_engine::Totals) -> String {
-    format!(
-        "Working {} · Stretch {} · Off-Hours {} · Weekend {}",
-        totals.core, totals.stretch, totals.off, totals.weekend
+    interpolate(
+        &gettext("Working {core} · Stretch {stretch} · Off-Hours {off} · Weekend {weekend}"),
+        &[
+            ("core", &totals.core.to_string()),
+            ("stretch", &totals.stretch.to_string()),
+            ("off", &totals.off.to_string()),
+            ("weekend", &totals.weekend.to_string()),
+        ],
     )
 }

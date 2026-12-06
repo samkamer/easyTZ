@@ -5,8 +5,10 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use easytz_engine::{Hours, Member, normalize_zone_name, validate_roster, zone};
+use easytz_engine::{Hours, Member, normalize_zone_name, validate_roster_typed, zone};
 use serde::{Deserialize, Serialize};
+
+use crate::i18n::{gettext, interpolate, validation_error};
 
 const APP_ID: &str = "io.github.samkamer.EasyTZ";
 const DATA_FILE: &str = "data.json";
@@ -85,7 +87,12 @@ fn data_file() -> Result<PathBuf, String> {
                 .filter(|path| path.is_absolute())
                 .map(|home| home.join(".local").join("share"))
         })
-        .ok_or_else(|| "Neither XDG_DATA_HOME nor HOME is set to an absolute path".to_owned())?;
+        .ok_or_else(|| {
+            interpolate(
+                &gettext("Neither {xdg_data_home} nor {home} is set to an absolute path"),
+                &[("xdg_data_home", "XDG_DATA_HOME"), ("home", "HOME")],
+            )
+        })?;
     Ok(base.join(APP_ID).join(DATA_FILE))
 }
 
@@ -93,20 +100,30 @@ fn read_bounded(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, String> 
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("Cannot read saved EasyTZ data: {error}")),
+        Err(error) => {
+            return Err(interpolate(
+                &gettext("Cannot read saved EasyTZ data: {error}"),
+                &[("error", &error.to_string())],
+            ));
+        }
     };
     if let Ok(meta) = file.metadata()
         && meta.is_file()
         && meta.len() > max_bytes
     {
-        return Err("Saved EasyTZ data exceeds the 25 MiB size limit".to_owned());
+        return Err(gettext("Saved EasyTZ data exceeds the 25 MiB size limit"));
     }
     let mut bytes = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("Cannot read saved EasyTZ data: {error}"))?;
+        .map_err(|error| {
+            interpolate(
+                &gettext("Cannot read saved EasyTZ data: {error}"),
+                &[("error", &error.to_string())],
+            )
+        })?;
     if bytes.len() as u64 > max_bytes {
-        return Err("Saved EasyTZ data exceeds the 25 MiB size limit".to_owned());
+        return Err(gettext("Saved EasyTZ data exceeds the 25 MiB size limit"));
     }
     Ok(Some(bytes))
 }
@@ -123,21 +140,35 @@ fn load_from_with_limit(path: &Path, max_bytes: u64) -> Result<Loaded, String> {
             first_launch: true,
         });
     };
-    let mut data: Data = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("Saved EasyTZ data is unreadable: {error}"))?;
+    let mut data: Data = serde_json::from_slice(&bytes).map_err(|error| {
+        interpolate(
+            &gettext("Saved EasyTZ data is unreadable: {error}"),
+            &[("error", &error.to_string())],
+        )
+    })?;
     data.prefs.reference = normalize_zone_name(&data.prefs.reference).to_owned();
     for member in &mut data.roster {
         member.tz = normalize_zone_name(&member.tz).to_owned();
     }
     let mut warning = None;
     if let Err(error) = zone(&data.prefs.reference) {
-        warning = Some(format!(
-            "Saved reference zone {:?} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone.",
-            data.prefs.reference
+        warning = Some(interpolate(
+            &gettext(
+                "Saved reference zone {zone} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone.",
+            ),
+            &[
+                ("zone", &format!("{:?}", data.prefs.reference)),
+                ("error", &error),
+            ],
         ));
         data.prefs.reference = "UTC".to_owned();
     }
-    validate(&data).map_err(|error| format!("Saved EasyTZ data is invalid: {error}"))?;
+    validate(&data).map_err(|error| {
+        interpolate(
+            &gettext("Saved EasyTZ data is invalid: {error}"),
+            &[("error", &error)],
+        )
+    })?;
     Ok(Loaded {
         data,
         warning,
@@ -151,14 +182,20 @@ fn save_to(data: &Data, path: &Path) -> Result<(), String> {
 
 fn save_to_with_limit(data: &Data, path: &Path, max_bytes: u64) -> Result<(), String> {
     validate(data)?;
-    let bytes = serde_json::to_vec_pretty(data)
-        .map_err(|error| format!("Cannot serialize EasyTZ data: {error}"))?;
+    let bytes = serde_json::to_vec_pretty(data).map_err(|error| {
+        interpolate(
+            &gettext("Cannot serialize EasyTZ data: {error}"),
+            &[("error", &error.to_string())],
+        )
+    })?;
     if bytes.len() as u64 > max_bytes {
-        return Err("The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates".to_owned());
+        return Err(gettext(
+            "The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates",
+        ));
     }
     let parent = path
         .parent()
-        .ok_or_else(|| "EasyTZ storage path has no parent directory".to_owned())?;
+        .ok_or_else(|| gettext("EasyTZ storage path has no parent directory"))?;
     create_private_dir(parent)?;
     let (temp_path, temp_file) = create_temp_file(parent)?;
     let result = write_and_replace(temp_file, &bytes, &temp_path, path, parent);
@@ -169,31 +206,54 @@ fn save_to_with_limit(data: &Data, path: &Path, max_bytes: u64) -> Result<(), St
 }
 
 fn validate(data: &Data) -> Result<(), String> {
-    validate_roster(&data.roster)?;
-    zone(&data.prefs.reference)
-        .map(|_| ())
-        .map_err(|error| format!("Invalid reference time zone: {error}"))?;
+    validate_roster_typed(&data.roster).map_err(|error| validation_error(&error))?;
+    zone(&data.prefs.reference).map(|_| ()).map_err(|error| {
+        interpolate(
+            &gettext("Invalid reference time zone: {error}"),
+            &[("error", &error)],
+        )
+    })?;
     if !matches!(data.prefs.duration, 30 | 60 | 90) {
-        return Err("Meeting duration must be 30, 60, or 90 minutes".to_owned());
+        return Err(gettext("Meeting duration must be 30, 60, or 90 minutes"));
     }
-    data.prefs
-        .default_hours
-        .validate()
-        .map_err(|error| format!("Invalid default hours: {error}"))?;
+    data.prefs.default_hours.validate_typed().map_err(|error| {
+        interpolate(
+            &gettext("Invalid default hours: {error}"),
+            &[("error", &validation_error(&error))],
+        )
+    })?;
     if !matches!(
         data.prefs.theme.as_str(),
         "slate" | "system" | "light" | "dark"
     ) {
-        return Err("Theme must be slate, system, light, or dark".to_owned());
+        return Err(interpolate(
+            &gettext("Theme must be {slate}, {system}, {light}, or {dark}"),
+            &[
+                ("slate", "slate"),
+                ("system", "system"),
+                ("light", "light"),
+                ("dark", "dark"),
+            ],
+        ));
     }
     if !matches!(data.prefs.roster_view.as_str(), "zone" | "squad" | "flat") {
-        return Err("Roster view must be zone, squad, or flat".to_owned());
+        return Err(interpolate(
+            &gettext("Roster view must be {zone}, {squad}, or {flat}"),
+            &[("zone", "zone"), ("squad", "squad"), ("flat", "flat")],
+        ));
     }
     if !matches!(
         data.prefs.flat_sort.as_str(),
         "local_time" | "tier" | "name"
     ) {
-        return Err("Flat sort must be local_time, tier, or name".to_owned());
+        return Err(interpolate(
+            &gettext("Flat sort must be {local_time}, {tier}, or {name}"),
+            &[
+                ("local_time", "local_time"),
+                ("tier", "tier"),
+                ("name", "name"),
+            ],
+        ));
     }
     Ok(())
 }
@@ -206,15 +266,28 @@ fn create_private_dir(path: &Path) -> Result<(), String> {
         .recursive(true)
         .mode(0o700)
         .create(path)
-        .map_err(|error| format!("Cannot create EasyTZ storage directory: {error}"))?;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-        .map_err(|error| format!("Cannot secure EasyTZ storage directory: {error}"))
+        .map_err(|error| {
+            interpolate(
+                &gettext("Cannot create EasyTZ storage directory: {error}"),
+                &[("error", &error.to_string())],
+            )
+        })?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(|error| {
+        interpolate(
+            &gettext("Cannot secure EasyTZ storage directory: {error}"),
+            &[("error", &error.to_string())],
+        )
+    })
 }
 
 #[cfg(not(unix))]
 fn create_private_dir(path: &Path) -> Result<(), String> {
-    fs::create_dir_all(path)
-        .map_err(|error| format!("Cannot create EasyTZ storage directory: {error}"))
+    fs::create_dir_all(path).map_err(|error| {
+        interpolate(
+            &gettext("Cannot create EasyTZ storage directory: {error}"),
+            &[("error", &error.to_string())],
+        )
+    })
 }
 
 fn create_temp_file(parent: &Path) -> Result<(PathBuf, File), String> {
@@ -231,10 +304,15 @@ fn create_temp_file(parent: &Path) -> Result<(PathBuf, File), String> {
         match options.open(&path) {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(format!("Cannot create temporary EasyTZ data: {error}")),
+            Err(error) => {
+                return Err(interpolate(
+                    &gettext("Cannot create temporary EasyTZ data: {error}"),
+                    &[("error", &error.to_string())],
+                ));
+            }
         }
     }
-    Err("Cannot allocate a temporary EasyTZ storage file".to_owned())
+    Err(gettext("Cannot allocate a temporary EasyTZ storage file"))
 }
 
 fn write_and_replace(
@@ -246,10 +324,19 @@ fn write_and_replace(
 ) -> Result<(), String> {
     file.write_all(bytes)
         .and_then(|_| file.sync_all())
-        .map_err(|error| format!("Cannot write EasyTZ data: {error}"))?;
+        .map_err(|error| {
+            interpolate(
+                &gettext("Cannot write EasyTZ data: {error}"),
+                &[("error", &error.to_string())],
+            )
+        })?;
     drop(file);
-    fs::rename(temp_path, destination)
-        .map_err(|error| format!("Cannot replace EasyTZ data atomically: {error}"))?;
+    fs::rename(temp_path, destination).map_err(|error| {
+        interpolate(
+            &gettext("Cannot replace EasyTZ data atomically: {error}"),
+            &[("error", &error.to_string())],
+        )
+    })?;
     if let Ok(directory) = File::open(parent) {
         let _ = directory.sync_all();
     }
