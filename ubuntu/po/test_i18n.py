@@ -56,18 +56,69 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(entries[3].msgctxt, "files")
         self.assertEqual(entries[7].msgid_plural, "Many")
 
-    def test_nonliteral_calls_and_non_code_are_ignored(self) -> None:
+    def test_declarations_and_non_code_are_ignored(self) -> None:
         entries = self.extract(
             'fn gettext(message: &str) -> String { message.to_owned() }\n'
-            'fn demo(value: &str) {\n'
-            '    gettext(value);\n'
-            '    gettext(dynamic!());\n'
-            '    let text = "gettext(\\"not a call\\")";\n'
-            '}\n'
+            'let text = "gettext(\\"not a call\\")";\n'
             '// gettext("line comment")\n'
             '/* gettext("block comment") /* gettext("nested") */ */\n'
         )
         self.assertEqual(entries, [])
+
+    def test_nonliteral_calls_report_source_location(self) -> None:
+        for call in ('gettext(value)', 'gettext(dynamic!())', 'pgettext(context, "Open")',
+                     'ngettext("One", plural, n)', 'gettext()'):
+            with self.subTest(call=call), self.assertRaisesRegex(
+                i18n.CatalogError, r"expected string literals .*ubuntu/src/test\.rs:2"
+            ):
+                self.extract(f"fn demo() {{\n    {call};\n}}")
+
+    def test_test_only_items_are_ignored(self) -> None:
+        entries = self.extract(
+            '#[cfg(test)] pub(crate) mod fixtures { fn nested() { gettext("Fixture"); } }\n'
+            '#[cfg(test)] mod external;\n'
+            '#[test] #[ignore = "not for production"] fn check() { gettext(value); }\n'
+            '#[cfg(not(test))] fn release() { gettext("Production"); }\n'
+        )
+        self.assertEqual([entry.msgid for entry in entries], ["Production"])
+        self.assertEqual(i18n.extract_source('gettext("Fixture");', "ubuntu/src/tests.rs"), [])
+
+    def test_gettext_wrapper_forwarding_is_exempt(self) -> None:
+        path = "ubuntu/src/i18n.rs"
+        self.assertEqual(i18n.extract_source('gettextrs::dgettext(DOMAIN, message);', path), [])
+        self.assertEqual(i18n.extract_source('gettextrs::dngettext(DOMAIN, singular, plural, n,);', path), [])
+        with self.assertRaises(i18n.CatalogError):
+            i18n.extract_source('gettextrs::dgettext(DOMAIN, other);', path)
+
+    def test_crate_root_string_constants_can_be_translated(self) -> None:
+        constants = i18n.crate_string_constants(
+            'pub(crate) const TOOLTIP: &str = "Tooltip";\n'
+            'mod nested { const HIDDEN: &str = "Hidden"; }\n'
+            'const ALIAS: &str = TOOLTIP;\n'
+        )
+        self.assertEqual(constants, {"TOOLTIP": "Tooltip"})
+        entries = i18n.extract_source('gettext(crate::TOOLTIP);', "ubuntu/src/test.rs", constants)
+        self.assertEqual([entry.msgid for entry in entries], ["Tooltip"])
+        with self.assertRaises(i18n.CatalogError):
+            i18n.extract_source('gettext(crate::ALIAS);', "ubuntu/src/test.rs", constants)
+
+    def test_project_extraction_keeps_tooltips_and_excludes_test_fixtures(self) -> None:
+        entries = i18n.pot_entries()
+        by_msgid = {entry.msgid: entry for entry in entries}
+        self.assertIn("Quick view", by_msgid)
+        self.assertNotIn("One teammate", by_msgid)
+        tooltip = by_msgid["Offset is the time difference from the selected reference time zone."]
+        self.assertTrue(any(ref.startswith("ubuntu/src/roster_view.rs:") for ref in tooltip.refs))
+
+    def test_nested_calls_in_other_arguments_are_extracted(self) -> None:
+        entries = self.extract('ngettext("One", "Many", count(gettext("Nested")));')
+        self.assertEqual([entry.msgid for entry in entries], ["One", "Nested"])
+
+    def test_unicode_escape_syntax_is_checked(self) -> None:
+        for escape in (r"\uX41}", r"\u{_41}", r"\u{}", r"\u{0000041}", r"\u{D800}", r"\u{110000}"):
+            with self.subTest(escape=escape), self.assertRaisesRegex(i18n.CatalogError, "Unicode"):
+                self.extract(f'gettext("{escape}");')
+        self.assertEqual(self.extract(r'gettext("\u{4_1__}");')[0].msgid, "A")
 
     def test_duplicate_references_are_merged(self) -> None:
         entries = i18n.merge_entries(
@@ -140,21 +191,54 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(i18n.CatalogError):
             i18n.validate_entry(entry, require_translation=True)
 
+    def test_nested_and_escaped_template_braces(self) -> None:
+        text = "{stray {inner}} {{literal}} {{{wrapped}}} {unfinished"
+        self.assertEqual(i18n.placeholders(text), Counter({"{inner}": 1, "{wrapped}": 1}))
+        self.assertEqual(i18n.pseudo_text(text), "⟦{śtŕáý {inner}} {{ĺítéŕáĺ}} {{{wrapped}}} {únfíníśhéd⟧")
+
+    def test_percent_prose_is_not_a_format(self) -> None:
+        text = "100% complete, 80% of files, %off, %%1$s, %1$s"
+        self.assertEqual(i18n.placeholders(text), Counter({"%1$s": 1}))
+        i18n.validate_entry(i18n.Entry(msgid="100% complete", msgstr="100 % terminé"))
+
+    def test_plural_placeholders_do_not_assume_english_plural_indices(self) -> None:
+        entry = i18n.Entry(
+            msgid="{team}: one file",
+            msgid_plural="{team}: {count} files",
+            msgstrs={0: "{count} Dateien: {team}", 1: "Eine Datei: {team}", 2: "{team}: {count} Dateien"},
+        )
+        i18n.validate_entry(entry)
+        for invalid in ("{count} Dateien", "{team}: {other} Dateien", "{team}: {count} {count} Dateien"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(i18n.CatalogError, "format placeholders"):
+                entry.msgstrs[2] = invalid
+                i18n.validate_entry(entry)
+        entry.msgstrs = {0: "{team}: one file", 1: "{team}: {count} files"}
+        i18n.validate_entry(entry, require_translation=True)
+        entry.msgstrs[1] = "{team}: files"
+        with self.assertRaisesRegex(i18n.CatalogError, "format placeholders"):
+            i18n.validate_entry(entry, require_translation=True)
+
     def test_extract_check_ignores_only_creation_time(self) -> None:
         entries = [
-            i18n.Entry(msgid="", msgstr="Project-Id-Version: EasyTZ test\n", has_msgid=True),
+            i18n.Entry(
+                msgid="",
+                msgstr="Project-Id-Version: EasyTZ test\nPOT-Creation-Time: 2000-01-01 00:00+0000\n",
+                has_msgid=True,
+            ),
             i18n.Entry(msgid="Quick meeting", refs=["ubuntu/src/app.rs:1"], has_msgid=True),
         ]
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "easytz.pot"
             with patch.object(i18n, "pot_entries", return_value=entries):
                 i18n.extract_catalog(False, output)
+                text = output.read_text(encoding="utf-8").replace("2000-01-01", "2001-02-03")
+                self.assertIn("POT-Creation-Time: 2001-02-03", text)
+                output.write_text(text, encoding="utf-8")
                 i18n.extract_catalog(True, output)
-            text = output.read_text(encoding="utf-8")
-            output.write_text(text.replace("Quick meeting", "Changed meeting"), encoding="utf-8")
-            with patch.object(i18n, "pot_entries", return_value=entries):
-                with self.assertRaises(i18n.CatalogError):
-                    i18n.extract_catalog(True, output)
+                for old, new in (("Quick meeting", "Changed meeting"), ("EasyTZ test", "EasyTZ changed")):
+                    with self.subTest(field=old), self.assertRaisesRegex(i18n.CatalogError, "stale"):
+                        output.write_text(text.replace(old, new), encoding="utf-8")
+                        i18n.extract_catalog(True, output)
 
     def test_quick_view_pseudo_value(self) -> None:
         self.assertEqual(i18n.pseudo_text("Quick view"), "⟦Qúíćķ víéw⟧")
@@ -174,7 +258,8 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(i18n.pseudo_text("Line\n"), "⟦Ĺíné⟧\n")
         self.assertEqual(i18n.pseudo_text("\nLine"), "\n⟦Ĺíné⟧")
         self.assertEqual(i18n.pseudo_text("\nLine\n"), "\n⟦Ĺíné⟧\n")
-        self.assertEqual(i18n.pseudo_text("\n"), "\n⟦⟧\n")
+        for text in ("\n", "\n\n", "\n\n\n"):
+            self.assertEqual(i18n.pseudo_text(text), text)
         self.assertEqual(i18n.pseudo_text("First\nSecond"), "⟦Fíŕśt\nŚéćónd⟧")
 
     def test_quote_escapes_po_controls_and_rejects_nul(self) -> None:
@@ -220,15 +305,61 @@ class CatalogTests(unittest.TestCase):
             self.assertTrue(i18n.is_forbidden_locale(locale), locale)
         for locale in ("en", "en_US", "fr", "sr@latin", "zza"):
             self.assertFalse(i18n.is_forbidden_locale(locale), locale)
-        for locale in ("ZZ", "QPS-Ploc"):
-            fake = subprocess.CompletedProcess(
-                args=["dpkg-deb", "--contents", "fake.deb"],
-                returncode=0,
-                stdout=f"-rw-r--r-- root/root 100 2026-01-01 00:00 ./usr/share/locale/{locale}/LC_MESSAGES/easytz.mo\n",
+
+    def test_validate_rejects_forbidden_source_locale_before_compilation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            po_dir = Path(directory)
+            for locale in ("ZZ", "QPS-Ploc", "has space"):
+                catalog = po_dir / f"{locale}.po"
+                catalog.touch()
+                with self.subTest(locale=locale), patch.object(i18n, "PO_DIR", po_dir):
+                    with self.assertRaisesRegex(i18n.CatalogError, "invalid or test-only locale"):
+                        i18n.validate_catalogs()
+                catalog.unlink()
+
+    @unittest.skipUnless(shutil.which("dpkg-deb"), "dpkg-deb is required")
+    def test_package_checks_archive_paths_and_types(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="i18n package ") as directory:
+            root = Path(directory)
+            tree = root / "tree"
+            control = tree / "DEBIAN" / "control"
+            control.parent.mkdir(parents=True)
+            control.write_text(
+                "Package: easytz-test\nVersion: 1\nArchitecture: all\n"
+                "Maintainer: EasyTZ Test\nDescription: catalog fixture\n",
+                encoding="utf-8",
             )
-            with patch.object(i18n.subprocess, "run", return_value=fake):
-                with self.assertRaisesRegex(i18n.CatalogError, "test-only locales packaged"):
-                    i18n.package_catalogs(Path("fake.deb"))
+            po_dir = root / "po"
+            po_dir.mkdir()
+            (po_dir / "fr.po").touch()
+            deb = root / "test package.deb"
+            mo = tree / "usr/share/locale/fr/LC_MESSAGES/easytz.mo"
+            mo.parent.mkdir(parents=True)
+            mo.touch()
+            (tree / "catalog link").symlink_to(mo.relative_to(tree))
+
+            def check() -> None:
+                subprocess.run(["dpkg-deb", "--build", str(tree), str(deb)], check=True, capture_output=True)
+                i18n.package_catalogs(deb)
+
+            with patch.object(i18n, "PO_DIR", po_dir):
+                check()
+                extra = tree / "usr/share/locale/extra space/LC_MESSAGES/easytz.mo"
+                extra.parent.mkdir(parents=True)
+                extra.touch()
+                with self.assertRaisesRegex(i18n.CatalogError, "package catalogs differ: .*extra space"):
+                    check()
+                extra.unlink()
+                nested = tree / "opt/extra space/share/locale/QPS-Ploc/LC_MESSAGES/easytz.mo"
+                nested.parent.mkdir(parents=True)
+                nested.symlink_to("missing target")
+                with self.assertRaisesRegex(i18n.CatalogError, "test-only locales packaged: .*QPS-Ploc"):
+                    check()
+                nested.unlink()
+                mo.unlink()
+                mo.symlink_to("missing target")
+                with self.assertRaisesRegex(i18n.CatalogError, "package catalogs must be regular files"):
+                    check()
 
     @unittest.skipUnless(shutil.which("msgfmt"), "msgfmt is required")
     def test_pseudo_catalog_compiles_outside_root(self) -> None:

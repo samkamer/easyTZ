@@ -74,20 +74,30 @@ pub(crate) fn ngettext(singular: &str, plural: &str, n: u32) -> String {
 pub(crate) fn interpolate(template: &str, values: &[(&str, &str)]) -> String {
     let mut output = String::with_capacity(template.len());
     let mut remaining = template;
-    while let Some(start) = remaining.find('{') {
+    while let Some(start) = remaining.find(['{', '}']) {
         output.push_str(&remaining[..start]);
-        let placeholder = &remaining[start + 1..];
-        let Some(end) = placeholder.find('}') else {
-            output.push_str(&remaining[start..]);
-            return output;
-        };
-        let name = &placeholder[..end];
-        if let Some((_, value)) = values.iter().find(|(key, _)| *key == name) {
-            output.push_str(value);
-        } else {
-            output.push_str(&remaining[start..start + end + 2]);
+        remaining = &remaining[start..];
+        if remaining.starts_with("{{") || remaining.starts_with("}}") {
+            output.push_str(&remaining[..1]);
+            remaining = &remaining[2..];
+            continue;
         }
-        remaining = &placeholder[end + 1..];
+        if remaining.starts_with('{') {
+            let candidate = &remaining[1..];
+            if let Some(end) = candidate.find(['{', '}']) {
+                if candidate.as_bytes()[end] == b'}' {
+                    let name = &candidate[..end];
+                    match values.iter().find(|(key, _)| *key == name) {
+                        Some((_, value)) => output.push_str(value),
+                        None => output.push_str(&remaining[..end + 2]),
+                    }
+                    remaining = &candidate[end + 1..];
+                    continue;
+                }
+            }
+        }
+        output.push_str(&remaining[..1]);
+        remaining = &remaining[1..];
     }
     output.push_str(remaining);
     output
@@ -95,16 +105,16 @@ pub(crate) fn interpolate(template: &str, values: &[(&str, &str)]) -> String {
 
 pub(crate) fn member_field_label(field: MemberField) -> String {
     match field {
-        MemberField::Id => gettext("id"),
-        MemberField::Name => gettext("name"),
-        MemberField::Squad => gettext("squad"),
-        MemberField::City => gettext("city"),
-        MemberField::TimeZone => gettext("tz"),
-        MemberField::Email => gettext("email"),
+        MemberField::Id => gettext("ID"),
+        MemberField::Name => gettext("Full name"),
+        MemberField::Squad => gettext("Squad"),
+        MemberField::City => gettext("City or label"),
+        MemberField::TimeZone => gettext("IANA time zone"),
+        MemberField::Email => gettext("Calendar email"),
         MemberField::CoreStart => gettext("Working start"),
         MemberField::CoreEnd => gettext("Working end"),
-        MemberField::StretchStart => gettext("stretchStart"),
-        MemberField::StretchEnd => gettext("stretchEnd"),
+        MemberField::StretchStart => gettext("Stretch start"),
+        MemberField::StretchEnd => gettext("Stretch end"),
     }
 }
 
@@ -134,15 +144,16 @@ pub(crate) fn validation_error(error: &ValidationError) -> String {
             &gettext("Expected a time in HH:MM (00:00–23:59), got {value}"),
             &[("value", &format!("{value:?}"))],
         ),
-        ValidationError::SameStartEnd(field) => {
-            let end = match field {
-                MemberField::CoreStart => MemberField::CoreEnd,
-                _ => MemberField::StretchEnd,
+        ValidationError::SameCoreHours | ValidationError::SameStretchHours => {
+            let (start, end) = if matches!(error, ValidationError::SameCoreHours) {
+                (MemberField::CoreStart, MemberField::CoreEnd)
+            } else {
+                (MemberField::StretchStart, MemberField::StretchEnd)
             };
             interpolate(
                 &gettext("{start} and {end} must differ"),
                 &[
-                    ("start", &member_field_label(*field)),
+                    ("start", &member_field_label(start)),
                     ("end", &member_field_label(end)),
                 ],
             )
@@ -165,7 +176,7 @@ pub(crate) fn validation_error(error: &ValidationError) -> String {
         ValidationError::Record { index, error } => interpolate(
             &gettext("Roster record {index}: {error}"),
             &[
-                ("index", &(index + 1).to_string()),
+                ("index", &(*index as u128 + 1).to_string()),
                 ("error", &validation_error(error)),
             ],
         ),
@@ -207,6 +218,10 @@ pub(crate) mod tests {
                 &[("first", "{second}"), ("second", "value")]
             ),
             "value / {second} / value"
+        );
+        assert_eq!(
+            interpolate("{{{name}}} / { {name} / {{literal}}", &[("name", "é")]),
+            "{é} / { é / {literal}"
         );
         assert_eq!(
             interpolate("{unknown} {unfinished", &[]),
@@ -450,7 +465,9 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
         for (mode, output) in outputs {
             assert!(
-                output.status.success(),
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .contains("test result: ok. 1 passed;"),
                 "{mode}:\n{}\n{}",
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
@@ -598,7 +615,9 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(directory).unwrap();
         for (locale, output) in outputs {
             assert!(
-                output.status.success(),
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .contains("test result: ok. 1 passed;"),
                 "{locale}:\n{}\n{}",
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)

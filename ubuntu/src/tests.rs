@@ -1335,10 +1335,13 @@ fn check_localized_ui(translated: bool) {
     use easytz_engine::{MemberField, ValidationError};
     assert_eq!(
         crate::i18n::validation_error(&ValidationError::Blank(MemberField::Name)),
-        expected("name must not be blank", "⟦⟦námé⟧ múśt nót bé bĺánķ⟧")
+        expected(
+            "Full name must not be blank",
+            "⟦⟦Fúĺĺ námé⟧ múśt nót bé bĺánķ⟧"
+        )
     );
     assert_eq!(
-        crate::i18n::validation_error(&ValidationError::SameStartEnd(MemberField::CoreStart)),
+        crate::i18n::validation_error(&ValidationError::SameCoreHours),
         expected(
             "Working start and Working end must differ",
             "⟦⟦Wóŕķínǵ śtáŕt⟧ ánd ⟦Wóŕķínǵ énd⟧ múśt dífféŕ⟧",
@@ -1350,8 +1353,8 @@ fn check_localized_ui(translated: bool) {
             error: Box::new(ValidationError::Blank(MemberField::Name)),
         }),
         expected(
-            "Roster record 2: name must not be blank",
-            "⟦Ŕóśtéŕ ŕéćóŕd 2: ⟦⟦námé⟧ múśt nót bé bĺánķ⟧⟧",
+            "Roster record 2: Full name must not be blank",
+            "⟦Ŕóśtéŕ ŕéćóŕd 2: ⟦⟦Fúĺĺ námé⟧ múśt nót bé bĺánķ⟧⟧",
         )
     );
     window.close();

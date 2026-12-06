@@ -32,11 +32,7 @@ use crate::state::{App, refresh};
 
 fn main() -> glib::ExitCode {
     if let Err(error) = i18n::init(std::path::Path::new("/usr/share/locale")) {
-        let message = interpolate(
-            &gettext("Unable to initialize translations: {error}"),
-            &[("error", &error.to_string())],
-        );
-        eprintln!("{message}");
+        eprintln!("Unable to initialize translations: {error}");
     }
     let application = adw::Application::builder().application_id(APP_ID).build();
     application.connect_activate(|application| {

@@ -6,11 +6,12 @@ import ast
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PO_DIR = ROOT / "ubuntu" / "po"
@@ -30,9 +31,9 @@ KEYWORDS = {
     "dcgettext": (None, 1, None),
     "dcngettext": (None, 1, 2),
 }
-PRINTF = re.compile(
-    r"%(?:\d+\$)?[-+0 #]*\d*(?:\.\d+)?(?:hh|h|ll|l|L|q|j|z|Z|t)?"
-    r"[diuoxXfFeEgGaAcspn]"
+TEMPLATE = re.compile(
+    r"\{\{|\}\}|\{[^{}]*\}|%%|%[1-9][0-9]*\$[-+0 #]*\d*(?:\.\d+)?"
+    r"(?:hh|h|ll|l|L|q|j|z|Z|t)?[diuoxXfFeEgGaAcspn]"
 )
 
 
@@ -140,13 +141,15 @@ def quoted_string(
             cursor += 3
             continue
         if char == "u":
+            if not source.startswith("{", cursor + 1):
+                raise CatalogError(f"invalid Unicode escape at line {line}")
             end = source.find("}", cursor + 2)
             if end < 0:
                 raise CatalogError(f"unterminated Unicode escape at line {line}")
-            digits = source[cursor + 2 : end].replace("_", "")
-            if not re.fullmatch(r"[0-9A-Fa-f]{1,6}", digits):
+            digits = source[cursor + 2 : end]
+            if not re.fullmatch(r"(?:[0-9A-Fa-f]_*){1,6}", digits):
                 raise CatalogError(f"invalid Unicode escape at line {line}")
-            codepoint = int(digits, 16)
+            codepoint = int(digits.replace("_", ""), 16)
             if codepoint > 0x10FFFF or 0xD800 <= codepoint <= 0xDFFF:
                 raise CatalogError(f"invalid Unicode scalar at line {line}")
             value.append(chr(codepoint))
@@ -249,7 +252,7 @@ def scan(source: str) -> list[Token]:
     return tokens
 
 
-def arguments(tokens: list[Token], opening: int) -> tuple[list[list[Token]], int] | None:
+def arguments(tokens: list[Token], opening: int) -> list[list[Token]] | None:
     stack = ["("]
     current: list[Token] = []
     result: list[list[Token]] = []
@@ -259,13 +262,14 @@ def arguments(tokens: list[Token], opening: int) -> tuple[list[list[Token]], int
         if token.kind == "punct":
             if token.value in "([{":
                 stack.append(token.value)
-            elif token.value in ")]}":
-                if not stack or stack[-1] != pairs[token.value]:
+            elif token.value in pairs:
+                if stack[-1] != pairs[token.value]:
                     return None
                 stack.pop()
                 if not stack:
-                    result.append(current)
-                    return result, index
+                    if current:
+                        result.append(current)
+                    return result
             elif token.value == "," and len(stack) == 1:
                 result.append(current)
                 current = []
@@ -274,45 +278,135 @@ def arguments(tokens: list[Token], opening: int) -> tuple[list[list[Token]], int
     return None
 
 
-def literal(argument: list[Token]) -> str | None:
+def literal(argument: list[Token], crate_strings: dict[str, str] | None = None) -> str | None:
     if len(argument) == 1 and argument[0].kind == "string":
         return argument[0].value
+    if crate_strings is not None and len(argument) == 4:
+        crate, colon1, colon2, name = argument
+        if (crate.kind, crate.value) == ("ident", "crate") and all(
+            (colon.kind, colon.value) == ("punct", ":") for colon in (colon1, colon2)
+        ) and name.kind == "ident":
+            return crate_strings.get(name.value)
     return None
 
 
-def extract_source(source: str, relative_path: str) -> list[Entry]:
+def crate_string_constants(source: str) -> dict[str, str]:
+    tokens = scan(source)
+    constants: dict[str, str] = {}
+    depth = 0
+    for index, token in enumerate(tokens):
+        if token.kind == "punct" and token.value in "([{":
+            depth += 1
+        elif token.kind == "punct" and token.value in ")]}":
+            depth -= 1
+        if depth or (token.kind, token.value) != ("ident", "const") or index + 7 >= len(tokens):
+            continue
+        name, colon, borrow, type_name, equals, initializer, semicolon = tokens[index + 1 : index + 8]
+        if name.kind == "ident" and initializer.kind == "string" and [
+            (part.kind, part.value) for part in (colon, borrow, type_name, equals, semicolon)
+        ] == [("punct", ":"), ("punct", "&"), ("ident", "str"), ("punct", "="), ("punct", ";")]:
+            constants[name.value] = initializer.value
+    return constants
+
+
+def test_item_end(tokens: list[Token], start: int) -> int | None:
+    index = start
+    while index < len(tokens):
+        token = tokens[index]
+        if token.kind == "punct" and token.value == ";":
+            return index + 1
+        if token.kind == "punct" and token.value in "([{":
+            pairs = {"(": ")", "[": "]", "{": "}"}
+            stack = [pairs[token.value]]
+            index += 1
+            while index < len(tokens) and stack:
+                part = tokens[index]
+                if part.kind == "punct":
+                    if part.value in pairs:
+                        stack.append(pairs[part.value])
+                    elif part.value == stack[-1]:
+                        stack.pop()
+                index += 1
+            if token.value == "{" and not stack:
+                return index
+        else:
+            index += 1
+    return None
+
+
+def is_wrapper_forward(tokens: list[Token], index: int, args: list[list[Token]], path: str) -> bool:
+    if path != "ubuntu/src/i18n.rs" or index < 3:
+        return False
+    expected = {
+        "dgettext": ("DOMAIN", "message"),
+        "dngettext": ("DOMAIN", "singular", "plural", "n"),
+    }.get(tokens[index].value)
+    qualifier = [(part.kind, part.value) for part in tokens[index - 3 : index]]
+    return (
+        expected is not None
+        and qualifier == [("ident", "gettextrs"), ("punct", ":"), ("punct", ":")]
+        and len(args) == len(expected)
+        and all(
+            len(arg) == 1 and (arg[0].kind, arg[0].value) == ("ident", name)
+            for arg, name in zip(args, expected)
+        )
+    )
+
+
+def extract_source(
+    source: str, relative_path: str, crate_strings: dict[str, str] | None = None
+) -> list[Entry]:
+    if relative_path == "ubuntu/src/tests.rs":
+        return []
     tokens = scan(source)
     entries: list[Entry] = []
     index = 0
     while index < len(tokens):
         token = tokens[index]
-        if token.kind != "ident" or token.value not in KEYWORDS:
+        if token.kind == "punct" and token.value == "#":
+            for attribute in (["[", "cfg", "(", "test", ")", "]"], ["[", "test", "]"]):
+                start = index + 1 + len(attribute)
+                if [part.value for part in tokens[index + 1 : start]] == attribute:
+                    end = test_item_end(tokens, start)
+                    if end is None:
+                        raise CatalogError(f"unterminated test item at {relative_path}:{token.line}")
+                    index = end
+                    break
+            else:
+                index += 1
+            continue
+        if token.kind != "ident" or token.value not in KEYWORDS or (
+            index > 0 and tokens[index - 1].kind == "ident" and tokens[index - 1].value == "fn"
+        ):
             index += 1
             continue
         opening = index + 1
-        if opening < len(tokens) and tokens[opening].value == "!":
+        if opening < len(tokens) and tokens[opening].kind == "punct" and tokens[opening].value == "!":
             opening += 1
-        if opening >= len(tokens) or tokens[opening].value != "(":
+        if opening >= len(tokens) or tokens[opening].kind != "punct" or tokens[opening].value != "(":
             index += 1
             continue
-        parsed = arguments(tokens, opening)
-        if not parsed:
+        args = arguments(tokens, opening)
+        if args is None:
             raise CatalogError(f"unterminated {token.value} call at {relative_path}:{token.line}")
-        args, end = parsed
-        context_index, msgid_index, plural_index = KEYWORDS[token.value]
-        required = [msgid_index] + ([plural_index] if plural_index is not None else [])
-        if context_index is not None:
-            required.append(context_index)
-        if max(required) >= len(args):
-            index = end + 1
+        if is_wrapper_forward(tokens, index, args, relative_path):
+            index += 1
             continue
-        msgid = literal(args[msgid_index])
-        plural = literal(args[plural_index]) if plural_index is not None else None
-        context = literal(args[context_index]) if context_index is not None else None
-        if not msgid or (plural_index is not None and plural is None) or (
+        def message_at(position: int | None) -> str | None:
+            if position is None or position >= len(args):
+                return None
+            return literal(args[position], crate_strings)
+
+        context_index, msgid_index, plural_index = KEYWORDS[token.value]
+        msgid = message_at(msgid_index)
+        plural = message_at(plural_index)
+        context = message_at(context_index)
+        if msgid is None or (plural_index is not None and plural is None) or (
             context_index is not None and context is None
         ):
-            index = end + 1
+            raise CatalogError(f"expected string literals in {token.value} call at {relative_path}:{token.line}")
+        index += 1
+        if not msgid:
             continue
         entries.append(
             Entry(
@@ -323,7 +417,6 @@ def extract_source(source: str, relative_path: str) -> list[Entry]:
                 has_msgid=True,
             )
         )
-        index = end + 1
     return entries
 
 
@@ -516,9 +609,11 @@ def pot_entries() -> list[Entry]:
         has_msgid=True,
     )
     incoming: list[Entry] = []
-    for path in sorted((ROOT / "ubuntu" / "src").glob("*.rs")):
+    source_dir = ROOT / "ubuntu" / "src"
+    crate_strings = crate_string_constants((source_dir / "main.rs").read_text(encoding="utf-8"))
+    for path in sorted(source_dir.glob("*.rs")):
         source = path.read_text(encoding="utf-8")
-        incoming.extend(extract_source(source, path.relative_to(ROOT).as_posix()))
+        incoming.extend(extract_source(source, path.relative_to(ROOT).as_posix(), crate_strings))
     return [header] + merge_entries(incoming)
 
 
@@ -572,24 +667,7 @@ def extract_catalog(check: bool, output: Path) -> None:
 
 
 def template_spans(text: str) -> list[tuple[int, int]]:
-    spans: list[tuple[int, int]] = []
-    cursor = 0
-    while cursor < len(text):
-        if text.startswith(("{{", "}}"), cursor):
-            cursor += 2
-            continue
-        if text[cursor] == "{":
-            end = text.find("}", cursor + 1)
-            if end >= 0:
-                spans.append((cursor, end + 1))
-                cursor = end + 1
-                continue
-        cursor += 1
-    for match in PRINTF.finditer(text):
-        span = match.span()
-        if not any(start < span[1] and span[0] < end for start, end in spans):
-            spans.append(span)
-    return sorted(spans)
+    return [match.span() for match in TEMPLATE.finditer(text) if match[0] not in {"{{", "}}", "%%"}]
 
 
 def placeholders(text: str) -> Counter[str]:
@@ -617,7 +695,7 @@ def pseudo_text(text: str) -> str:
         cursor = end
     pieces.append(core[cursor:].translate(ACCENTS))
     if not core and leading:
-        return leading + "⟦⟧" + leading
+        return text
     return leading + "⟦" + "".join(pieces) + "⟧" + trailing
 
 
@@ -646,13 +724,22 @@ def validate_entry(entry: Entry, require_translation: bool = False) -> None:
         )
     else:
         translations = [(entry.msgid, entry.msgstr)]
+    singular = placeholders(entry.msgid)
+    plural = placeholders(entry.msgid_plural) if entry.msgid_plural is not None else singular
+    required, allowed = singular & plural, singular | plural
     for source, translated in translations:
         if require_translation and not translated:
             raise CatalogError(f"missing pseudo-locale translation for {source!r}")
-        if translated and placeholders(source) != placeholders(translated):
+        if not translated:
+            continue
+        minimum, maximum = required, allowed
+        if require_translation:
+            minimum = maximum = placeholders(source)
+        actual = placeholders(translated)
+        if minimum - actual or actual - maximum:
             raise CatalogError(
                 f"format placeholders differ for {source!r}: "
-                f"expected {dict(placeholders(source))}, got {dict(placeholders(translated))}"
+                f"required {dict(minimum)}, allowed {dict(maximum)}, got {dict(actual)}"
             )
 
 
@@ -721,12 +808,23 @@ def pseudo_catalog(output_dir: Path, only: set[str] | None = None) -> None:
     print(f"generated test-only catalog {display_path(mo_path)}")
 
 
+def source_catalogs() -> list[Path]:
+    catalogs = sorted(PO_DIR.glob("*.po"))
+    for path in catalogs:
+        locale = path.name.removesuffix(".po")
+        if not re.fullmatch(r"[A-Za-z0-9_.@-]+", locale) or locale in {".", ".."} or is_forbidden_locale(locale):
+            raise CatalogError(f"invalid or test-only locale in {display_path(path)}")
+    return catalogs
+
+
 def validate_catalogs() -> None:
+    catalogs = source_catalogs()
     source_path = PO_DIR / f"{DOMAIN}.pot"
     pot = parse_po(source_path.read_text(encoding="utf-8"))
     source_keys = {entry.key() for entry in pot[1:]}
-    catalogs = sorted(PO_DIR.glob("*.po"))
-    msgfmt = require_msgfmt() if catalogs else None
+    if not catalogs:
+        return
+    msgfmt = require_msgfmt()
     for path in catalogs:
         entries = parse_po(path.read_text(encoding="utf-8"))
         if not entries or entries[0].msgid:
@@ -755,19 +853,35 @@ def is_forbidden_locale(locale: str) -> bool:
 
 
 def package_catalogs(deb: Path) -> None:
-    result = subprocess.run(["dpkg-deb", "--contents", str(deb)], check=True, capture_output=True, text=True)
-    actual = {
-        line.split()[-1].lstrip("./")
-        for line in result.stdout.splitlines()
-        if line.split() and line.split()[-1].endswith(f"/LC_MESSAGES/{DOMAIN}.mo")
-    }
-    shipped_pseudo = {
-        path for path in actual if len(path.split("/")) > 3 and is_forbidden_locale(path.split("/")[3])
-    }
+    actual: set[str] = set()
+    nonregular: set[str] = set()
+    shipped_pseudo: set[str] = set()
+    command = ["dpkg-deb", "--fsys-tarfile", str(deb)]
+    try:
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+            assert process.stdout is not None
+            with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
+                for member in archive:
+                    path = PurePosixPath(member.name)
+                    if path.parts[-2:] != ("LC_MESSAGES", f"{DOMAIN}.mo"):
+                        continue
+                    actual.add(str(path))
+                    if not member.isfile():
+                        nonregular.add(str(path))
+                    if is_forbidden_locale(path.parent.parent.name):
+                        shipped_pseudo.add(str(path))
+            while process.stdout.read(65536):
+                pass
+            if returncode := process.wait():
+                raise subprocess.CalledProcessError(returncode, command)
+    except tarfile.TarError as error:
+        raise CatalogError(f"invalid package archive {deb}: {error}") from error
     if shipped_pseudo:
         raise CatalogError(f"test-only locales packaged: {sorted(shipped_pseudo)}")
+    if nonregular:
+        raise CatalogError(f"package catalogs must be regular files: {sorted(nonregular)}")
     expected = {
-        f"usr/share/locale/{path.stem}/LC_MESSAGES/{DOMAIN}.mo" for path in PO_DIR.glob("*.po")
+        f"usr/share/locale/{path.stem}/LC_MESSAGES/{DOMAIN}.mo" for path in source_catalogs()
     }
     if actual != expected:
         raise CatalogError(f"package catalogs differ: expected {sorted(expected)}, got {sorted(actual)}")
