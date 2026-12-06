@@ -2277,6 +2277,181 @@ fn pseudo_quick_meeting_fits_compact_widths() {
 }
 
 #[test]
+#[ignore = "requires a graphical GTK session, msgfmt, and en_US.UTF-8"]
+fn french_gtk_workflow() {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const LOCALE_DIR: &str = "EASYTZ_TEST_FRENCH_LOCALE_DIR";
+    if let Some(directory) = std::env::var_os(LOCALE_DIR) {
+        crate::i18n::init(Path::new(&directory)).unwrap();
+        check_french_gtk_workflow();
+        return;
+    }
+
+    struct LocaleDir(PathBuf);
+    impl Drop for LocaleDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("easytz-french-{}-{nonce}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .unwrap();
+    let directory = LocaleDir(directory);
+    let messages = directory.0.join("fr/LC_MESSAGES");
+    std::fs::create_dir_all(&messages).unwrap();
+    let compiled = Command::new("msgfmt")
+        .args(["--check", "-o"])
+        .arg(messages.join("easytz.mo"))
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("po/fr.po"))
+        .output()
+        .expect("run msgfmt to compile ubuntu/po/fr.po");
+    assert!(
+        compiled.status.success(),
+        "msgfmt failed: {}\n{}",
+        compiled.status,
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "tests::french_gtk_workflow",
+            "--color=never",
+        ])
+        .env(LOCALE_DIR, &directory.0)
+        .env("XDG_DATA_HOME", directory.0.join("data"))
+        .env("LC_ALL", "en_US.UTF-8")
+        .env("LANGUAGE", "fr")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && stdout.lines().any(|line| line == "running 1 test")
+            && stdout
+                .lines()
+                .any(|line| line.starts_with("test result: ok. 1 passed;")),
+        "French GTK workflow: {}\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn check_french_gtk_workflow() {
+    use crate::i18n::gettext;
+
+    let french = |english: &str| {
+        let translated = gettext(english);
+        assert_ne!(
+            translated, english,
+            "French catalog fell back for {english:?}"
+        );
+        translated
+    };
+    let button = |root: &gtk::Widget, label: &str| {
+        descendants(root)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("missing button {label:?}"))
+    };
+    let direction = gtk::TextDirection::Ltr;
+    let app = layout_test_app(direction, "io.github.samkamer.EasyTZ.FrenchGtkTest", "UTC");
+    refresh(&app);
+    let window = &app.widgets.window;
+    let quick_meeting = button(window.upcast_ref(), "Réunion express");
+    let quick_view = quick_meeting
+        .next_sibling()
+        .and_downcast::<gtk::Button>()
+        .unwrap();
+    assert_eq!(quick_view.label().as_deref(), Some("Aperçu"));
+
+    for width in QUICK_MEETING_WIDTHS {
+        let actual = resize_planner(window, width);
+        quick_meeting.emit_clicked();
+        assert!(wait_until(Duration::from_secs(5), || window
+            .visible_dialog()
+            .is_some()));
+        let dialog = window.visible_dialog().unwrap();
+        assert_eq!(dialog.title(), "Réunion express");
+        assert_quick_meeting_fits(window, &dialog, direction, actual);
+        close_quick_meeting(window, &dialog);
+
+        if !matches!(width, 480 | 1240) {
+            continue;
+        }
+        let impact = app.widgets.impact_host.upcast_ref();
+        let group = descendants(impact)
+            .into_iter()
+            .filter(|widget| widget.has_css_class("impact-group-row"))
+            .find_map(|widget| widget.downcast::<adw::ExpanderRow>().ok())
+            .expect("grouped roster expander");
+        assert!(group.is_expanded());
+        group.set_expanded(false);
+        assert!(
+            app.state
+                .borrow()
+                .collapsed_impact_groups
+                .contains("squad:Engineering")
+        );
+        group.set_expanded(true);
+        assert!(app.state.borrow().collapsed_impact_groups.is_empty());
+
+        button(impact, &french("Flat List")).emit_clicked();
+        let sort = descendants(impact)
+            .into_iter()
+            .find_map(|widget| widget.downcast::<gtk::DropDown>().ok())
+            .expect("flat roster sort menu");
+        let options = sort.model().and_downcast::<gtk::StringList>().unwrap();
+        let sorted_labels = [
+            "Sort: Local time",
+            "Sort: Availability tier",
+            "Sort: Name (A–Z)",
+        ];
+        assert_eq!(options.n_items(), sorted_labels.len() as u32);
+        for (i, english) in sorted_labels.into_iter().enumerate() {
+            assert_eq!(options.string(i as u32).unwrap(), french(english));
+        }
+        let (index, key) = if sort.selected() == 2 {
+            (0, "local_time")
+        } else {
+            (2, "name")
+        };
+        sort.set_selected(index);
+        assert_eq!(app.state.borrow().data.prefs.flat_sort, key);
+        button(impact, &french("By Squad")).emit_clicked();
+    }
+    button(window.upcast_ref(), &french("Manage roster")).emit_clicked();
+    assert!(wait_until(Duration::from_secs(5), || window
+        .visible_dialog()
+        .is_some_and(|dialog| dialog.is_mapped())));
+    let roster = window.visible_dialog().unwrap();
+    assert_eq!(roster.title(), french("Roster"));
+    let edit = descendants(roster.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.icon_name().as_deref() == Some("document-edit-symbolic"))
+        .expect("roster edit button");
+    let tooltip = crate::i18n::interpolate(&french("Edit {name}"), &[("name", "Ada Lovelace")]);
+    assert_eq!(edit.tooltip_text().as_deref(), Some(tooltip.as_str()));
+    roster.force_close();
+    window.close();
+}
+
+#[test]
 #[ignore = "requires a graphical GTK session"]
 fn ltr_quick_meeting_folded_times_fit_compact_widths() {
     quick_meeting_folded_times_fit(

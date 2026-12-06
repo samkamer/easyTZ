@@ -36,7 +36,7 @@ Local roster data and preferences live in `~/.local/share/io.github.samkamer.Eas
 
 ### Build from source
 
-Requires Rust (`>= 1.85`), Python 3, GNU gettext (`msgfmt`, `msginit`, and `msgmerge`), and development headers for GTK 4 and libadwaita (`libgtk-4-dev`, `libadwaita-1-dev`):
+Requires Rust (`>= 1.85`), Python 3, GNU gettext (`msgfmt`, `msginit`, `msgmerge`, and `msgattrib`), and development headers for GTK 4 and libadwaita (`libgtk-4-dev`, `libadwaita-1-dev`):
 
 ```bash
 cargo test --workspace --locked
@@ -45,15 +45,21 @@ cargo test --workspace --locked
 
 ### Translation catalogs
 
-English source strings are the message IDs. The tracked template is `ubuntu/po/easytz.pot`; each future real language belongs in `ubuntu/po/<locale>.po`. No real-language catalogs are shipped yet. The `zz` pseudo-locale is generated under `target/` for testing only and must not be added to `ubuntu/po/` or packaged.
+English source strings are the message IDs. French (`fr`, issue #18) is the first real-language catalog: `ubuntu/po/fr.po` is built into the Ubuntu `.deb`. The tracked source template is `ubuntu/po/easytz.pot`. The `zz` pseudo-locale is generated under `target/` for testing only and must not be added to `ubuntu/po/` or packaged. Copied meeting summaries intentionally remain English; locale-aware date/time formatting is deferred.
 
-After changing a `gettext`/`ngettext` source string, regenerate the template:
+To update French after source strings change, refresh the template and merge it into the existing catalog from the repository root:
 
 ```bash
-python3 ubuntu/po/i18n.py extract
+locale=fr
+catalog="ubuntu/po/$locale.po"
+python3 ubuntu/po/i18n.py extract &&
+  msgmerge --update --backup=none "$catalog" ubuntu/po/easytz.pot &&
+  msgattrib --no-obsolete --output-file="$catalog" "$catalog"
 ```
 
-To add a language, replace `YOUR_LOCALE` with its locale identifier, create its catalog, and translate the `msgstr` values:
+`i18n.py` rejects obsolete `#~` entries. `msgmerge` may leave them behind even with `--no-fuzzy-matching`; the `msgattrib --no-obsolete` step strips them from the merged catalog. Review the catalog diff before submitting it.
+
+To add a language, use `fr.po` as a reference for catalog structure and UI context, but initialize a fresh catalog from the template. Replace `YOUR_LOCALE` with the target locale identifier and translate the `msgstr` values:
 
 ```bash
 locale=YOUR_LOCALE
@@ -61,14 +67,7 @@ msginit --no-translator --input=ubuntu/po/easytz.pot \
   --locale="$locale" --output-file="ubuntu/po/$locale.po"
 ```
 
-When the template changes, merge it into that existing catalog without discarding translations:
-
-```bash
-python3 ubuntu/po/i18n.py extract
-msgmerge --update --backup=none "ubuntu/po/$locale.po" ubuntu/po/easytz.pot
-```
-
-Review `fuzzy` entries and new empty translations. Keep every `{name}`, `{count}`, positional/printf placeholder, and its occurrence count intact; placeholders may be reordered when the target grammar requires it. Do not translate message IDs, placeholders, or IANA time-zone identifiers. Plural catalogs need the language's correct `Plural-Forms` header and every required `msgstr[n]` form. Use `ngettext` in source for count-dependent English text rather than concatenating translated fragments.
+For subsequent updates, use the merge and cleanup commands above with your locale. Review `fuzzy` entries (clear the flag only after checking the translation), fill new empty translations, and check terminology in context, especially compact labels, tooltips, and accessible names. Preserve every `{name}`, `{count}`, and positional/printf placeholder and its occurrence count; reorder only where the format allows it. Do not translate message IDs or IANA time-zone identifiers. Keep the target language's `Plural-Forms` header and fill every required `msgstr[n]`. In French, review counts 0, 1, and 2: the rule `nplurals=2; plural=(n > 1);` uses form 0 for 0 and 1, and form 1 for 2 and above. Review explicit zero-count messages separately. Use `ngettext` in source for count-dependent English text rather than concatenating translated fragments.
 
 Validate the template and all real-language source catalogs, and run the catalog tool tests with:
 
@@ -78,7 +77,7 @@ python3 ubuntu/po/i18n.py validate
 python3 -m unittest discover -s ubuntu/po -p 'test_*.py' -v
 ```
 
-`validate` checks catalog syntax, stale message IDs, placeholder preservation, and GNU `msgfmt --check --check-format`; it also compiles catalogs into `target/i18n/validate/`. It intentionally permits an empty real-language translation, which falls back to English. To compile one catalog explicitly:
+`validate` checks catalog syntax, stale message IDs, placeholder preservation, and GNU `msgfmt --check --check-format`; it also compiles catalogs into `target/i18n/validate/`. The generic validator permits empty translations (which fall back to English), but the French completeness test requires a non-fuzzy translation for every template message and all its plural forms. To compile one catalog explicitly (use `locale=fr` for French):
 
 ```bash
 mkdir -p "target/i18n/manual/$locale/LC_MESSAGES"
@@ -87,7 +86,33 @@ msgfmt --check --check-format \
   "ubuntu/po/$locale.po"
 ```
 
-The development app loads installed catalogs from `/usr/share/locale`; files under `target/i18n/` are test/build artifacts, not an application locale search path.
+### Test French
+
+Run the automated French GTK workflow without installing the catalog system-wide (requires `msgfmt`, `en_US.UTF-8`, and Xvfb):
+
+```bash
+env GTK_A11Y=none xvfb-run -a cargo test -p easytz --locked -- \
+  --ignored --exact tests::french_gtk_workflow
+```
+
+The test compiles `fr.po` into a temporary locale directory. It checks selected planner and roster strings and Quick Meeting horizontal fit at 360, 480, 640, and 1240 px.
+
+For a quick lookup and plural smoke check without installing anything system-wide, compile with `locale=fr` as above, then run these from the repository root. Use an available non-`C` UTF-8 locale (see `locale -a`); it need not be French because `LANGUAGE=fr` selects the catalog.
+
+```bash
+export TEXTDOMAINDIR="$PWD/target/i18n/manual"
+LC_ALL=en_US.UTF-8 LANGUAGE=fr gettext -d easytz 'Quick view'; printf '\n'
+for count in 0 1 2; do
+  LC_ALL=en_US.UTF-8 LANGUAGE=fr ngettext -d easytz \
+    '{count} teammate' '{count} teammates' "$count"
+  printf '\n'
+done
+unset TEXTDOMAINDIR
+```
+
+Check that lookup returns French rather than the English IDs and that 0 and 1 use the same form while 2 uses the other. `ngettext` returns the template; EasyTZ substitutes `{count}` at runtime. `TEXTDOMAINDIR` here is for the command-line tools, not the EasyTZ app, which binds to `/usr/share/locale`. For interactive review without changing your host, install the built `.deb` in a disposable Ubuntu desktop VM and launch `LC_ALL=en_US.UTF-8 LANGUAGE=fr easytz` there (with that base locale available). If the package is already installed, the same command selects its French catalog; quit any running EasyTZ instance first.
+
+Automated French lookup and GTK width checks cover selected strings and widget geometry, not translation quality or a visual or assistive-technology review. A full manual French review is still pending. At compact and desktop widths, check wording, clipping and wrapping in planner and roster rows, Quick Meeting, settings, dialogs, toolbars, menus, and tray/Quick view. Check keyboard focus and navigation, and use a screen reader such as Orca to verify French accessible names and announcements.
 
 ### Pseudo-locale verification
 
@@ -113,7 +138,7 @@ env GTK_A11Y=none \
   --ignored --exact i18n::tests::catalog_lookup_in_planner
 ```
 
-The generated `zz` pseudo-locale accents ASCII letters, deterministically expands each alphabetic word by at least 25% (repeating its trailing `ceil(len / 4)` characters while leaving placeholders, digits, and punctuation unexpanded), and wraps core text in `⟦`/`⟧` delimiters while preserving boundary newlines and format placeholders. The Python unit tests (`ubuntu/po/test_i18n.py`) verify this expansion and placeholder handling. `tests::full_pseudo_locale_ui_and_english_fallback` runs in two subprocesses (`pseudo` against `target/i18n` and `fallback` against a missing catalog directory) to verify translated planner and Quick Meeting strings, markup escaping, localized engine validation errors, English fallback, and that copied meeting summaries remain English by design. It does **not** assert layout fit, overflow, truncation, or wrapping under expanded text, nor does 25% word expansion prove that arbitrarily long real translations fit. Locale-aware date formatting is future work.
+The generated `zz` pseudo-locale accents ASCII letters, deterministically expands each alphabetic word by at least 25% (repeating its trailing `ceil(len / 4)` characters while leaving placeholders, digits, and punctuation unexpanded), and wraps core text in `⟦`/`⟧` delimiters while preserving boundary newlines and format placeholders. The Python unit tests (`ubuntu/po/test_i18n.py`) verify this expansion and placeholder handling. `tests::full_pseudo_locale_ui_and_english_fallback` runs in two subprocesses (`pseudo` against `target/i18n` and `fallback` against a missing catalog directory) to verify translated planner and Quick Meeting strings, markup escaping, localized engine validation errors, English fallback, and that copied meeting summaries remain English by design. That lookup test does **not** assert layout fit, overflow, truncation, or wrapping. The separate `tests::pseudo_quick_meeting_fits_compact_widths` test checks Quick Meeting horizontal fit at 360, 480, 640, and 1240 px. Neither targeted check replaces visual inspection or proves that arbitrarily long real translations fit.
 
 For an interactive pseudo-locale run to visually inspect layout, truncation, and wrapping with the expanded text, temporarily install the generated catalog, launch with an available UTF-8 base locale, and remove the test catalog afterward:
 
@@ -126,7 +151,7 @@ sudo rm /usr/share/locale/zz/LC_MESSAGES/easytz.mo
 
 ### Packaging translation catalogs
 
-`ubuntu/build-deb.sh` compiles every `ubuntu/po/*.po` file to `usr/share/locale/<locale>/LC_MESSAGES/easytz.mo` in the `.deb`. It rejects test-only `zz`/`qps` locale names. Build and verify that the package contains exactly the expected regular catalog files and no pseudo-locale:
+`ubuntu/build-deb.sh` auto-discovers `ubuntu/po/*.po` and installs the compiled catalogs in the `.deb`. French is included at `usr/share/locale/fr/LC_MESSAGES/easytz.mo`; no per-language packaging change is needed. The script rejects test-only `zz`/`qps` locale names. Build and verify that the package contains exactly the expected regular catalog files and no pseudo-locale:
 
 ```bash
 ./ubuntu/build-deb.sh
@@ -144,7 +169,7 @@ env GTK_A11Y=none xvfb-run -a cargo test -p easytz --locked -- \
   --ignored --exact tests::rtl_planner_and_quick_meeting_layout
 ```
 
-It forces GTK right-to-left direction and checks direction inheritance, mirrored navigation order, horizontal containment, and breakpoint orientation in the planner at 360, 640, and 1240 px. It also checks direction, mirrored navigation, and horizontal containment in Quick Meeting's wide layout at 640 px. The existing CI GTK loop runs this ignored test in its own process. Narrow Quick Meeting is not yet width-verified: exploratory Ubuntu 24.04 runs reported a 446 px toolbar request with 350 px available at 360 px and toolbar overflow at 480 px. These need a separate layout fix. This is targeted coverage, not a declaration that every view or future RTL translation is complete.
+It forces GTK right-to-left direction and checks direction inheritance, mirrored navigation order, horizontal containment, and breakpoint orientation in the planner at 360, 640, and 1240 px. It also checks direction, mirrored navigation, and horizontal containment in Quick Meeting at 360, 480, 640, and 1240 px. The existing CI GTK loop runs this ignored test in its own process. This is targeted coverage, not a declaration that every view or future RTL translation is complete.
 
 For manual verification, generate an RTL locale such as `ar_EG.UTF-8`, then run `LC_ALL=ar_EG.UTF-8 cargo run -p easytz`. No Arabic translation is added; the English interface is only being exercised with RTL layout. Repeat at narrow and wide sizes, with long pseudo-locale text where useful, and inspect alignment, navigation icons, truncation, wrapping, scrolling, keyboard order, popovers, and dialogs. Before claiming broader RTL readiness, manually cover Roster, Settings, Quick view/tray, Calendar handoff, all themes and contrast modes, and actual translator-reviewed bidirectional text. Report untested areas explicitly.
 
