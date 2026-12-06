@@ -56,7 +56,7 @@ jobs:
           env \
             GTK_A11Y=none \
             EASYTZ_TEST_LOCALE_DIR="$PWD/target/i18n/lookup" \
-            EASYTZ_TEST_EXPECTED='⟦Qúíćķ víéw⟧' \
+            EASYTZ_TEST_EXPECTED='⟦Qúíćķćķ víéww⟧' \
             EASYTZ_TEST_EXPECTED_SINGULAR='One teammate' \
             EASYTZ_TEST_EXPECTED_PLURAL='{count} teammates' \
             LC_ALL=en_US.UTF-8 \

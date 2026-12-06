@@ -112,14 +112,119 @@ pub fn normalize_zone_name(name: &str) -> &str {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ZoneError {
+    Unsupported { name: String },
+    InvalidData { name: String, detail: String },
+}
+
+impl fmt::Display for ZoneError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unsupported { name } => write!(f, "Unsupported time zone: {name}"),
+            Self::InvalidData { detail, .. } => f.write_str(detail),
+        }
+    }
+}
+
+impl std::error::Error for ZoneError {}
+
 pub fn zone(name: &str) -> Result<TimeZone, String> {
-    let (name, bytes) =
-        jiff_tzdb::get(name).ok_or_else(|| format!("Unsupported time zone: {name}"))?;
-    TimeZone::tzif(name, bytes).map_err(|err| err.to_string())
+    zone_typed(name).map_err(|error| error.to_string())
+}
+
+pub fn zone_typed(name: &str) -> Result<TimeZone, ZoneError> {
+    let (name, bytes) = jiff_tzdb::get(name).ok_or_else(|| ZoneError::Unsupported {
+        name: name.to_owned(),
+    })?;
+    TimeZone::tzif(name, bytes).map_err(|error| ZoneError::InvalidData {
+        name: name.to_owned(),
+        detail: error.to_string(),
+    })
 }
 
 pub fn zone_names() -> impl Iterator<Item = &'static str> {
     jiff_tzdb::available().filter(|&name| name != "Asia/Calcutta")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkingWindow {
+    Core,
+    Stretch,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScheduleError {
+    InvalidDuration {
+        minutes: u16,
+    },
+    MemberZone {
+        member_id: String,
+        error: ZoneError,
+    },
+    InvalidWorkingTime {
+        member_id: String,
+        field: MemberField,
+        value: String,
+    },
+    EqualWorkingHours {
+        member_id: String,
+        window: WorkingWindow,
+    },
+    TransitionDidNotAdvance {
+        at: Timestamp,
+    },
+    ResolveSlot {
+        local: DateTime,
+        detail: String,
+    },
+    MeetingEnd {
+        start: Timestamp,
+        minutes: u16,
+        detail: String,
+    },
+    HorizonEnd {
+        now: Timestamp,
+        detail: String,
+    },
+    AdvanceDate {
+        date: Date,
+        detail: String,
+    },
+}
+
+impl fmt::Display for ScheduleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidDuration { .. } => f.write_str("Duration must be 30, 60, or 90 minutes"),
+            Self::MemberZone { error, .. } => fmt::Display::fmt(error, f),
+            Self::InvalidWorkingTime { value, .. } => write!(f, "Invalid working time: {value}"),
+            Self::EqualWorkingHours { .. } => f.write_str("Working-hour start and end must differ"),
+            Self::TransitionDidNotAdvance { .. } => {
+                f.write_str("Time zone transition did not advance")
+            }
+            Self::ResolveSlot { detail, .. }
+            | Self::MeetingEnd { detail, .. }
+            | Self::HorizonEnd { detail, .. }
+            | Self::AdvanceDate { detail, .. } => f.write_str(detail),
+        }
+    }
+}
+
+impl std::error::Error for ScheduleError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::MemberZone { error, .. } => Some(error),
+            _ => None,
+        }
+    }
+}
+
+fn member_zone(member: &Member) -> Result<TimeZone, ScheduleError> {
+    zone_typed(&member.tz).map_err(|error| ScheduleError::MemberZone {
+        member_id: member.id.clone(),
+        error,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -129,16 +234,37 @@ struct Windows {
 }
 
 impl Windows {
-    fn parse(hours: &Hours) -> Result<Self, String> {
-        let time = |value: &str| {
+    fn parse(member: &Member) -> Result<Self, ScheduleError> {
+        let hours = &member.hours;
+        let time = |field, value: &str| {
             roster::parse_minutes(value)
                 .map(|minutes| i32::from(minutes) * 60)
-                .map_err(|_| format!("Invalid working time: {value}"))
+                .map_err(|_| ScheduleError::InvalidWorkingTime {
+                    member_id: member.id.clone(),
+                    field,
+                    value: value.to_owned(),
+                })
         };
-        let core = (time(&hours.core_start)?, time(&hours.core_end)?);
-        let stretch = (time(&hours.stretch_start)?, time(&hours.stretch_end)?);
-        if core.0 == core.1 || stretch.0 == stretch.1 {
-            return Err("Working-hour start and end must differ".into());
+        let core = (
+            time(MemberField::CoreStart, &hours.core_start)?,
+            time(MemberField::CoreEnd, &hours.core_end)?,
+        );
+        let stretch = (
+            time(MemberField::StretchStart, &hours.stretch_start)?,
+            time(MemberField::StretchEnd, &hours.stretch_end)?,
+        );
+        let equal = if core.0 == core.1 {
+            Some(WorkingWindow::Core)
+        } else if stretch.0 == stretch.1 {
+            Some(WorkingWindow::Stretch)
+        } else {
+            None
+        };
+        if let Some(window) = equal {
+            return Err(ScheduleError::EqualWorkingHours {
+                member_id: member.id.clone(),
+                window,
+            });
         }
         Ok(Self { core, stretch })
     }
@@ -170,7 +296,7 @@ impl Windows {
         tz: &TimeZone,
         start: Timestamp,
         end: Timestamp,
-    ) -> Result<(Tier, bool), String> {
+    ) -> Result<(Tier, bool), ScheduleError> {
         let mut cursor = start;
         let mut tier = Tier::Core;
         let mut weekend = false;
@@ -204,7 +330,7 @@ impl Windows {
                 transitions.next();
             }
             if next <= cursor {
-                return Err("Time zone transition did not advance".into());
+                return Err(ScheduleError::TransitionDidNotAdvance { at: cursor });
             }
             cursor = next;
         }
@@ -220,17 +346,21 @@ fn contribution(tier: Tier) -> u8 {
     }
 }
 
-fn candidates(date: Date, tz: &TimeZone, index: i8) -> Result<Vec<Timestamp>, String> {
+fn candidates(date: Date, tz: &TimeZone, index: i8) -> Result<Vec<Timestamp>, ScheduleError> {
     let dt = date.at(index / 2, (index % 2) * 30, 0, 0);
     let ambiguous = tz.to_ambiguous_timestamp(dt);
+    let resolve_error = |error: jiff::Error| ScheduleError::ResolveSlot {
+        local: dt,
+        detail: error.to_string(),
+    };
     match ambiguous.offset() {
         AmbiguousOffset::Gap { .. } => Ok(Vec::new()),
         AmbiguousOffset::Unambiguous { .. } => {
-            Ok(vec![ambiguous.unambiguous().map_err(|e| e.to_string())?])
+            Ok(vec![ambiguous.unambiguous().map_err(resolve_error)?])
         }
         AmbiguousOffset::Fold { .. } => Ok(vec![
-            ambiguous.earlier().map_err(|e| e.to_string())?,
-            ambiguous.later().map_err(|e| e.to_string())?,
+            ambiguous.earlier().map_err(resolve_error)?,
+            ambiguous.later().map_err(resolve_error)?,
         ]),
     }
 }
@@ -341,14 +471,41 @@ pub struct CurrentTeammate {
     pub offset_minutes: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentTeammateTyped {
+    pub id: String,
+    pub name: String,
+    pub local_time: String,
+    pub weekday: String,
+    pub status: Result<Tier, ScheduleError>,
+    pub offset_minutes: i32,
+}
+
 pub fn current_teammate_times(now: Timestamp, roster: &[Member]) -> Vec<CurrentTeammate> {
-    let mut rows: Vec<CurrentTeammate> = roster
+    current_teammate_times_typed(now, roster)
+        .into_iter()
+        .map(|row| CurrentTeammate {
+            id: row.id,
+            name: row.name,
+            local_time: row.local_time,
+            weekday: row.weekday,
+            status: row.status.map_err(|error| error.to_string()),
+            offset_minutes: row.offset_minutes,
+        })
+        .collect()
+}
+
+pub fn current_teammate_times_typed(
+    now: Timestamp,
+    roster: &[Member],
+) -> Vec<CurrentTeammateTyped> {
+    let mut rows: Vec<CurrentTeammateTyped> = roster
         .iter()
-        .map(|member| match zone(&member.tz) {
+        .map(|member| match member_zone(member) {
             Ok(tz_obj) => {
                 let dt = tz_obj.to_datetime(now);
-                let status = Windows::parse(&member.hours).map(|windows| windows.tier(dt));
-                CurrentTeammate {
+                let status = Windows::parse(member).map(|windows| windows.tier(dt));
+                CurrentTeammateTyped {
                     id: member.id.clone(),
                     name: member.name.clone(),
                     local_time: minute_label(dt),
@@ -357,7 +514,7 @@ pub fn current_teammate_times(now: Timestamp, roster: &[Member]) -> Vec<CurrentT
                     offset_minutes: offset_minutes(&tz_obj, now),
                 }
             }
-            Err(error) => CurrentTeammate {
+            Err(error) => CurrentTeammateTyped {
                 id: member.id.clone(),
                 name: member.name.clone(),
                 local_time: String::new(),
@@ -513,21 +670,21 @@ pub fn zoned_time_range(
     }
 }
 
-fn prepare_members<'a>(members: &'a [Member]) -> Result<Vec<Prepared<'a>>, String> {
+fn prepare_members(members: &[Member]) -> Result<Vec<Prepared<'_>>, ScheduleError> {
     let mut zones = HashMap::new();
     let mut prepared = Vec::with_capacity(members.len());
     for member in members {
         let tz = match zones.get(member.tz.as_str()) {
             Some(tz) => tz,
             None => {
-                zones.insert(member.tz.as_str(), zone(&member.tz)?);
+                zones.insert(member.tz.as_str(), member_zone(member)?);
                 &zones[member.tz.as_str()]
             }
         };
         prepared.push(Prepared {
             member,
             tz: tz.clone(),
-            windows: Windows::parse(&member.hours)?,
+            windows: Windows::parse(member)?,
         });
     }
     Ok(prepared)
@@ -538,7 +695,7 @@ fn evaluate_meeting(
     end: Timestamp,
     reference: &TimeZone,
     prepared: &[Prepared<'_>],
-) -> Result<Meeting, String> {
+) -> Result<Meeting, ScheduleError> {
     let mut totals = Totals::default();
     let mut squads: BTreeMap<&str, SquadPeople> = BTreeMap::new();
     for item in prepared {
@@ -750,19 +907,42 @@ pub fn meeting_timezone_groups(meeting: &Meeting) -> Vec<TimeZoneGroup> {
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
+fn validate_duration(minutes: u16) -> Result<(), ScheduleError> {
+    if matches!(minutes, 30 | 60 | 90) {
+        Ok(())
+    } else {
+        Err(ScheduleError::InvalidDuration { minutes })
+    }
+}
+
+fn meeting_end(start: Timestamp, minutes: u16) -> Result<Timestamp, ScheduleError> {
+    start
+        .checked_add(SignedDuration::from_secs(i64::from(minutes) * 60))
+        .map_err(|error| ScheduleError::MeetingEnd {
+            start,
+            minutes,
+            detail: error.to_string(),
+        })
+}
+
 pub fn evaluate_slot(
     start: Timestamp,
     reference: &TimeZone,
     duration: u16,
     members: &[Member],
 ) -> Result<Meeting, String> {
-    if !matches!(duration, 30 | 60 | 90) {
-        return Err("Duration must be 30, 60, or 90 minutes".into());
-    }
+    evaluate_slot_typed(start, reference, duration, members).map_err(|error| error.to_string())
+}
+
+pub fn evaluate_slot_typed(
+    start: Timestamp,
+    reference: &TimeZone,
+    duration: u16,
+    members: &[Member],
+) -> Result<Meeting, ScheduleError> {
+    validate_duration(duration)?;
     let prepared = prepare_members(members)?;
-    let end = start
-        .checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
-        .map_err(|e| e.to_string())?;
+    let end = meeting_end(start, duration)?;
     evaluate_meeting(start, end, reference, &prepared)
 }
 
@@ -771,12 +951,22 @@ pub fn analyze(
     reference: &TimeZone,
     duration: u16,
     members: &[Member],
-    _penalize_weekend: bool,
+    penalize_weekend: bool,
     now: Timestamp,
 ) -> Result<Analysis, String> {
-    if !matches!(duration, 30 | 60 | 90) {
-        return Err("Duration must be 30, 60, or 90 minutes".into());
-    }
+    analyze_typed(date, reference, duration, members, penalize_weekend, now)
+        .map_err(|error| error.to_string())
+}
+
+pub fn analyze_typed(
+    date: Date,
+    reference: &TimeZone,
+    duration: u16,
+    members: &[Member],
+    _penalize_weekend: bool,
+    now: Timestamp,
+) -> Result<Analysis, ScheduleError> {
+    validate_duration(duration)?;
     let prepared = prepare_members(members)?;
     let now_dt = reference.to_datetime(now);
     let today = now_dt.date();
@@ -804,9 +994,7 @@ pub fn analyze(
         }
         let repeated = starts.len() > 1;
         for start in starts {
-            let end = start
-                .checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
-                .map_err(|e| e.to_string())?;
+            let end = meeting_end(start, duration)?;
             let meeting = evaluate_meeting(start, end, reference, &prepared)?;
             let label = if repeated {
                 format!("{} {}", base_label, offset_label(reference, start))
@@ -855,13 +1043,24 @@ pub fn analyze_next_24_hours(
     duration: u16,
     members: &[Member],
 ) -> Result<Analysis, String> {
-    if !matches!(duration, 30 | 60 | 90) {
-        return Err("Duration must be 30, 60, or 90 minutes".into());
-    }
+    analyze_next_24_hours_typed(now, reference, duration, members)
+        .map_err(|error| error.to_string())
+}
+
+pub fn analyze_next_24_hours_typed(
+    now: Timestamp,
+    reference: &TimeZone,
+    duration: u16,
+    members: &[Member],
+) -> Result<Analysis, ScheduleError> {
+    validate_duration(duration)?;
     let prepared = prepare_members(members)?;
     let horizon = now
         .checked_add(SignedDuration::from_secs(24 * 60 * 60))
-        .map_err(|e| e.to_string())?;
+        .map_err(|error| ScheduleError::HorizonEnd {
+            now,
+            detail: error.to_string(),
+        })?;
     let first_date = reference.to_datetime(now).date();
     let last_date = reference.to_datetime(horizon).date();
     let mut date = first_date.min(last_date);
@@ -873,9 +1072,7 @@ pub fn analyze_next_24_hours(
                 if start < now || start >= horizon || slots.contains_key(&start) {
                     continue;
                 }
-                let end = start
-                    .checked_add(SignedDuration::from_secs(i64::from(duration) * 60))
-                    .map_err(|e| e.to_string())?;
+                let end = meeting_end(start, duration)?;
                 let meeting = evaluate_meeting(start, end, reference, &prepared)?;
                 slots.insert(
                     start,
@@ -891,7 +1088,12 @@ pub fn analyze_next_24_hours(
         if date == final_date {
             break;
         }
-        date = date.checked_add(1.days()).map_err(|e| e.to_string())?;
+        date = date
+            .checked_add(1.days())
+            .map_err(|error| ScheduleError::AdvanceDate {
+                date,
+                detail: error.to_string(),
+            })?;
     }
     Ok(Analysis {
         slots: slots.into_values().collect(),
@@ -934,8 +1136,15 @@ pub fn closest_start(now: Timestamp, reference: &TimeZone, upcoming: bool) -> Op
 
 #[cfg(test)]
 pub fn current_status(member: &Member, now: Timestamp) -> Result<(String, Tier), String> {
-    let tz = zone(&member.tz)?;
-    let windows = Windows::parse(&member.hours)?;
+    current_status_typed(member, now).map_err(|error| error.to_string())
+}
+
+pub fn current_status_typed(
+    member: &Member,
+    now: Timestamp,
+) -> Result<(String, Tier), ScheduleError> {
+    let tz = member_zone(member)?;
+    let windows = Windows::parse(member)?;
     Ok((local_label(&tz, now), windows.tier(tz.to_datetime(now))))
 }
 
@@ -944,8 +1153,16 @@ pub fn current_status_relative(
     now: Timestamp,
     reference: &TimeZone,
 ) -> Result<(String, Tier), String> {
-    let tz = zone(&member.tz)?;
-    let windows = Windows::parse(&member.hours)?;
+    current_status_relative_typed(member, now, reference).map_err(|error| error.to_string())
+}
+
+pub fn current_status_relative_typed(
+    member: &Member,
+    now: Timestamp,
+    reference: &TimeZone,
+) -> Result<(String, Tier), ScheduleError> {
+    let tz = member_zone(member)?;
+    let windows = Windows::parse(member)?;
     let dt = tz.to_datetime(now);
     Ok((
         format!(
@@ -1078,18 +1295,199 @@ mod tests {
     }
 
     #[test]
+    fn typed_zone_and_duration_errors_preserve_legacy_messages() {
+        assert_eq!(
+            zone_typed("Not/A_Zone").unwrap_err(),
+            ZoneError::Unsupported {
+                name: "Not/A_Zone".into(),
+            }
+        );
+        assert_eq!(
+            zone("Not/A_Zone").unwrap_err(),
+            "Unsupported time zone: Not/A_Zone"
+        );
+        assert_eq!(
+            zone_typed("Asia/Calcutta").unwrap(),
+            zone("Asia/Calcutta").unwrap()
+        );
+
+        let utc = TimeZone::UTC;
+        let now = timestamp("2026-11-27T10:00:00Z");
+        let day = date(2026, 11, 27);
+        let bad_member = [member("A", "S", "Not/A_Zone", ("", ""), ("", ""))];
+        for error in [
+            analyze_typed(day, &utc, 45, &bad_member, false, now).unwrap_err(),
+            analyze_next_24_hours_typed(now, &utc, 45, &bad_member).unwrap_err(),
+            evaluate_slot_typed(now, &utc, 45, &bad_member).unwrap_err(),
+        ] {
+            assert_eq!(error, ScheduleError::InvalidDuration { minutes: 45 });
+        }
+        for message in [
+            analyze(day, &utc, 45, &bad_member, false, now).unwrap_err(),
+            analyze_next_24_hours(now, &utc, 45, &bad_member).unwrap_err(),
+            evaluate_slot(now, &utc, 45, &bad_member).unwrap_err(),
+        ] {
+            assert_eq!(message, "Duration must be 30, 60, or 90 minutes");
+        }
+    }
+
+    #[test]
+    fn typed_member_errors_preserve_legacy_messages_and_precedence() {
+        let utc = TimeZone::UTC;
+        let now = timestamp("2026-11-27T10:00:00Z");
+        let day = date(2026, 11, 27);
+        for (tz, core, stretch, expected, message) in [
+            (
+                "Not/A_Zone",
+                ("invalid", "17:00"),
+                ("08:00", "18:00"),
+                ScheduleError::MemberZone {
+                    member_id: "A".into(),
+                    error: ZoneError::Unsupported {
+                        name: "Not/A_Zone".into(),
+                    },
+                },
+                "Unsupported time zone: Not/A_Zone",
+            ),
+            (
+                "UTC",
+                ("09:00", "09:00"),
+                ("08:00", "bad time"),
+                ScheduleError::InvalidWorkingTime {
+                    member_id: "A".into(),
+                    field: MemberField::StretchEnd,
+                    value: "bad time".into(),
+                },
+                "Invalid working time: bad time",
+            ),
+            (
+                "UTC",
+                ("09:00", "09:00"),
+                ("08:00", "08:00"),
+                ScheduleError::EqualWorkingHours {
+                    member_id: "A".into(),
+                    window: WorkingWindow::Core,
+                },
+                "Working-hour start and end must differ",
+            ),
+            (
+                "UTC",
+                ("09:00", "17:00"),
+                ("08:00", "08:00"),
+                ScheduleError::EqualWorkingHours {
+                    member_id: "A".into(),
+                    window: WorkingWindow::Stretch,
+                },
+                "Working-hour start and end must differ",
+            ),
+        ] {
+            let roster = [member("A", "S", tz, core, stretch)];
+            let [m] = &roster;
+            let typed_rows = current_teammate_times_typed(now, &roster);
+            let legacy_rows = current_teammate_times(now, &roster);
+            for error in [
+                analyze_typed(day, &utc, 30, &roster, false, now).unwrap_err(),
+                analyze_next_24_hours_typed(now, &utc, 30, &roster).unwrap_err(),
+                evaluate_slot_typed(now, &utc, 30, &roster).unwrap_err(),
+                current_status_typed(m, now).unwrap_err(),
+                current_status_relative_typed(m, now, &utc).unwrap_err(),
+                typed_rows[0].status.clone().unwrap_err(),
+            ] {
+                assert_eq!(error, expected);
+            }
+            for legacy in [
+                analyze(day, &utc, 30, &roster, false, now).unwrap_err(),
+                analyze_next_24_hours(now, &utc, 30, &roster).unwrap_err(),
+                evaluate_slot(now, &utc, 30, &roster).unwrap_err(),
+                current_status(m, now).unwrap_err(),
+                current_status_relative(m, now, &utc).unwrap_err(),
+                legacy_rows[0].status.clone().unwrap_err(),
+            ] {
+                assert_eq!(legacy, message);
+            }
+            let row = &typed_rows[0];
+            let (time, weekday, offset) = if tz == "UTC" {
+                ("10:00", "Fri", 0)
+            } else {
+                ("", "", i32::MAX)
+            };
+            assert_eq!(
+                (
+                    row.local_time.as_str(),
+                    row.weekday.as_str(),
+                    row.offset_minutes
+                ),
+                (time, weekday, offset)
+            );
+        }
+    }
+
+    #[test]
+    fn typed_scheduling_errors_keep_jiff_details() {
+        let utc = TimeZone::UTC;
+        let now = Timestamp::MAX;
+        let meeting_detail = now
+            .checked_add(SignedDuration::from_secs(30 * 60))
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            evaluate_slot_typed(now, &utc, 30, &[]).unwrap_err(),
+            ScheduleError::MeetingEnd {
+                start: now,
+                minutes: 30,
+                detail: meeting_detail.clone()
+            }
+        );
+        assert_eq!(
+            evaluate_slot(now, &utc, 30, &[]).unwrap_err(),
+            meeting_detail
+        );
+
+        let horizon_detail = now
+            .checked_add(SignedDuration::from_secs(24 * 60 * 60))
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            analyze_next_24_hours_typed(now, &utc, 30, &[]).unwrap_err(),
+            ScheduleError::HorizonEnd {
+                now,
+                detail: horizon_detail.clone()
+            }
+        );
+        assert_eq!(
+            analyze_next_24_hours(now, &utc, 30, &[]).unwrap_err(),
+            horizon_detail
+        );
+
+        let local = Date::MIN.at(0, 0, 0, 0);
+        let slot_detail = utc
+            .to_ambiguous_timestamp(local)
+            .unambiguous()
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            analyze_typed(Date::MIN, &utc, 30, &[], false, now).unwrap_err(),
+            ScheduleError::ResolveSlot {
+                local,
+                detail: slot_detail.clone()
+            }
+        );
+        assert_eq!(
+            analyze(Date::MIN, &utc, 30, &[], false, now).unwrap_err(),
+            slot_detail
+        );
+    }
+
+    #[test]
     fn off_grid_boundary_and_fractional_offsets() {
         let kathmandu = zone("Asia/Kathmandu").unwrap();
-        let windows = Windows::parse(
-            &member(
-                "A",
-                "S",
-                "Asia/Kathmandu",
-                ("09:00", "17:45"),
-                ("08:00", "19:00"),
-            )
-            .hours,
-        )
+        let windows = Windows::parse(&member(
+            "A",
+            "S",
+            "Asia/Kathmandu",
+            ("09:00", "17:45"),
+            ("08:00", "19:00"),
+        ))
         .unwrap();
         let start = timestamp("2026-11-27T11:45:00Z");
         assert_eq!(
@@ -1119,9 +1517,14 @@ mod tests {
     #[test]
     fn weekend_midnight_is_half_open() {
         let utc = zone("UTC").unwrap();
-        let windows =
-            Windows::parse(&member("A", "S", "UTC", ("23:00", "01:00"), ("23:00", "01:00")).hours)
-                .unwrap();
+        let windows = Windows::parse(&member(
+            "A",
+            "S",
+            "UTC",
+            ("23:00", "01:00"),
+            ("23:00", "01:00"),
+        ))
+        .unwrap();
         let start = timestamp("2026-11-27T23:45:00Z");
         let ending_midnight = windows
             .impact(&utc, start, timestamp("2026-11-28T00:00:00Z"))
@@ -1260,9 +1663,14 @@ mod tests {
 
     #[test]
     fn weekend_boundaries_include_any_fraction_and_dst_date_jump() {
-        let windows =
-            Windows::parse(&member("A", "S", "UTC", ("23:00", "01:00"), ("23:00", "01:00")).hours)
-                .unwrap();
+        let windows = Windows::parse(&member(
+            "A",
+            "S",
+            "UTC",
+            ("23:00", "01:00"),
+            ("23:00", "01:00"),
+        ))
+        .unwrap();
         let utc = zone("UTC").unwrap();
         let start = timestamp("2026-11-27T23:59:59.9Z");
         let midnight = timestamp("2026-11-28T00:00:00Z");
@@ -1407,7 +1815,7 @@ mod tests {
         ] {
             let tz = zone(name).unwrap();
             let m = member("A", "S", name, ("23:00", "03:00"), ("22:00", "04:00"));
-            let windows = Windows::parse(&m.hours).unwrap();
+            let windows = Windows::parse(&m).unwrap();
             let start = timestamp(start);
             let transition = timestamp(transition);
             assert_eq!(offset_label(&tz, start), before, "{name}");
@@ -1435,7 +1843,7 @@ mod tests {
             ("00:15", "00:45"),
             ("23:15", "00:45"),
         );
-        let windows = Windows::parse(&m.hours).unwrap();
+        let windows = Windows::parse(&m).unwrap();
         let kathmandu = zone(&m.tz).unwrap();
         assert_eq!(
             windows
@@ -1736,7 +2144,7 @@ mod tests {
             ("23:00", "00:30"),
             ("23:00", "00:30"),
         );
-        let windows = Windows::parse(&m.hours).unwrap();
+        let windows = Windows::parse(&m).unwrap();
         let start = timestamp("1972-01-07T00:44:00Z");
         let transition = timestamp("1972-01-07T00:44:30Z");
         let end = timestamp("1972-01-07T00:45:00Z");
@@ -1764,9 +2172,14 @@ mod tests {
             ("Africa/Monrovia", "1972-01-07T00:15:30Z"),
             ("Asia/Kathmandu", "2026-11-27T17:45:00Z"),
         ];
-        let windows =
-            Windows::parse(&member("A", "S", "UTC", ("01:00", "01:45"), ("23:00", "02:15")).hours)
-                .unwrap();
+        let windows = Windows::parse(&member(
+            "A",
+            "S",
+            "UTC",
+            ("01:00", "01:45"),
+            ("23:00", "02:15"),
+        ))
+        .unwrap();
         for (name, value) in cases {
             let tz = zone(name).unwrap();
             let start = timestamp(value);

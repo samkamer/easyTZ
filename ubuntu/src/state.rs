@@ -5,13 +5,14 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use adw::{gio, glib};
 use easytz_engine::{
-    Analysis, Member, Tier, analyze, current_teammate_times, hero_time_range, zone_names,
+    Analysis, Member, Tier, analyze_typed, current_teammate_times_typed, hero_time_range,
+    zone_names,
 };
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 
-use crate::i18n::{gettext, interpolate, ngettext};
+use crate::i18n::{gettext, interpolate, ngettext, schedule_error};
 use crate::storage::{Data, save};
 use crate::widgets::wrapping_label;
 use crate::{heatmap, theme, tray};
@@ -172,7 +173,7 @@ pub(crate) fn refresh(app: &Rc<App>) {
         state.analysis_error = None;
         let members = selected_members(&state);
         if !members.is_empty() {
-            match analyze(
+            match analyze_typed(
                 state.date,
                 &state.reference,
                 state.data.prefs.duration,
@@ -181,7 +182,7 @@ pub(crate) fn refresh(app: &Rc<App>) {
                 now,
             ) {
                 Ok(analysis) => state.analysis = Some(analysis),
-                Err(error) => state.analysis_error = Some(error),
+                Err(error) => state.analysis_error = Some(schedule_error(&error)),
             }
         }
         if let Some(analysis) = &state.analysis {
@@ -398,7 +399,7 @@ pub(crate) fn score_text(score: Option<u8>) -> String {
 }
 
 pub(crate) fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
-    let teammates = current_teammate_times(now, &state.data.roster)
+    let teammates = current_teammate_times_typed(now, &state.data.roster)
         .into_iter()
         .map(|entry| match entry.status {
             Ok(tier) => interpolate(
@@ -419,7 +420,7 @@ pub(crate) fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
             ),
             Err(error) => interpolate(
                 &gettext("{name} · current time unavailable: {error}"),
-                &[("name", &entry.name), ("error", &error)],
+                &[("name", &entry.name), ("error", &schedule_error(&error))],
             ),
         })
         .collect();

@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::{gdk, glib};
-use easytz_engine::{closest_start, summary, zone};
+use easytz_engine::{closest_start, summary, zone_typed};
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 
-use crate::i18n::{gettext, interpolate};
+use crate::i18n::{gettext, interpolate, zone_error};
 use crate::roster_view::{self, RosterChange, SettingsChange};
 use crate::state::{
     App, Planner, announce, apply_slate_class, apply_theme, dispatch_render, refresh,
@@ -347,7 +347,7 @@ pub(crate) fn set_organizer(app: &Rc<App>, id: Option<&str>) {
         let Some(member) = data.roster.iter().find(|member| member.id == id) else {
             return;
         };
-        let Ok(reference) = zone(&member.tz) else {
+        let Ok(reference) = zone_typed(&member.tz) else {
             toast(
                 app,
                 &gettext("Could not use this teammate’s reference time zone"),
@@ -467,7 +467,10 @@ pub(crate) fn open_roster(app: &Rc<App>) {
                 RosterChange::Roster {
                     organizer_reference: Some(name),
                     ..
-                } => Some((name.clone(), zone(name)?)),
+                } => Some((
+                    name.clone(),
+                    zone_typed(name).map_err(|error| zone_error(&error))?,
+                )),
                 _ => None,
             };
             let persist_data = !matches!(change, RosterChange::Selection(_));
@@ -578,7 +581,7 @@ pub(crate) fn open_settings(app: &Rc<App>) {
         }
         let old_reference = app.state.borrow().data.prefs.reference.clone();
         let new_reference = if candidate.prefs.reference != old_reference {
-            Some(zone(&candidate.prefs.reference)?)
+            Some(zone_typed(&candidate.prefs.reference).map_err(|error| zone_error(&error))?)
         } else {
             None
         };

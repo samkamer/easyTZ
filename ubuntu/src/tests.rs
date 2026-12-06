@@ -935,7 +935,7 @@ fn settle_layout() {
     }
 }
 
-fn wait_until(timeout: Duration, predicate: impl Fn() -> bool) -> bool {
+fn wait_until(timeout: Duration, mut predicate: impl FnMut() -> bool) -> bool {
     let context = glib::MainContext::default();
     let until = std::time::Instant::now() + timeout;
     loop {
@@ -1245,9 +1245,9 @@ fn check_localized_ui(translated: bool) {
     let window = &app.widgets.window;
     assert_eq!(
         app.widgets.indicator_banner.button_label().as_deref(),
-        Some(expected("Quick view", "⟦Qúíćķ víéw⟧"))
+        Some(expected("Quick view", "⟦Qúíćķćķ víéww⟧"))
     );
-    let off_hours = expected("Off-Hours", "⟦Óff-Hóúŕś⟧");
+    let off_hours = expected("Off-Hours", "⟦Ófff-Hóúŕśŕś⟧");
     assert_off_hours_legend(window.upcast_ref(), off_hours);
 
     window.present();
@@ -1255,7 +1255,7 @@ fn check_localized_ui(translated: bool) {
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
         .find(|button| {
-            button.label().as_deref() == Some(expected("Quick meeting", "⟦Qúíćķ méétínǵ⟧"))
+            button.label().as_deref() == Some(expected("Quick meeting", "⟦Qúíćķćķ méétínǵnǵ⟧"))
         })
         .expect("Quick meeting button with the expected translation");
     quick_meeting.emit_clicked();
@@ -1263,11 +1263,14 @@ fn check_localized_ui(translated: bool) {
         .visible_dialog()
         .is_some()));
     let dialog = window.visible_dialog().unwrap();
-    assert_eq!(dialog.title(), expected("Quick Meeting", "⟦Qúíćķ Méétínǵ⟧"));
+    assert_eq!(
+        dialog.title(),
+        expected("Quick Meeting", "⟦Qúíćķćķ Méétínǵnǵ⟧")
+    );
     let content = dialog.child().unwrap();
     assert_off_hours_legend(&content, off_hours);
     let widgets = descendants(&content);
-    let heading = expected("Participants (1)", "⟦Páŕtíćípántś (1)⟧");
+    let heading = expected("Participants (1)", "⟦Páŕtíćípántśntś (1)⟧");
     assert!(
         widgets.iter().any(|widget| widget
             .downcast_ref::<gtk::Label>()
@@ -1287,7 +1290,7 @@ fn check_localized_ui(translated: bool) {
         .find(|button| button.icon_name().as_deref() == Some("user-trash-symbolic"))
         .expect("remove participant button");
     let remove_tooltip = if translated {
-        format!("⟦Ŕémóvé {NAME}⟧")
+        format!("⟦Ŕémóvévé {NAME}⟧")
     } else {
         format!("Remove {NAME}")
     };
@@ -1337,14 +1340,14 @@ fn check_localized_ui(translated: bool) {
         crate::i18n::validation_error(&ValidationError::Blank(MemberField::Name)),
         expected(
             "Full name must not be blank",
-            "⟦⟦Fúĺĺ námé⟧ múśt nót bé bĺánķ⟧"
+            "⟦⟦Fúĺĺĺ náméé⟧ múśtt nótt béé bĺánķnķ⟧"
         )
     );
     assert_eq!(
         crate::i18n::validation_error(&ValidationError::SameCoreHours),
         expected(
             "Working start and Working end must differ",
-            "⟦⟦Wóŕķínǵ śtáŕt⟧ ánd ⟦Wóŕķínǵ énd⟧ múśt dífféŕ⟧",
+            "⟦⟦Wóŕķínǵnǵ śtáŕtŕt⟧ ándd ⟦Wóŕķínǵnǵ éndd⟧ múśtt dífféŕéŕ⟧",
         )
     );
     assert_eq!(
@@ -1354,7 +1357,7 @@ fn check_localized_ui(translated: bool) {
         }),
         expected(
             "Roster record 2: Full name must not be blank",
-            "⟦Ŕóśtéŕ ŕéćóŕd 2: ⟦⟦Fúĺĺ námé⟧ múśt nót bé bĺánķ⟧⟧",
+            "⟦Ŕóśtéŕéŕ ŕéćóŕdŕd 2: ⟦⟦Fúĺĺĺ náméé⟧ múśtt nótt béé bĺánķnķ⟧⟧",
         )
     );
     window.close();
@@ -1825,4 +1828,596 @@ fn selected_first_flat_list_and_by_zone_float_selected_groups() {
     toggle.set_active(true);
     assert_eq!(flat_names(), ["Zoe", "Ada"]);
     assert!(app.state.borrow().data.prefs.flat_selected_first);
+}
+
+const QUICK_MEETING_WIDTHS: [i32; 4] = [MIN_WINDOW_WIDTH, 480, 640, 1240];
+
+fn layout_test_app(
+    direction: gtk::TextDirection,
+    application_id: &str,
+    tz: &str,
+) -> std::rc::Rc<App> {
+    adw::init().unwrap();
+    gtk::Widget::set_default_direction(direction);
+    let application = adw::Application::builder()
+        .application_id(application_id)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    application.register(gio::Cancellable::NONE).unwrap();
+    let mut data = Data::default();
+    data.prefs.indicator = false;
+    data.prefs.reference = tz.into();
+    data.roster.push(Member {
+        id: "ada".into(),
+        name: "Ada Lovelace".into(),
+        squad: "Engineering".into(),
+        city: "London".into(),
+        tz: tz.into(),
+        email: None,
+        is_self: true,
+        hours: Hours::default(),
+    });
+    App::with_data(
+        application,
+        Ok(Loaded {
+            data,
+            warning: None,
+            first_launch: false,
+        }),
+    )
+    .unwrap()
+}
+
+fn resize_open_planner(window: &adw::ApplicationWindow, width: i32) -> i32 {
+    window.set_default_size(width, 650);
+    window.present();
+    settle_layout();
+    let mut previous = -1;
+    let mut stable_since = std::time::Instant::now();
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            let current = window.width();
+            if current == width {
+                return true;
+            }
+            if current != previous {
+                previous = current;
+                stable_since = std::time::Instant::now();
+            }
+            current > 0 && stable_since.elapsed() >= Duration::from_millis(500)
+        }),
+        "planner did not settle after resizing to {width}px, got {}",
+        window.width()
+    );
+    settle_layout();
+    assert!(window.width() > 0 && window.width() <= width);
+    window.width()
+}
+
+fn resize_planner(window: &adw::ApplicationWindow, width: i32) -> i32 {
+    window.set_visible(false);
+    resize_open_planner(window, width)
+}
+
+struct QuickMeetingRows {
+    date: gtk::Box,
+    time: gtk::Box,
+    actions: gtk::Box,
+    participants: gtk::Box,
+}
+
+fn quick_meeting_rows(dialog: &adw::Dialog) -> QuickMeetingRows {
+    fn child(container: &gtk::Box, index: i32) -> gtk::Box {
+        let mut child = container.first_child();
+        for _ in 0..index {
+            child = child.and_then(|widget| widget.next_sibling());
+        }
+        child.and_downcast::<gtk::Box>().unwrap()
+    }
+
+    let body = descendants(dialog.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Box>().ok())
+        .find(|container| {
+            container
+                .parent()
+                .is_some_and(|parent| parent.type_().name() == "GtkViewport")
+        })
+        .unwrap();
+    let controls = child(&body, 1);
+    let participants = child(&body, 2);
+    let add_column = child(&participants, 0);
+    QuickMeetingRows {
+        date: child(&controls, 0),
+        time: child(&controls, 1),
+        actions: child(&add_column, 3),
+        participants,
+    }
+}
+
+fn assert_quick_meeting_orientations(dialog: &adw::Dialog) {
+    let content = dialog.child().unwrap();
+    let rows = quick_meeting_rows(dialog);
+    let controls = if content.width() >= 520 {
+        gtk::Orientation::Horizontal
+    } else {
+        gtk::Orientation::Vertical
+    };
+    let participants = if content.width() >= 640 {
+        gtk::Orientation::Horizontal
+    } else {
+        gtk::Orientation::Vertical
+    };
+    let expected = [
+        (&rows.date, controls),
+        (&rows.time, controls),
+        (&rows.actions, controls),
+        (&rows.participants, participants),
+    ];
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            expected
+                .iter()
+                .all(|(row, orientation)| row.orientation() == *orientation)
+        }),
+        "row orientations did not match sheet width {}: date={:?} time={:?} actions={:?} participants={:?}",
+        content.width(),
+        rows.date.orientation(),
+        rows.time.orientation(),
+        rows.actions.orientation(),
+        rows.participants.orientation()
+    );
+}
+
+fn assert_quick_meeting_fits(
+    window: &adw::ApplicationWindow,
+    dialog: &adw::Dialog,
+    direction: gtk::TextDirection,
+    width: i32,
+) {
+    let content = dialog.child().unwrap();
+    assert!(
+        wait_until(Duration::from_secs(5), || {
+            dialog.is_mapped()
+                && content.width() > 0
+                && dialog.width() <= window.width()
+                && content.width() <= dialog.width()
+                && content.width() <= window.width()
+        }),
+        "Quick Meeting at {width}px used dialog width {} in window width {}",
+        dialog.width(),
+        window.width()
+    );
+    settle_layout();
+    assert_eq!(window.width(), width);
+    let dialog_bounds = dialog.compute_bounds(window).unwrap();
+    assert!(
+        dialog_bounds.x() >= -1.0
+            && dialog_bounds.x() + dialog_bounds.width() <= window.width() as f32 + 1.0,
+        "Quick Meeting at x={} width={} exceeds {width}px window",
+        dialog_bounds.x(),
+        dialog_bounds.width()
+    );
+    let (content_minimum, ..) = content.measure(gtk::Orientation::Horizontal, -1);
+    assert!(
+        content_minimum <= content.width(),
+        "Quick Meeting at {width}px needs {content_minimum}px but has {}px",
+        content.width()
+    );
+    let content_bounds = content.compute_bounds(window).unwrap();
+    assert!(
+        content_bounds.x() >= -1.0
+            && content_bounds.x() + content_bounds.width() <= window.width() as f32 + 1.0,
+        "Quick Meeting sheet at x={} width={} overflows window width={} at {width}px",
+        content_bounds.x(),
+        content_bounds.width(),
+        window.width()
+    );
+    let sheet_bounds = content
+        .compute_bounds(dialog.upcast_ref::<gtk::Widget>())
+        .unwrap();
+    assert!(
+        sheet_bounds.x() >= -1.0
+            && sheet_bounds.x() + sheet_bounds.width() <= dialog.width() as f32 + 1.0,
+        "Quick Meeting sheet at x={} width={} overflows dialog width={} at {width}px",
+        sheet_bounds.x(),
+        sheet_bounds.width(),
+        dialog.width()
+    );
+    assert_quick_meeting_orientations(dialog);
+    let mut checked = 0;
+    for widget in descendants(&content) {
+        if !widget.is_visible() || widget.width() == 0 {
+            continue;
+        }
+        assert_eq!(
+            widget.direction(),
+            direction,
+            "{} did not inherit {direction:?} at {width}px",
+            widget.type_().name()
+        );
+        let Some(parent) = widget
+            .parent()
+            .filter(|_| widget != content)
+            .filter(|parent| parent.type_().name() != "GtkGizmo")
+        else {
+            continue;
+        };
+        let bounds = widget.compute_bounds(&parent).unwrap();
+        assert!(
+            bounds.x() >= -1.0 && bounds.x() + bounds.width() <= parent.width() as f32 + 1.0,
+            "{} {:?} at x={} width={} overflows {} width={} at {width}px {direction:?}",
+            widget.type_().name(),
+            widget
+                .downcast_ref::<gtk::Label>()
+                .map(|label| label.text().to_string()),
+            bounds.x(),
+            bounds.width(),
+            parent.type_().name(),
+            parent.width()
+        );
+        checked += 1;
+    }
+    assert!(
+        checked > 50,
+        "only {checked} Quick Meeting widgets were checked"
+    );
+}
+
+fn close_quick_meeting(window: &adw::ApplicationWindow, dialog: &adw::Dialog) {
+    dialog.force_close();
+    assert!(wait_until(Duration::from_secs(5), || window
+        .visible_dialog()
+        .is_none()));
+}
+
+fn quick_meeting_dropdown(dialog: &adw::Dialog, title: &str) -> gtk::DropDown {
+    descendants(dialog.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .find(|label| label.text() == title)
+        .unwrap()
+        .parent()
+        .and_downcast::<gtk::Box>()
+        .unwrap()
+        .last_child()
+        .and_downcast::<gtk::DropDown>()
+        .unwrap()
+}
+
+fn assert_folded_times_visible(dialog: &adw::Dialog, width: i32) -> gtk::Button {
+    let widgets = descendants(dialog.upcast_ref());
+    let folds: Vec<gtk::Label> = widgets
+        .iter()
+        .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+        .filter(|label| {
+            label.is_visible() && label.width() > 0 && label.text().starts_with("UTC-0")
+        })
+        .cloned()
+        .collect();
+    assert!(
+        folds.len() >= 2,
+        "only {} folded times were visible at {width}px",
+        folds.len()
+    );
+    for label in &folds {
+        let (minimum_height, ..) = label.measure(gtk::Orientation::Vertical, label.width());
+        assert!(
+            label.height() >= minimum_height && !label.layout().is_ellipsized(),
+            "folded time {} clipped to {}x{}px (needs {minimum_height}px height) at {width}px",
+            label.text(),
+            label.width(),
+            label.height()
+        );
+    }
+    widgets
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| {
+            button.is_visible()
+                && button
+                    .tooltip_text()
+                    .is_some_and(|text| text.contains("UTC-04:00"))
+        })
+        .unwrap()
+}
+
+fn quick_meeting_folded_times_fit(direction: gtk::TextDirection, application_id: &str) {
+    let app = layout_test_app(direction, application_id, "America/New_York");
+    let window = &app.widgets.window;
+    let before_fold: Timestamp = "2026-11-01T04:15:00Z".parse().unwrap();
+    let roster = app.state.borrow().data.roster.clone();
+    let initial_width = resize_planner(window, 1240);
+    let dialog =
+        crate::quick_meeting::show_at(window, &roster, "America/New_York", false, before_fold);
+    assert_quick_meeting_fits(window, &dialog, direction, initial_width);
+    let widgets = descendants(dialog.upcast_ref());
+    let name = widgets
+        .iter()
+        .filter_map(|widget| widget.downcast_ref::<adw::EntryRow>())
+        .find(|entry| entry.title() == "Name (required)")
+        .unwrap();
+    name.set_text("Dana");
+    widgets
+        .iter()
+        .filter_map(|widget| widget.downcast_ref::<gtk::Button>())
+        .find(|button| button.label().as_deref() == Some("Add person"))
+        .unwrap()
+        .emit_clicked();
+    settle_layout();
+    assert!(descendants(dialog.upcast_ref()).iter().any(|widget| {
+        widget
+            .downcast_ref::<gtk::Label>()
+            .is_some_and(|label| label.text() == "Participants (2)")
+    }));
+    let folded_slot = assert_folded_times_visible(&dialog, initial_width);
+    folded_slot.emit_clicked();
+    assert!(folded_slot.grab_focus());
+    settle_layout();
+    let start = quick_meeting_dropdown(&dialog, "Start time");
+    let selected = start.selected();
+    assert_ne!(selected, 0);
+    assert_eq!(dialog.focus(), Some(folded_slot.clone().upcast()));
+    for width in [640, 480, MIN_WINDOW_WIDTH, 640, 1240] {
+        let actual = resize_open_planner(window, width);
+        assert_eq!(window.visible_dialog(), Some(dialog.clone()));
+        assert_quick_meeting_fits(window, &dialog, direction, actual);
+        assert_folded_times_visible(&dialog, actual);
+        assert_eq!(
+            start.selected(),
+            selected,
+            "selection changed at {actual}px"
+        );
+        assert_eq!(dialog.focus(), Some(folded_slot.clone().upcast()));
+        assert!(descendants(dialog.upcast_ref()).iter().any(|widget| {
+            widget
+                .downcast_ref::<gtk::Label>()
+                .is_some_and(|label| label.text() == "Participants (2)")
+        }));
+        assert!(descendants(dialog.upcast_ref()).iter().any(|widget| {
+            widget
+                .downcast_ref::<gtk::Label>()
+                .is_some_and(|label| label.text() == "Dana")
+        }));
+    }
+    close_quick_meeting(window, &dialog);
+    window.close();
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session"]
+fn ltr_quick_meeting_fits_compact_widths() {
+    let app = layout_test_app(
+        gtk::TextDirection::Ltr,
+        "io.github.samkamer.EasyTZ.LtrQuickMeetingTest",
+        "UTC",
+    );
+    let window = &app.widgets.window;
+    let quick_meeting = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("Quick meeting"))
+        .unwrap();
+    for width in QUICK_MEETING_WIDTHS {
+        let actual = resize_planner(window, width);
+        quick_meeting.emit_clicked();
+        assert!(wait_until(Duration::from_secs(5), || window
+            .visible_dialog()
+            .is_some()));
+        let dialog = window.visible_dialog().unwrap();
+        assert_quick_meeting_fits(window, &dialog, gtk::TextDirection::Ltr, actual);
+        close_quick_meeting(window, &dialog);
+    }
+    window.close();
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session and the full pseudo-locale catalog"]
+fn pseudo_quick_meeting_fits_compact_widths() {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    const LOCALE_DIR: &str = "EASYTZ_TEST_COMPACT_LOCALE_DIR";
+    const MODE: &str = "EASYTZ_TEST_COMPACT_PSEUDO_MODE";
+    if std::env::var_os(MODE).is_some() {
+        let directory = std::env::var_os(LOCALE_DIR).unwrap();
+        crate::i18n::init(Path::new(&directory)).unwrap();
+        let app = layout_test_app(
+            gtk::TextDirection::Ltr,
+            "io.github.samkamer.EasyTZ.PseudoQuickMeetingTest",
+            "UTC",
+        );
+        let window = &app.widgets.window;
+        for width in QUICK_MEETING_WIDTHS {
+            let actual = resize_planner(window, width);
+            open_quick_meeting(&app);
+            assert!(wait_until(Duration::from_secs(5), || window
+                .visible_dialog()
+                .is_some()));
+            let dialog = window.visible_dialog().unwrap();
+            assert_ne!(dialog.title(), "Quick Meeting");
+            assert!(dialog.title().starts_with('⟦'));
+            assert_quick_meeting_fits(window, &dialog, gtk::TextDirection::Ltr, actual);
+            close_quick_meeting(window, &dialog);
+        }
+        window.close();
+        return;
+    }
+
+    let directory = std::env::var_os(LOCALE_DIR)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/i18n"));
+    assert!(
+        directory.join("zz/LC_MESSAGES/easytz.mo").is_file(),
+        "generate the full pseudo catalog with `python3 ubuntu/po/i18n.py pseudo` (without --only)"
+    );
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "tests::pseudo_quick_meeting_fits_compact_widths",
+        ])
+        .env(MODE, "1")
+        .env(LOCALE_DIR, directory)
+        .env("LC_ALL", "en_US.UTF-8")
+        .env("LANGUAGE", "zz")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && stdout.lines().any(|line| line == "running 1 test")
+            && stdout
+                .lines()
+                .any(|line| line.starts_with("test result: ok. 1 passed;")),
+        "pseudo compact Quick Meeting: {}\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session"]
+fn ltr_quick_meeting_folded_times_fit_compact_widths() {
+    quick_meeting_folded_times_fit(
+        gtk::TextDirection::Ltr,
+        "io.github.samkamer.EasyTZ.LtrQuickMeetingFoldTest",
+    );
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session"]
+fn rtl_quick_meeting_folded_times_fit_compact_widths() {
+    quick_meeting_folded_times_fit(
+        gtk::TextDirection::Rtl,
+        "io.github.samkamer.EasyTZ.RtlQuickMeetingFoldTest",
+    );
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session"]
+fn rtl_planner_and_quick_meeting_layout() {
+    fn assert_rtl(widget: &gtk::Widget) {
+        assert_eq!(
+            widget.direction(),
+            gtk::TextDirection::Rtl,
+            "{} did not inherit RTL direction",
+            widget.type_().name()
+        );
+    }
+
+    fn x(widget: &gtk::Widget, root: &gtk::Widget) -> f32 {
+        widget.compute_bounds(root).unwrap().x()
+    }
+
+    fn assert_fits_horizontally(widget: &gtk::Widget, root: &gtk::Widget) {
+        let bounds = widget.compute_bounds(root).unwrap();
+        assert!(bounds.x() >= -1.0);
+        assert!(
+            bounds.x() + bounds.width() <= root.width() as f32 + 1.0,
+            "{} at x={} width={} exceeds {} width={}",
+            widget.type_().name(),
+            bounds.x(),
+            bounds.width(),
+            root.type_().name(),
+            root.width()
+        );
+    }
+
+    let app = layout_test_app(
+        gtk::TextDirection::Rtl,
+        "io.github.samkamer.EasyTZ.RtlWorkflowTest",
+        "UTC",
+    );
+    {
+        let mut state = app.state.borrow_mut();
+        state.date = "2027-03-09".parse().unwrap();
+        state.selected_start = Some("2027-03-09T09:30:00Z".parse().unwrap());
+        state.selected_slot = None;
+    }
+    refresh(&app);
+    let window = &app.widgets.window;
+
+    for width in [MIN_WINDOW_WIDTH, 640, 1240] {
+        let actual = resize_planner(window, width);
+        let expected_orientation = if actual < 1000 {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        };
+        assert!(wait_until(Duration::from_secs(5), || {
+            app.widgets.workspace.orientation() == expected_orientation
+        }));
+        assert_eq!(window.width(), actual);
+        for widget in [
+            app.widgets.workspace.upcast_ref::<gtk::Widget>(),
+            app.widgets.date_previous.upcast_ref::<gtk::Widget>(),
+            app.widgets.date_next.upcast_ref::<gtk::Widget>(),
+            app.widgets.timeline.upcast_ref::<gtk::Widget>(),
+            app.widgets.heatmap.widget().upcast_ref::<gtk::Widget>(),
+            app.widgets.impact_host.upcast_ref::<gtk::Widget>(),
+        ] {
+            assert_rtl(widget);
+        }
+        let previous = x(app.widgets.date_previous.upcast_ref(), window.upcast_ref());
+        let next = x(app.widgets.date_next.upcast_ref(), window.upcast_ref());
+        assert!(
+            previous > next,
+            "date navigation was not mirrored at {width}px"
+        );
+        assert_fits_horizontally(app.widgets.workspace.upcast_ref(), window.upcast_ref());
+        let scrolled = app
+            .widgets
+            .timeline
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>()
+            .unwrap();
+        let horizontal = scrolled.hadjustment();
+        assert!(horizontal.upper() <= horizontal.page_size());
+    }
+
+    let quick_meeting = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("Quick meeting"))
+        .unwrap();
+    for width in QUICK_MEETING_WIDTHS {
+        let actual = resize_planner(window, width);
+        quick_meeting.emit_clicked();
+        assert!(wait_until(Duration::from_secs(5), || window
+            .visible_dialog()
+            .is_some()));
+        let dialog = window.visible_dialog().unwrap();
+        assert_quick_meeting_fits(window, &dialog, gtk::TextDirection::Rtl, actual);
+        let dialog_content = dialog.child().unwrap();
+        let widgets = descendants(dialog.upcast_ref());
+        let previous = widgets
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Button>())
+            .find(|button| button.tooltip_text().as_deref() == Some("Previous 4 hours"))
+            .unwrap()
+            .clone();
+        let next = widgets
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Button>())
+            .find(|button| button.tooltip_text().as_deref() == Some("Next 4 hours"))
+            .unwrap()
+            .clone();
+        let participants_row = quick_meeting_rows(&dialog).participants;
+        assert_rtl(dialog.upcast_ref());
+        assert_rtl(&dialog_content);
+        assert_rtl(participants_row.upcast_ref());
+        assert_rtl(previous.upcast_ref());
+        assert_rtl(next.upcast_ref());
+        assert!(
+            x(previous.upcast_ref(), dialog.upcast_ref())
+                > x(next.upcast_ref(), dialog.upcast_ref()),
+            "Quick Meeting navigation was not mirrored at {width}px"
+        );
+        assert_fits_horizontally(&dialog_content, dialog.upcast_ref());
+        assert_fits_horizontally(participants_row.upcast_ref(), &dialog_content);
+        close_quick_meeting(window, &dialog);
+    }
+
+    window.close();
 }

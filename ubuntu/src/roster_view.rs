@@ -8,13 +8,17 @@ use std::{
 
 use adw::prelude::*;
 use easytz_engine::{
-    Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
-    plan_merge, plan_merge_with_clears, validate_roster_typed, zone,
+    Hours, Member, TypedImport, current_status_relative, export_roster_typed, offset_minutes,
+    parse_import_typed, plan_merge_typed, plan_merge_with_clears_typed, validate_roster_typed,
+    zone,
 };
 use gtk::{gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::i18n::{gettext, interpolate, ngettext, validation_error};
+use crate::i18n::{
+    export_error, gettext, import_error, import_note, interpolate, merge_error, ngettext,
+    validation_error,
+};
 use crate::storage::{Data, Prefs};
 
 static MEMBER_ID: AtomicU64 = AtomicU64::new(0);
@@ -780,9 +784,9 @@ fn calendar_email_controls(
     email.set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
     let remove = adw::SwitchRow::builder()
         .use_markup(false)
-        .title(gettext("Remove saved email on save"))
         .visible(has_saved_email)
         .build();
+    remove.set_title(&gettext("Remove saved email on save"));
     remove
         .bind_property("active", &email, "sensitive")
         .invert_boolean()
@@ -824,20 +828,18 @@ fn show_member_editor(
     let city = preference_input(&gettext("City or label (optional)"), &member.city);
     let is_self_row = adw::SwitchRow::builder()
         .use_markup(false)
-        .title(gettext("This is me (Self)"))
-        .subtitle(match &current_other_self {
-            Some(other) => interpolate(
-                &gettext(
-                    "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here).",
-                ),
-                &[("name", other)],
-            ),
-            None => gettext(
-                "Auto-added as the default participant when Quick Meeting opens.",
-            ),
-        })
         .active(member.is_self)
         .build();
+    is_self_row.set_title(&gettext("This is me (Self)"));
+    is_self_row.set_subtitle(&match &current_other_self {
+        Some(other) => interpolate(
+            &gettext(
+                "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here).",
+            ),
+            &[("name", other)],
+        ),
+        None => gettext("Auto-added as the default participant when Quick Meeting opens."),
+    });
     let (calendar_group, email, remove_email) = calendar_email_controls(member.email.is_some());
     let zones = crate::state::zone_list_with(&member.tz);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
@@ -848,12 +850,12 @@ fn show_member_editor(
         .unwrap_or(0) as u32;
     let zone = adw::ComboRow::builder()
         .use_markup(false)
-        .title(gettext("IANA time zone"))
         .model(&zone_model)
         .expression(string_expression())
         .selected(selected_zone)
         .enable_search(true)
         .build();
+    zone.set_title(&gettext("IANA time zone"));
     let core_start = preference_input(&gettext("Working start (HH:MM)"), &member.hours.core_start);
     let core_end = preference_input(&gettext("Working end (HH:MM)"), &member.hours.core_end);
     let stretch_start = preference_input(
@@ -1112,7 +1114,7 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
             let Some(parent) = parent.upgrade() else { return };
             match result {
                 Ok(file) => match read_bounded_import(&file, MAX_IMPORT_BYTES) {
-                    Ok(bytes) => match parse_import(
+                    Ok(bytes) => match parse_import_typed(
                         &bytes,
                         &controller.data.borrow().prefs.default_hours,
                     ) {
@@ -1122,7 +1124,7 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
                                 &gettext(
                                     "Import was not applied: {error}. Correct the JSON file and preview it again.",
                                 ),
-                                &[("error", &error)],
+                                &[("error", &import_error(&error))],
                             ),
                             true,
                         ),
@@ -1145,10 +1147,14 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
     });
 }
 
-fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, import: Import) {
+fn show_import_preview(
+    parent: &adw::Dialog,
+    controller: &Rc<RosterController>,
+    import: TypedImport,
+) {
     let import = Rc::new(import);
     let current = controller.data.borrow().clone();
-    let merge_plan = plan_merge(&current.roster, &import.roster);
+    let merge_plan = plan_merge_typed(&current.roster, &import.roster);
     let replace_validation = validate_roster_typed(&import.roster);
     let current_self = current
         .roster
@@ -1200,7 +1206,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             &gettext(
                 "Merge unavailable: {error}\nCorrect conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n",
             ),
-            &[("error", error)],
+            &[("error", &merge_error(error))],
         )),
     }
     match &replace_validation {
@@ -1240,7 +1246,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
         text.push_str(&gettext("Import notes:"));
         text.push('\n');
         for note in &import.notes {
-            text.push_str(&format!("• {note}\n"));
+            text.push_str(&format!("• {}\n", import_note(note)));
         }
     }
     summary.set_label(&text);
@@ -1353,7 +1359,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             } else {
                 (&[][..], &[][..])
             };
-            let merge = match plan_merge_with_clears(
+            let merge = match plan_merge_with_clears_typed(
                 &data.roster,
                 &import.roster,
                 cleared_emails,
@@ -1365,7 +1371,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                         &gettext(
                             "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed.",
                         ),
-                        &[("error", &error)],
+                        &[("error", &merge_error(&error))],
                     );
                     status.set_label(&message);
                     status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
@@ -1545,12 +1551,12 @@ fn choose_export(controller: &Rc<RosterController>) {
 }
 
 fn save_export(controller: &Rc<RosterController>, data: Data) {
-    let bytes = match export_roster(&data.roster, &data.prefs.default_hours) {
+    let bytes = match export_roster_typed(&data.roster, &data.prefs.default_hours) {
         Ok(bytes) => bytes,
         Err(error) => {
             let message = interpolate(
                 &gettext("Export failed: {error}"),
-                &[("error", &error.to_string())],
+                &[("error", &export_error(&error))],
             );
             controller.set_status(&message, true);
             return;
@@ -1671,7 +1677,6 @@ pub fn show_settings(
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference = adw::ComboRow::builder()
         .use_markup(false)
-        .title(gettext("Reference time zone"))
         .model(&gtk::StringList::new(&zone_refs))
         .expression(string_expression())
         .selected(
@@ -1682,10 +1687,10 @@ pub fn show_settings(
         )
         .enable_search(true)
         .build();
+    reference.set_title(&gettext("Reference time zone"));
     planning.add(&reference);
     let duration = adw::ComboRow::builder()
         .use_markup(false)
-        .title(gettext("Meeting duration"))
         .model(&string_list(&[
             &gettext("30 minutes"),
             &gettext("60 minutes"),
@@ -1697,6 +1702,7 @@ pub fn show_settings(
             _ => 1,
         })
         .build();
+    duration.set_title(&gettext("Meeting duration"));
     planning.add(&duration);
 
     let appearance = adw::PreferencesGroup::builder()
@@ -1705,7 +1711,6 @@ pub fn show_settings(
     page.add(&appearance);
     let theme = adw::ComboRow::builder()
         .use_markup(false)
-        .title(gettext("Theme"))
         .model(&string_list(&[
             &gettext("EasyTZ Slate"),
             &gettext("System"),
@@ -1719,10 +1724,10 @@ pub fn show_settings(
             _ => 0,
         })
         .build();
+    theme.set_title(&gettext("Theme"));
     appearance.add(&theme);
     let roster_view = adw::ComboRow::builder()
         .use_markup(false)
-        .title(gettext("Default roster view"))
         .model(&string_list(&[
             &gettext("Group by time zone"),
             &gettext("Group by squad"),
@@ -1734,10 +1739,10 @@ pub fn show_settings(
             _ => 0,
         })
         .build();
+    roster_view.set_title(&gettext("Default roster view"));
     appearance.add(&roster_view);
     let flat_sort = adw::ComboRow::builder()
         .use_markup(false)
-        .title(gettext("Default flat list sort"))
         .model(&string_list(&[
             &gettext("Local time"),
             &gettext("Availability tier"),
@@ -1749,6 +1754,7 @@ pub fn show_settings(
             _ => 0,
         })
         .build();
+    flat_sort.set_title(&gettext("Default flat list sort"));
     appearance.add(&flat_sort);
 
     let integration = adw::PreferencesGroup::builder()
@@ -1760,23 +1766,23 @@ pub fn show_settings(
     page.add(&integration);
     let indicator = adw::SwitchRow::builder()
         .use_markup(false)
-        .title(gettext("Show status-bar indicator"))
         .active(data.prefs.indicator)
         .build();
+    indicator.set_title(&gettext("Show status-bar indicator"));
     integration.add(&indicator);
     let background = adw::SwitchRow::builder()
         .use_markup(false)
-        .title(gettext("Continue in background"))
-        .subtitle(if data.prefs.indicator {
-            gettext(
-                "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice",
-            )
-        } else {
-            gettext("Requires the status-bar indicator to be enabled")
-        })
         .active(data.prefs.background)
         .sensitive(data.prefs.indicator)
         .build();
+    background.set_title(&gettext("Continue in background"));
+    background.set_subtitle(&if data.prefs.indicator {
+        gettext(
+            "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice",
+        )
+    } else {
+        gettext("Requires the status-bar indicator to be enabled")
+    });
     integration.add(&background);
 
     let hours_group = adw::PreferencesGroup::builder()
@@ -1806,24 +1812,20 @@ pub fn show_settings(
         hours_group.add(row);
     }
     let save_defaults = gtk::Button::with_label(&gettext("Save as default for new teammates"));
-    let defaults_row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(gettext("New teammate template"))
-        .subtitle(gettext("Does not modify existing teammates"))
-        .build();
+    let defaults_row = adw::ActionRow::builder().use_markup(false).build();
+    defaults_row.set_title(&gettext("New teammate template"));
+    defaults_row.set_subtitle(&gettext("Does not modify existing teammates"));
     defaults_row.add_suffix(&save_defaults);
     defaults_row.set_activatable_widget(Some(&save_defaults));
     hours_group.add(&defaults_row);
     let apply_all = gtk::Button::with_label(&apply_hours_label(data.roster.len()));
     apply_all.add_css_class("destructive-action");
     apply_all.set_sensitive(!data.roster.is_empty());
-    let apply_row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(gettext("Overwrite every teammate's hours"))
-        .subtitle(gettext(
-            "Also saves these values as the new-teammate default",
-        ))
-        .build();
+    let apply_row = adw::ActionRow::builder().use_markup(false).build();
+    apply_row.set_title(&gettext("Overwrite every teammate's hours"));
+    apply_row.set_subtitle(&gettext(
+        "Also saves these values as the new-teammate default",
+    ));
     apply_row.add_suffix(&apply_all);
     apply_row.set_activatable_widget(Some(&apply_all));
     hours_group.add(&apply_row);
@@ -2096,11 +2098,12 @@ impl SettingsController {
 }
 
 fn preference_input(title: &str, value: &str) -> adw::EntryRow {
-    adw::EntryRow::builder()
+    let entry = adw::EntryRow::builder()
         .use_markup(false)
-        .title(title)
         .text(value)
-        .build()
+        .build();
+    entry.set_title(title);
+    entry
 }
 
 fn preference_hours(entries: &[adw::EntryRow; 4]) -> Hours {
@@ -2345,25 +2348,37 @@ mod tests {
 
         const DIRECTORY_VAR: &str = "EASYTZ_TEST_MARKUP_LOCALE_DIR";
         const TEXT: &str = "<b>Translated</b> & unclosed <";
+        const DESCRIPTION: &str = "<b>Description</b> &amp; <";
+        const ROW: &str = "<b>Row</b> & unclosed <";
         const NAME: &str = "<i>Person</i> & unclosed <";
+
+        fn has_label(widget: &gtk::Widget, expected: &str) -> bool {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>()
+                && label.text() == expected
+            {
+                return true;
+            }
+            let mut child = widget.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                if has_label(&widget, expected) {
+                    return true;
+                }
+            }
+            false
+        }
 
         if let Some(directory) = std::env::var_os(DIRECTORY_VAR) {
             crate::i18n::init(std::path::Path::new(&directory)).unwrap();
             assert_eq!(gettext("Calendar email"), TEXT);
             adw::init().unwrap();
             let (group, email, remove) = calendar_email_controls(false);
-            let (_, title, _) = gtk::pango::parse_markup(&group.title(), '\0').unwrap();
-            let (_, description, _) =
-                gtk::pango::parse_markup(&group.description().unwrap(), '\0').unwrap();
-            assert_eq!(title, TEXT);
-            assert_eq!(description, TEXT);
-            assert!(!email.uses_markup());
-            assert_eq!(email.title(), TEXT);
-            assert!(!remove.uses_markup());
-            assert_eq!(remove.title(), TEXT);
+            assert!(has_label(group.upcast_ref(), TEXT));
+            assert!(has_label(group.upcast_ref(), DESCRIPTION));
+            assert!(has_label(email.upcast_ref(), TEXT));
+            assert!(has_label(remove.upcast_ref(), TEXT));
             let entry = preference_input(NAME, NAME);
-            assert!(!entry.uses_markup());
-            assert_eq!(entry.title(), NAME);
+            assert!(has_label(entry.upcast_ref(), NAME));
             assert_eq!(entry.text(), NAME);
 
             let application = adw::Application::builder()
@@ -2394,40 +2409,23 @@ mod tests {
                 status: gtk::Label::new(None),
                 focus_member_id: RefCell::new(None),
             });
-            let empty = empty_roster(&controller, "")
-                .downcast::<adw::StatusPage>()
-                .unwrap();
-            assert_eq!(empty.title(), TEXT);
-            let (_, description, _) =
-                gtk::pango::parse_markup(&empty.description().unwrap(), '\0').unwrap();
-            assert_eq!(description, TEXT);
+            let empty = empty_roster(&controller, "");
+            assert!(has_label(&empty, TEXT));
+            assert!(has_label(&empty, DESCRIPTION));
 
             show_member_editor(&parent, &controller, None);
             let editor = window.visible_dialog().unwrap();
-            let mut widgets = vec![editor.child().unwrap()];
-            let mut found = false;
-            while let Some(widget) = widgets.pop() {
-                if let Some(row) = widget.downcast_ref::<adw::SwitchRow>()
-                    && row.subtitle().is_some_and(|text| text.contains(NAME))
-                {
-                    assert!(!row.uses_markup());
-                    assert_eq!(
-                        row.subtitle().unwrap(),
-                        format!(
-                            "Auto-added to Quick Meeting. Currently Self: {NAME} (turning this on moves Self here)."
-                        )
-                    );
-                    found = true;
-                }
-                let mut child = widget.first_child();
-                while let Some(widget) = child {
-                    child = widget.next_sibling();
-                    widgets.push(widget);
-                }
-            }
-            assert!(found);
+            let content = editor.child().unwrap();
+            assert!(has_label(&content, ROW));
+            assert!(has_label(
+                &content,
+                &format!("<b>Currently Self: {NAME}</b> &amp; <"),
+            ));
             editor.force_close();
             parent.force_close();
+            let settings = show_settings(&window, Data::default(), |_| Ok(()));
+            assert!(has_label(settings.upcast_ref(), ROW));
+            settings.force_close();
             window.close();
             return;
         }
@@ -2443,13 +2441,22 @@ mod tests {
         let mut entries = vec![
             ("", "Content-Type: text/plain; charset=UTF-8\n"),
             ("Calendar email", TEXT),
+            ("Continue in background", ROW),
             ("Email address", TEXT),
+            ("IANA time zone", ROW),
             ("No teammates yet", TEXT),
-            ("Optional. Used only when preparing a calendar draft.", TEXT),
+            (
+                "Optional. Used only when preparing a calendar draft.",
+                DESCRIPTION,
+            ),
             ("Remove saved email on save", TEXT),
             (
                 "Add or import a roster, or explicitly load a fictional demo. No real team data is included.",
-                TEXT,
+                DESCRIPTION,
+            ),
+            (
+                "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here).",
+                "<b>Currently Self: {name}</b> &amp; <",
             ),
         ];
         entries.sort_by_key(|(original, _)| *original);
@@ -2477,6 +2484,8 @@ mod tests {
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("error parsing markup"), "{stderr}");
     }
 
     #[test]

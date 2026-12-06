@@ -5,10 +5,10 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use easytz_engine::{Hours, Member, normalize_zone_name, validate_roster_typed, zone};
+use easytz_engine::{Hours, Member, normalize_zone_name, validate_roster_typed, zone_typed};
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{gettext, interpolate, validation_error};
+use crate::i18n::{gettext, interpolate, validation_error, zone_error};
 
 const APP_ID: &str = "io.github.samkamer.EasyTZ";
 const DATA_FILE: &str = "data.json";
@@ -42,7 +42,7 @@ impl Default for Prefs {
         let system = jiff::tz::TimeZone::system();
         let reference = system
             .iana_name()
-            .filter(|name| zone(name).is_ok())
+            .filter(|name| zone_typed(name).is_ok())
             .map(normalize_zone_name)
             .unwrap_or("UTC")
             .to_owned();
@@ -151,14 +151,14 @@ fn load_from_with_limit(path: &Path, max_bytes: u64) -> Result<Loaded, String> {
         member.tz = normalize_zone_name(&member.tz).to_owned();
     }
     let mut warning = None;
-    if let Err(error) = zone(&data.prefs.reference) {
+    if let Err(error) = zone_typed(&data.prefs.reference) {
         warning = Some(interpolate(
             &gettext(
                 "Saved reference zone {zone} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone.",
             ),
             &[
                 ("zone", &format!("{:?}", data.prefs.reference)),
-                ("error", &error),
+                ("error", &zone_error(&error)),
             ],
         ));
         data.prefs.reference = "UTC".to_owned();
@@ -207,12 +207,14 @@ fn save_to_with_limit(data: &Data, path: &Path, max_bytes: u64) -> Result<(), St
 
 fn validate(data: &Data) -> Result<(), String> {
     validate_roster_typed(&data.roster).map_err(|error| validation_error(&error))?;
-    zone(&data.prefs.reference).map(|_| ()).map_err(|error| {
-        interpolate(
-            &gettext("Invalid reference time zone: {error}"),
-            &[("error", &error)],
-        )
-    })?;
+    zone_typed(&data.prefs.reference)
+        .map(|_| ())
+        .map_err(|error| {
+            interpolate(
+                &gettext("Invalid reference time zone: {error}"),
+                &[("error", &zone_error(&error))],
+            )
+        })?;
     if !matches!(data.prefs.duration, 30 | 60 | 90) {
         return Err(gettext("Meeting duration must be 30, 60, or 90 minutes"));
     }

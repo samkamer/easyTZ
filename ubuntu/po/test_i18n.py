@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from gettext import GNUTranslations
 from pathlib import Path
 import shutil
 import subprocess
@@ -173,12 +174,18 @@ class CatalogTests(unittest.TestCase):
         source = "Hello {name}, {0}: {{literal}} {value:.precision$} {width$} %1$s 100% á"
         translated = i18n.pseudo_text(source)
         self.assertEqual(i18n.placeholders(source), i18n.placeholders(translated))
-        self.assertIn("{name}", translated)
-        self.assertIn("{0}", translated)
-        self.assertIn("{value:.precision$}", translated)
-        self.assertIn("%1$s", translated)
-        self.assertTrue(translated.startswith("⟦"))
-        self.assertTrue(translated.endswith("⟧"))
+        self.assertEqual(
+            translated,
+            "⟦Héĺĺóĺó {name}, {0}: {{ĺítéŕáĺáĺ}} {value:.precision$} {width$} %1$s 100% áá⟧",
+        )
+
+    def test_pseudo_expansion_goes_beyond_the_wrappers(self) -> None:
+        source = "Stretch these words across the whole dialog."
+        translated = i18n.pseudo_text(source)
+        self.assertEqual(translated, i18n.pseudo_text(source))
+        self.assertGreaterEqual(len(translated[1:-1]), len(source) * 1.25)
+        self.assertEqual(i18n.pseudo_text("a I rhythm"), "⟦áá ÍÍ ŕhýthmhm⟧")
+        self.assertEqual(i18n.pseudo_text("{} {a} %d %% {{}} 123…"), "⟦{} {a} %d %% {{}} 123…⟧")
 
     def test_placeholder_reordering_is_allowed_but_loss_is_not(self) -> None:
         entry = i18n.Entry(
@@ -194,12 +201,23 @@ class CatalogTests(unittest.TestCase):
     def test_nested_and_escaped_template_braces(self) -> None:
         text = "{stray {inner}} {{literal}} {{{wrapped}}} {unfinished"
         self.assertEqual(i18n.placeholders(text), Counter({"{inner}": 1, "{wrapped}": 1}))
-        self.assertEqual(i18n.pseudo_text(text), "⟦{śtŕáý {inner}} {{ĺítéŕáĺ}} {{{wrapped}}} {únfíníśhéd⟧")
+        self.assertEqual(
+            i18n.pseudo_text(text), "⟦{śtŕáýáý {inner}} {{ĺítéŕáĺáĺ}} {{{wrapped}}} {únfíníśhédhéd⟧"
+        )
 
     def test_percent_prose_is_not_a_format(self) -> None:
         text = "100% complete, 80% of files, %off, %%1$s, %1$s"
         self.assertEqual(i18n.placeholders(text), Counter({"%1$s": 1}))
+        self.assertEqual(i18n.pseudo_text(text), "⟦100% ćómpĺétété, 80% óff fíĺéśéś, %ófff, %%1$s, %1$s⟧")
         i18n.validate_entry(i18n.Entry(msgid="100% complete", msgstr="100 % terminé"))
+
+    def test_pseudo_text_preserves_printf_directives_and_escapes(self) -> None:
+        text = "Copy %s/%04d %*.*f %2$*3$.*4$f %% %%1$s %%s %%%s done."
+        translated = i18n.pseudo_text(text)
+        self.assertEqual(translated, "⟦Ćópýý %s/%04d %*.*f %2$*3$.*4$f %% %%1$s %%s %%%s dónéé.⟧")
+        expected = Counter({"%s": 2, "%04d": 1, "%*.*f": 1, "%2$*3$.*4$f": 1})
+        self.assertEqual(i18n.placeholders(text), expected)
+        self.assertEqual(i18n.placeholders(translated), expected)
 
     def test_plural_placeholders_do_not_assume_english_plural_indices(self) -> None:
         entry = i18n.Entry(
@@ -241,13 +259,13 @@ class CatalogTests(unittest.TestCase):
                         i18n.extract_catalog(True, output)
 
     def test_quick_view_pseudo_value(self) -> None:
-        self.assertEqual(i18n.pseudo_text("Quick view"), "⟦Qúíćķ víéw⟧")
+        self.assertEqual(i18n.pseudo_text("Quick view"), "⟦Qúíćķćķ víéww⟧")
         self.assertEqual(i18n.placeholders("{a} {a}"), Counter({"{a}": 2}))
 
     def test_empty_positional_placeholders_are_tracked(self) -> None:
         self.assertEqual(i18n.placeholders("Files: {} and {}"), Counter({"{}": 2}))
         self.assertEqual(i18n.placeholders("{{}}"), Counter())
-        self.assertEqual(i18n.pseudo_text("Files: {}"), "⟦Fíĺéś: {}⟧")
+        self.assertEqual(i18n.pseudo_text("Files: {}"), "⟦Fíĺéśéś: {}⟧")
         valid = i18n.Entry(msgid="Files: {}", msgstr="Dateien: {}", has_msgid=True)
         i18n.validate_entry(valid, require_translation=True)
         missing = i18n.Entry(msgid="Files: {}", msgstr="Dateien: fertig", has_msgid=True)
@@ -255,12 +273,12 @@ class CatalogTests(unittest.TestCase):
             i18n.validate_entry(missing, require_translation=True)
 
     def test_pseudo_text_preserves_boundary_newlines(self) -> None:
-        self.assertEqual(i18n.pseudo_text("Line\n"), "⟦Ĺíné⟧\n")
-        self.assertEqual(i18n.pseudo_text("\nLine"), "\n⟦Ĺíné⟧")
-        self.assertEqual(i18n.pseudo_text("\nLine\n"), "\n⟦Ĺíné⟧\n")
-        for text in ("\n", "\n\n", "\n\n\n"):
+        for leading, trailing in (("", "\n"), ("\n", ""), ("\n\n", "\n\n"), ("\r\n", "\r\n")):
+            with self.subTest(leading=leading, trailing=trailing):
+                self.assertEqual(i18n.pseudo_text(f"{leading}Line{trailing}"), f"{leading}⟦Ĺínéé⟧{trailing}")
+        for text in ("", "\n", "\n\n", "\r\n\r\n"):
             self.assertEqual(i18n.pseudo_text(text), text)
-        self.assertEqual(i18n.pseudo_text("First\nSecond"), "⟦Fíŕśt\nŚéćónd⟧")
+        self.assertEqual(i18n.pseudo_text("First\nSecond"), "⟦Fíŕśtśt\nŚéćóndnd⟧")
 
     def test_quote_escapes_po_controls_and_rejects_nul(self) -> None:
         text = "a\x1b7b\x07\x0b\x7f0"
@@ -372,7 +390,10 @@ class CatalogTests(unittest.TestCase):
             lookup_dir = Path(directory) / "lookup"
             i18n.pseudo_catalog(lookup_dir, only={"Quick view"})
             lookup_mo = lookup_dir / i18n.PSEUDO_LOCALE / "LC_MESSAGES" / f"{i18n.DOMAIN}.mo"
-            self.assertTrue(lookup_mo.is_file())
+            with lookup_mo.open("rb") as stream:
+                catalog = GNUTranslations(stream)
+            self.assertEqual(catalog.gettext("Quick view"), "⟦Qúíćķćķ víéww⟧")
+            self.assertEqual(catalog.gettext("Quick meeting"), "Quick meeting")
 
 
 if __name__ == "__main__":
