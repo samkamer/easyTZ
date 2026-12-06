@@ -5,12 +5,13 @@ use std::rc::{Rc, Weak};
 use adw::prelude::*;
 use adw::{gio, glib};
 use easytz_engine::{
-    Analysis, Member, analyze, current_teammate_times, hero_time_range, zone_names,
+    Analysis, Member, Tier, analyze, current_teammate_times, hero_time_range, zone_names,
 };
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 
+use crate::i18n::{gettext, interpolate, ngettext};
 use crate::storage::{Data, save};
 use crate::widgets::wrapping_label;
 use crate::{heatmap, theme, tray};
@@ -245,7 +246,7 @@ pub(crate) fn persist(app: &Rc<App>) {
         drop(state);
         toast(
             app,
-            "Change applied for this session only; existing storage was not overwritten",
+            &gettext("Change applied for this session only; existing storage was not overwritten"),
         );
         return;
     }
@@ -259,7 +260,7 @@ pub(crate) fn persist(app: &Rc<App>) {
             app.state.borrow_mut().save_error = Some(error);
             toast(
                 app,
-                "Saving failed; the latest change remains in this session",
+                &gettext("Saving failed; the latest change remains in this session"),
             );
         }
     }
@@ -358,9 +359,9 @@ pub(crate) fn start_indicator(app: &Rc<App>) {
 }
 
 pub(crate) fn report_indicator_unavailable(app: &Rc<App>, error: &str) {
-    app.widgets
-        .indicator_banner
-        .set_title("Status-bar indicator unavailable. Use the in-app Quick view.");
+    app.widgets.indicator_banner.set_title(&gettext(
+        "Status-bar indicator unavailable. Use the in-app Quick view.",
+    ));
     app.widgets.indicator_banner.set_tooltip_text(Some(error));
     app.widgets.indicator_banner.set_revealed(true);
 }
@@ -381,24 +382,45 @@ pub(crate) fn format_meeting_date(date: Date) -> String {
 }
 
 pub(crate) fn fold_start_label(slot: &easytz_engine::Slot) -> Option<String> {
-    slot.label
-        .split_once(' ')
-        .map(|(_, offset)| format!("Start UTC{offset} (repeated time)"))
+    slot.label.split_once(' ').map(|(_, offset)| {
+        interpolate(
+            &gettext("Start UTC{offset} (repeated time)"),
+            &[("offset", offset)],
+        )
+    })
 }
 
 pub(crate) fn score_text(score: Option<u8>) -> String {
-    score.map_or_else(|| "Unscored".to_string(), |score| format!("{score}%"))
+    score.map_or_else(
+        || gettext("Unscored"),
+        |score| interpolate(&gettext("{score}%"), &[("score", &score.to_string())]),
+    )
 }
 
 pub(crate) fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
     let teammates = current_teammate_times(now, &state.data.roster)
         .into_iter()
         .map(|entry| match entry.status {
-            Ok(tier) => format!(
-                "{} · {} {} · {tier}",
-                entry.name, entry.local_time, entry.weekday
+            Ok(tier) => interpolate(
+                &gettext("{name} · {time} {weekday} · {status}"),
+                &[
+                    ("name", &entry.name),
+                    ("time", &entry.local_time),
+                    ("weekday", &entry.weekday),
+                    (
+                        "status",
+                        &match tier {
+                            Tier::Core => gettext("Working"),
+                            Tier::Stretch => gettext("Stretch"),
+                            Tier::Off => gettext("Off-Hours"),
+                        },
+                    ),
+                ],
             ),
-            Err(error) => format!("{} · current time unavailable: {error}", entry.name),
+            Err(error) => interpolate(
+                &gettext("{name} · current time unavailable: {error}"),
+                &[("name", &entry.name), ("error", &error)],
+            ),
         })
         .collect();
     let meetings = state
@@ -414,42 +436,60 @@ pub(crate) fn make_snapshot(state: &Planner, now: Timestamp) -> tray::Snapshot {
                 .enumerate()
                 .map(|(index, (slot, meeting))| {
                     let (range, _) = hero_time_range(&state.reference, meeting.start, meeting.end);
+                    let rank = (index + 1).to_string();
+                    let score = score_text(meeting.totals.score());
+                    let title = match fold_start_label(slot) {
+                        Some(fold) => interpolate(
+                            &gettext("#{rank} · {range} · {fold} · {score}"),
+                            &[
+                                ("rank", &rank),
+                                ("range", &range),
+                                ("fold", &fold),
+                                ("score", &score),
+                            ],
+                        ),
+                        None => interpolate(
+                            &gettext("#{rank} · {range} · {score}"),
+                            &[("rank", &rank), ("range", &range), ("score", &score)],
+                        ),
+                    };
                     tray::Window {
                         start: meeting.start,
-                        title: format!(
-                            "#{} · {range}{} · {}",
-                            index + 1,
-                            fold_start_label(slot)
-                                .map(|label| format!(" · {label}"))
-                                .unwrap_or_default(),
-                            score_text(meeting.totals.score())
-                        ),
+                        title,
                     }
                 })
                 .collect()
         })
         .unwrap_or_default();
+    let historical = state
+        .analysis
+        .as_ref()
+        .is_some_and(|analysis| analysis.historical);
+    let count = state.selected.len();
+    let heading_template = if historical {
+        ngettext(
+            "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected · Historical",
+            "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected · Historical",
+            count as u32,
+        )
+    } else {
+        ngettext(
+            "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected",
+            "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected",
+            count as u32,
+        )
+    };
     tray::Snapshot {
-        heading: format!(
-            "Meeting date: {} · Reference: {} · {} min · {} selected{}",
-            format_meeting_date(state.date),
-            state.data.prefs.reference,
-            state.data.prefs.duration,
-            state.selected.len(),
-            if state
-                .analysis
-                .as_ref()
-                .is_some_and(|analysis| analysis.historical)
-            {
-                " · Historical"
-            } else {
-                ""
-            }
+        heading: interpolate(
+            &heading_template,
+            &[
+                ("date", &format_meeting_date(state.date)),
+                ("reference", &state.data.prefs.reference),
+                ("duration", &state.data.prefs.duration.to_string()),
+                ("count", &state.selected.len().to_string()),
+            ],
         ),
-        historical: state
-            .analysis
-            .as_ref()
-            .is_some_and(|analysis| analysis.historical),
+        historical,
         meetings,
         teammates,
     }
@@ -469,5 +509,149 @@ pub(crate) fn refresh_quick_view(app: &Rc<App>) {
     let updater = app.quick_view_refresh.borrow().clone();
     if let Some(updater) = updater {
         updater();
+    }
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    use super::*;
+    use crate::actions::{analysis_recovery, empty_analysis_text};
+    use crate::storage::Loaded;
+    use std::process::Command;
+
+    #[test]
+    #[ignore = "requires a graphical GTK session"]
+    fn translations_are_not_cached_and_plain_group_text_is_escaped() {
+        if let Some(dir) = std::env::var_os("EASYTZ_STATE_TEST_CATALOG") {
+            adw::init().unwrap();
+            let application = adw::Application::builder()
+                .application_id(crate::APP_ID)
+                .flags(gio::ApplicationFlags::NON_UNIQUE)
+                .build();
+            application.register(gio::Cancellable::NONE).unwrap();
+            let mut data = Data::default();
+            data.prefs.indicator = false;
+            let app = App::with_data(
+                application,
+                Ok(Loaded {
+                    data,
+                    warning: None,
+                    first_launch: false,
+                }),
+            )
+            .unwrap();
+            assert_eq!(
+                empty_analysis_text(&app.state.borrow()),
+                "Open Roster to add or import teammates."
+            );
+            assert_eq!(
+                analysis_recovery(&app.state.borrow()).unwrap().1,
+                "Open Roster"
+            );
+            crate::i18n::init(std::path::Path::new(&dir)).unwrap();
+            assert_eq!(empty_analysis_text(&app.state.borrow()), "Translated empty");
+            assert_eq!(
+                analysis_recovery(&app.state.borrow()).unwrap().1,
+                "Translated roster"
+            );
+            assert!(!app.widgets.indicator_banner.uses_markup());
+            app.state.borrow_mut().data.roster.push(Member {
+                id: "test".into(),
+                name: "Test".into(),
+                squad: "A".into(),
+                city: String::new(),
+                tz: "UTC".into(),
+                email: None,
+                is_self: false,
+                hours: Default::default(),
+            });
+            let snapshot =
+                make_snapshot(&app.state.borrow(), "2026-11-27T02:00:00Z".parse().unwrap());
+            assert!(snapshot.teammates[0].contains("Translated off"));
+            refresh(&app);
+            fn has_label(widget: &gtk::Widget, text: &str) -> bool {
+                if widget
+                    .downcast_ref::<gtk::Label>()
+                    .is_some_and(|label| label.text() == text)
+                {
+                    return true;
+                }
+                let mut child = widget.first_child();
+                while let Some(widget) = child {
+                    if has_label(&widget, text) {
+                        return true;
+                    }
+                    child = widget.next_sibling();
+                }
+                false
+            }
+            assert!(has_label(
+                app.widgets.window.upcast_ref(),
+                "Teams & <people>"
+            ));
+            app.widgets.window.close();
+            return;
+        }
+        let directory =
+            std::env::temp_dir().join(format!("easytz-state-i18n-{}", std::process::id()));
+        let messages = directory.join("zz/LC_MESSAGES");
+        std::fs::create_dir_all(&messages).unwrap();
+        let originals = [
+            "",
+            "Off-Hours",
+            "Open Roster",
+            "Open Roster to add or import teammates.",
+            "Teammates’ time",
+        ];
+        let translations = [
+            "Content-Type: text/plain; charset=UTF-8\n",
+            "Translated off",
+            "Translated roster",
+            "Translated empty",
+            "Teams & <people>",
+        ];
+        let count = originals.len() as u32;
+        let mut offset = 28 + count * 16;
+        let mut original_table = Vec::new();
+        let mut translation_table = Vec::new();
+        let mut strings = Vec::new();
+        for (entries, table) in [
+            (&originals, &mut original_table),
+            (&translations, &mut translation_table),
+        ] {
+            for entry in entries {
+                table.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+                table.extend_from_slice(&offset.to_le_bytes());
+                strings.extend_from_slice(entry.as_bytes());
+                strings.push(0);
+                offset += entry.len() as u32 + 1;
+            }
+        }
+        let mut catalog = Vec::new();
+        for value in [0x950412de_u32, 0, count, 28, 28 + count * 8, 0, 0] {
+            catalog.extend_from_slice(&value.to_le_bytes());
+        }
+        catalog.extend(original_table);
+        catalog.extend(translation_table);
+        catalog.extend(strings);
+        std::fs::write(messages.join("easytz.mo"), catalog).unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "state::i18n_tests::translations_are_not_cached_and_plain_group_text_is_escaped",
+            ])
+            .env("EASYTZ_STATE_TEST_CATALOG", &directory)
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("LANGUAGE", "zz")
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 }

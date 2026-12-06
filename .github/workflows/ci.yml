@@ -25,9 +25,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            gettext \
             libgtk-4-dev \
             libadwaita-1-dev \
+            locales \
             xvfb
+          sudo locale-gen en_US.UTF-8
 
       - name: Check formatting
         run: cargo fmt --check
@@ -37,6 +40,28 @@ jobs:
 
       - name: Run unit tests
         run: cargo test --workspace --locked
+
+      - name: Test translation tooling
+        run: python3 -m unittest discover -s ubuntu/po -p 'test_*.py' -v
+
+      - name: Validate translation catalogs
+        run: |
+          python3 ubuntu/po/i18n.py extract --check
+          python3 ubuntu/po/i18n.py validate
+          python3 ubuntu/po/i18n.py pseudo
+          python3 ubuntu/po/i18n.py pseudo --output-dir target/i18n/lookup --only 'Quick view'
+
+      - name: Run pseudo-locale GTK workflow test
+        run: |
+          env \
+            GTK_A11Y=none \
+            EASYTZ_TEST_LOCALE_DIR="$PWD/target/i18n/lookup" \
+            EASYTZ_TEST_EXPECTED='⟦Qúíćķ víéw⟧' \
+            EASYTZ_TEST_EXPECTED_SINGULAR='One teammate' \
+            EASYTZ_TEST_EXPECTED_PLURAL='{count} teammates' \
+            LC_ALL=en_US.UTF-8 \
+            LANGUAGE=zz \
+            xvfb-run -a cargo test -p easytz --locked -- --ignored --exact i18n::tests::catalog_lookup_in_planner
 
       - name: Run GTK workflow tests
         run: |
@@ -51,6 +76,9 @@ jobs:
 
       - name: Build .deb package
         run: ./ubuntu/build-deb.sh
+
+      - name: Verify packaged translation catalogs
+        run: python3 ubuntu/po/i18n.py package target/deb/easytz_*_amd64.deb
 
       - name: Upload .deb package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

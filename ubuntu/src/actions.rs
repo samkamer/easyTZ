@@ -7,6 +7,7 @@ use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 
+use crate::i18n::{gettext, interpolate};
 use crate::roster_view::{self, RosterChange, SettingsChange};
 use crate::state::{
     App, Planner, announce, apply_slate_class, apply_theme, dispatch_render, refresh,
@@ -29,19 +30,19 @@ pub(crate) fn copy_summary(app: &Rc<App>) {
     match (text, gdk::Display::default()) {
         (Some(text), Some(display)) => {
             display.clipboard().set_text(&text);
-            let msg = "Meeting summary copied to the clipboard";
-            toast(app, msg);
-            announce(app, msg);
+            let msg = gettext("Meeting summary copied to the clipboard");
+            toast(app, &msg);
+            announce(app, &msg);
         }
         (None, _) => {
-            let msg = "Select an available meeting before copying";
-            toast(app, msg);
-            announce(app, msg);
+            let msg = gettext("Select an available meeting before copying");
+            toast(app, &msg);
+            announce(app, &msg);
         }
         (_, None) => {
-            let msg = "Copy failed: no display clipboard is available";
-            toast(app, msg);
-            announce(app, msg);
+            let msg = gettext("Copy failed: no display clipboard is available");
+            toast(app, &msg);
+            announce(app, &msg);
         }
     }
 }
@@ -92,37 +93,46 @@ pub(crate) fn choose_date(app: &Rc<App>) {
     app.widgets.calendar_button.popup();
 }
 
-pub(crate) fn analysis_recovery(state: &Planner) -> Option<(String, &'static str, RecoveryAction)> {
+pub(crate) fn analysis_recovery(state: &Planner) -> Option<(String, String, RecoveryAction)> {
     if state.data.roster.is_empty() {
         Some((
-            "Add teammates to analyze the timeline.".into(),
-            "Open Roster",
+            gettext("Add teammates to analyze the timeline."),
+            gettext("Open Roster"),
             open_roster,
         ))
     } else if let Some(error) = &state.analysis_error {
         Some((
-            format!(
-                "Unable to analyze this date: {error}. Try a different date or check the selected teammates’ time zones and hours."
+            interpolate(
+                &gettext(
+                    "Unable to analyze this date: {error}. Try a different date or check the selected teammates’ time zones and hours.",
+                ),
+                &[("error", error)],
             ),
-            "Choose date",
+            gettext("Choose date"),
             choose_date,
         ))
     } else if state.analysis.is_none() {
-        Some(("No participants selected. Choose a squad or select all teammates to see scored windows.".into(), "Select all", select_all))
+        Some((
+            gettext(
+                "No participants selected. Choose a squad or select all teammates to see scored windows.",
+            ),
+            gettext("Select all"),
+            select_all,
+        ))
     } else {
         None
     }
 }
 
-pub(crate) fn empty_analysis_text(state: &Planner) -> &'static str {
+pub(crate) fn empty_analysis_text(state: &Planner) -> String {
     if state.data.roster.is_empty() {
-        "Open Roster to add or import teammates."
+        gettext("Open Roster to add or import teammates.")
     } else if state.analysis_error.is_some() {
-        "Analysis failed. Try another date or check your roster."
+        gettext("Analysis failed. Try another date or check your roster.")
     } else if state.analysis.is_none() {
-        "Select at least one teammate to score meeting windows."
+        gettext("Select at least one teammate to score meeting windows.")
     } else {
-        "Choose an available half-hour start on the timeline."
+        gettext("Choose an available half-hour start on the timeline.")
     }
 }
 
@@ -211,10 +221,10 @@ pub(crate) fn step_date(app: &Rc<App>, delta: i64) {
     if gap {
         announce(
             app,
-            "Meeting date updated; the selected wall time is unavailable in a DST gap",
+            &gettext("Meeting date updated; the selected wall time is unavailable in a DST gap"),
         );
     } else {
-        announce(app, "Meeting date updated");
+        announce(app, &gettext("Meeting date updated"));
     }
 }
 
@@ -240,7 +250,7 @@ pub(crate) fn select_slot(app: &Rc<App>, index: usize) {
         state.date_step_wall_clock = None;
     }
     dispatch_render(app);
-    announce(app, "Selected meeting start updated");
+    announce(app, &gettext("Selected meeting start updated"));
 }
 
 pub(crate) fn step_timeline(app: &Rc<App>, delta: i32) {
@@ -309,9 +319,12 @@ pub(crate) fn go_to_current_time(app: &Rc<App>) {
     }
     refresh(app);
     if app.state.borrow().selected_start.is_some() && app.state.borrow().selected_slot.is_some() {
-        announce(app, "Current time slot selected");
+        announce(app, &gettext("Current time slot selected"));
     } else {
-        announce(app, "Meeting date reset to the current slot’s date");
+        announce(
+            app,
+            &gettext("Meeting date reset to the current slot’s date"),
+        );
     }
 }
 
@@ -335,7 +348,10 @@ pub(crate) fn set_organizer(app: &Rc<App>, id: Option<&str>) {
             return;
         };
         let Ok(reference) = zone(&member.tz) else {
-            toast(app, "Could not use this teammate’s reference time zone");
+            toast(
+                app,
+                &gettext("Could not use this teammate’s reference time zone"),
+            );
             return;
         };
         data.prefs.reference.clone_from(&member.tz);
@@ -347,7 +363,13 @@ pub(crate) fn set_organizer(app: &Rc<App>, id: Option<&str>) {
         member.is_self = id == Some(member.id.as_str());
     }
     if !storage_blocked && let Err(error) = save(&data) {
-        toast(app, &format!("Could not save the Self marker: {error}"));
+        toast(
+            app,
+            &interpolate(
+                &gettext("Could not save the Self marker: {error}"),
+                &[("error", &error)],
+            ),
+        );
         return;
     }
     {
@@ -364,15 +386,19 @@ pub(crate) fn set_organizer(app: &Rc<App>, id: Option<&str>) {
         }
     }
     refresh(app);
-    let message = match organizer {
-        Some((person, name, _)) => format!("Marked {person} as Self · Reference time zone: {name}"),
-        None => "Cleared the Self marker".to_owned(),
+    let message = match (organizer, storage_blocked) {
+        (Some((person, name, _)), false) => interpolate(
+            &gettext("Marked {person} as Self · Reference time zone: {name}"),
+            &[("person", &person), ("name", &name)],
+        ),
+        (Some((person, name, _)), true) => interpolate(
+            &gettext("Marked {person} as Self · Reference time zone: {name} (this session only)"),
+            &[("person", &person), ("name", &name)],
+        ),
+        (None, false) => gettext("Cleared the Self marker"),
+        (None, true) => gettext("Cleared the Self marker (this session only)"),
     };
-    if storage_blocked {
-        toast(app, &format!("{message} (this session only)"));
-    } else {
-        toast(app, &message);
-    }
+    toast(app, &message);
 }
 
 pub(crate) fn open_quick_meeting(app: &Rc<App>) {
@@ -435,7 +461,7 @@ pub(crate) fn open_roster(app: &Rc<App>) {
         instant,
         move |change| {
             let Some(app) = weak.upgrade() else {
-                return Err("The planner is no longer available".to_string());
+                return Err(gettext("The planner is no longer available"));
             };
             let organizer_reference = match &change {
                 RosterChange::Roster {
@@ -494,7 +520,9 @@ pub(crate) fn open_roster(app: &Rc<App>) {
             if persist_data && storage_blocked {
                 toast(
                     &app,
-                    "Change applied for this session only; existing storage was not overwritten",
+                    &gettext(
+                        "Change applied for this session only; existing storage was not overwritten",
+                    ),
                 );
             }
             Ok(())
@@ -533,7 +561,7 @@ pub(crate) fn open_settings(app: &Rc<App>) {
     let weak = Rc::downgrade(app);
     let dialog = roster_view::show_settings(&app.widgets.window, data, move |change| {
         let Some(app) = weak.upgrade() else {
-            return Err("The planner is no longer available".to_string());
+            return Err(gettext("The planner is no longer available"));
         };
         let storage_blocked = app.state.borrow().storage_error.is_some();
         let mut candidate = app.state.borrow().data.clone();
@@ -576,7 +604,9 @@ pub(crate) fn open_settings(app: &Rc<App>) {
         if storage_blocked {
             toast(
                 &app,
-                "Change applied for this session only; existing storage was not overwritten",
+                &gettext(
+                    "Change applied for this session only; existing storage was not overwritten",
+                ),
             );
         }
         Ok(())

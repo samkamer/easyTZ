@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
 use easytz_engine::{
-    Analysis, Hours, Meeting, Member, PersonImpact, Totals, analyze_next_24_hours,
+    Analysis, Hours, Meeting, Member, PersonImpact, Tier, Totals, analyze_next_24_hours,
     normalize_zone_name, zone, zoned_time_range,
 };
 use gtk::{cairo, gdk, glib};
@@ -14,6 +14,7 @@ use jiff::{
     tz::{AmbiguousOffset, TimeZone},
 };
 
+use crate::i18n::{gettext, interpolate, ngettext, validation_error};
 use crate::roster_view::string_expression;
 use crate::theme::{self, Rgba};
 use crate::widgets::{
@@ -139,7 +140,9 @@ impl Session {
         if self.members().eq(snapshot.iter()) {
             Ok(())
         } else {
-            Err("Participants changed. Reopen the draft from Quick Meeting.".to_owned())
+            Err(gettext(
+                "Participants changed. Reopen the draft from Quick Meeting.",
+            ))
         }
     }
 
@@ -204,7 +207,7 @@ impl Session {
     pub fn add_manual(&mut self, name: &str, email: &str, tz: &str) -> Result<String, String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("Enter a name so this person can be identified.".into());
+            return Err(gettext("Enter a name so this person can be identified."));
         }
         let email = email.trim();
         let mut member = Member {
@@ -217,11 +220,17 @@ impl Session {
             hours: quick_hours(),
             is_self: false,
         };
-        member.validate().map_err(|error| {
-            if error.starts_with("email") {
-                "Enter a valid email address, or leave email empty.".to_owned()
+        member.validate_typed().map_err(|error| {
+            if matches!(
+                error,
+                easytz_engine::ValidationError::At {
+                    field: easytz_engine::MemberField::Email,
+                    ..
+                }
+            ) {
+                gettext("Enter a valid email address, or leave email empty.")
             } else {
-                error
+                validation_error(&error)
             }
         })?;
         member.id = self.fresh_id();
@@ -275,7 +284,7 @@ impl Session {
 
     pub fn set_duration(&mut self, duration: u16) -> Result<(), String> {
         if !DURATIONS.contains(&duration) {
-            return Err("Duration must be 30, 60, or 90 minutes".into());
+            return Err(gettext("Duration must be 30, 60, or 90 minutes"));
         }
         if self.duration != duration {
             self.duration = duration;
@@ -646,12 +655,12 @@ impl Session {
         match self.choice() {
             Choice::Ready(meeting) => Ok(meeting.clone()),
             Choice::NoParticipants if self.participants.is_empty() => {
-                Err("Add at least one participant before scheduling.".into())
+                Err(gettext("Add at least one participant before scheduling."))
             }
-            Choice::NoParticipants => {
-                Err("Include at least one participant before scheduling.".into())
-            }
-            Choice::Unselected => Err("Choose a start time before scheduling.".into()),
+            Choice::NoParticipants => Err(gettext(
+                "Include at least one participant before scheduling.",
+            )),
+            Choice::Unselected => Err(gettext("Choose a start time before scheduling.")),
             Choice::Expired(start) => Err(expired_text(start, &self.reference)),
         }
     }
@@ -700,9 +709,10 @@ pub fn format_date_option(date: Date) -> String {
 }
 
 pub fn score_text(totals: &Totals) -> String {
-    totals
-        .score()
-        .map_or_else(|| "Unscored".to_owned(), |score| format!("{score}% fair"))
+    totals.score().map_or_else(
+        || gettext("Unscored"),
+        |score| interpolate(&gettext("{score} fair"), &[("score", &format!("{score}%"))]),
+    )
 }
 
 pub fn time_range(start: Timestamp, end: Timestamp, tz: &TimeZone) -> String {
@@ -710,25 +720,33 @@ pub fn time_range(start: Timestamp, end: Timestamp, tz: &TimeZone) -> String {
 }
 
 pub fn start_label(meeting: &Meeting, reference: &TimeZone) -> String {
-    format!(
-        "{} · {}",
-        time_range(meeting.start, meeting.end, reference),
-        score_text(&meeting.totals)
+    interpolate(
+        &gettext("{time} · {score}"),
+        &[
+            ("time", &time_range(meeting.start, meeting.end, reference)),
+            ("score", &score_text(&meeting.totals)),
+        ],
     )
 }
 
 pub fn slot_accessible_label(meeting: &Meeting, reference: &TimeZone, selected: bool) -> String {
-    let selected_suffix = if selected { ", selected" } else { "" };
-    format!(
-        "{}, {}{selected_suffix}",
-        time_range(meeting.start, meeting.end, reference),
-        fairness_text(&meeting.totals)
+    let template = if selected {
+        gettext("{time}, {fairness}, selected")
+    } else {
+        gettext("{time}, {fairness}")
+    };
+    interpolate(
+        &template,
+        &[
+            ("time", &time_range(meeting.start, meeting.end, reference)),
+            ("fairness", &fairness_text(&meeting.totals)),
+        ],
     )
 }
 
 pub fn viewport_range_label(slice: &[Meeting], reference: &TimeZone) -> String {
     let (Some(first), Some(last)) = (slice.first(), slice.last()) else {
-        return "No start times in the next 24 hours".to_owned();
+        return gettext("No start times in the next 24 hours");
     };
     let first_z = first.start.to_zoned(reference.clone());
     let last_z = last.start.to_zoned(reference.clone());
@@ -748,27 +766,47 @@ pub fn viewport_range_label(slice: &[Meeting], reference: &TimeZone) -> String {
 }
 
 pub fn fairness_text(totals: &Totals) -> String {
-    format!(
-        "Fairness {} · Working {} · Stretch {} · Off-Hours {} · Local weekend {}",
-        totals
-            .score()
-            .map_or_else(|| "unscored".to_owned(), |score| format!("{score}%")),
-        totals.core,
-        totals.stretch,
-        totals.off,
-        totals.weekend
+    interpolate(
+        &gettext(
+            "Fairness {fairness} · Working {working} · Stretch {stretch} · Off-Hours {off} · Local weekend {weekend}",
+        ),
+        &[
+            (
+                "fairness",
+                &totals
+                    .score()
+                    .map_or_else(|| gettext("unscored"), |score| format!("{score}%")),
+            ),
+            ("working", &totals.core.to_string()),
+            ("stretch", &totals.stretch.to_string()),
+            ("off", &totals.off.to_string()),
+            ("weekend", &totals.weekend.to_string()),
+        ],
     )
 }
 
 pub fn person_text(person: &PersonImpact) -> String {
-    let weekend = if person.weekend {
-        " · Local weekend"
+    person_text_with_city(person, &person.city)
+}
+
+fn person_text_with_city(person: &PersonImpact, city: &str) -> String {
+    let template = if person.weekend {
+        gettext("{city} · {time} local · {tier} · Local weekend")
     } else {
-        ""
+        gettext("{city} · {time} local · {tier}")
     };
-    format!(
-        "{} · {} local · {}{weekend}",
-        person.city, person.local_range, person.tier
+    let tier = match person.tier {
+        Tier::Core => gettext("Working"),
+        Tier::Stretch => gettext("Stretch"),
+        Tier::Off => gettext("Off-Hours"),
+    };
+    interpolate(
+        &template,
+        &[
+            ("city", city),
+            ("time", &person.local_range),
+            ("tier", &tier),
+        ],
     )
 }
 
@@ -779,42 +817,77 @@ pub fn expired_text(start: Timestamp, reference: &TimeZone) -> String {
         z.strftime("%a %d %b %H:%M"),
         z.strftime("%:z")
     );
-    format!(
-        "The start you chose ({label}) is no longer available within the next 24 hours. Choose a start again before scheduling."
+    interpolate(
+        &gettext(
+            "The start you chose ({label}) is no longer available within the next 24 hours. Choose a start again before scheduling.",
+        ),
+        &[("label", &label)],
     )
+}
+
+fn city_is_missing(member: &Member) -> bool {
+    let city = member.city.trim();
+    city.is_empty() || city == "_" || city.eq_ignore_ascii_case("none")
+}
+
+fn city_label(member: &Member) -> String {
+    if city_is_missing(member) {
+        gettext("Not shared")
+    } else {
+        member.city_label()
+    }
 }
 
 pub fn participant_subtitle(participant: &Participant) -> String {
     let member = &participant.member;
     let origin = match participant.origin {
-        Origin::Manual => "Added here".to_owned(),
-        Origin::Roster(_) if member.is_self => {
-            format!("Self · Roster copy · {}", member.squad)
-        }
-        Origin::Roster(_) => format!("Roster copy · {}", member.squad),
+        Origin::Manual => gettext("Added here"),
+        Origin::Roster(_) if member.is_self => interpolate(
+            &gettext("Self · Roster copy · {squad}"),
+            &[("squad", &member.squad)],
+        ),
+        Origin::Roster(_) => interpolate(
+            &gettext("Roster copy · {squad}"),
+            &[("squad", &member.squad)],
+        ),
     };
-    format!(
-        "{origin} · {} · {} · Working {}–{} · Stretch {}–{}",
-        member.city_label(),
-        member.tz.replace('_', " "),
-        member.hours.core_start,
-        member.hours.core_end,
-        member.hours.stretch_start,
-        member.hours.stretch_end
+    interpolate(
+        &gettext(
+            "{origin} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}",
+        ),
+        &[
+            ("origin", &origin),
+            ("city", &city_label(member)),
+            ("zone", &member.tz.replace('_', " ")),
+            ("core_start", &member.hours.core_start),
+            ("core_end", &member.hours.core_end),
+            ("stretch_start", &member.hours.stretch_start),
+            ("stretch_end", &member.hours.stretch_end),
+        ],
     )
 }
 
 fn roster_subtitle(member: &Member) -> String {
-    let self_tag = if member.is_self { "Self · " } else { "" };
-    format!(
-        "{self_tag}{} · {} · {} · Working {}–{} · Stretch {}–{}",
-        member.squad,
-        member.city_label(),
-        member.tz.replace('_', " "),
-        member.hours.core_start,
-        member.hours.core_end,
-        member.hours.stretch_start,
-        member.hours.stretch_end
+    let template = if member.is_self {
+        gettext(
+            "Self · {squad} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}",
+        )
+    } else {
+        gettext(
+            "{squad} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}",
+        )
+    };
+    interpolate(
+        &template,
+        &[
+            ("squad", &member.squad),
+            ("city", &city_label(member)),
+            ("zone", &member.tz.replace('_', " ")),
+            ("core_start", &member.hours.core_start),
+            ("core_end", &member.hours.core_end),
+            ("stretch_start", &member.hours.stretch_start),
+            ("stretch_end", &member.hours.stretch_end),
+        ],
     )
 }
 
@@ -975,7 +1048,9 @@ impl SlotWidget {
         self.button.set_sensitive(false);
         self.button.set_tooltip_text(None);
         self.button
-            .update_property(&[gtk::accessible::Property::Label("Unavailable slot")]);
+            .update_property(&[gtk::accessible::Property::Label(&gettext(
+                "Unavailable slot",
+            ))]);
         self.area.queue_draw();
     }
 
@@ -1147,9 +1222,9 @@ impl View {
         let slice = session.viewport_slice();
         let included_count = session.members().count();
         let viewport_range = if session.participants().is_empty() {
-            "Add a participant to score start times".to_owned()
+            gettext("Add a participant to score start times")
         } else if included_count == 0 {
-            "No participants selected".to_owned()
+            gettext("No participants selected")
         } else {
             viewport_range_label(slice, reference)
         };
@@ -1189,11 +1264,13 @@ impl View {
             Choice::NoParticipants => (
                 ChoiceKind::NoParticipants,
                 if session.participants().is_empty() {
-                    "Add at least one participant to score start times. Scheduling is off until then."
-                        .to_owned()
+                    gettext(
+                        "Add at least one participant to score start times. Scheduling is off until then.",
+                    )
                 } else {
-                    "No participants selected. Include yourself or add someone to score start times."
-                        .to_owned()
+                    gettext(
+                        "No participants selected. Include yourself or add someone to score start times.",
+                    )
                 },
                 None,
                 Vec::new(),
@@ -1201,29 +1278,46 @@ impl View {
             Choice::Unselected => (
                 ChoiceKind::Unselected,
                 if session.starts().is_empty() {
-                    "No start times are available within the next 24 hours.".to_owned()
+                    gettext("No start times are available within the next 24 hours.")
                 } else {
-                    "Choose a start time in the heatmap or dropdown to see local times and schedule."
-                        .to_owned()
+                    gettext(
+                        "Choose a start time in the heatmap or dropdown to see local times and schedule.",
+                    )
                 },
                 None,
                 Vec::new(),
             ),
-            Choice::Ready(meeting) => (
-                ChoiceKind::Ready,
-                format!(
-                    "Selected start: {} ({})",
-                    time_range(meeting.start, meeting.end, reference),
-                    session.reference_name().replace('_', " ")
-                ),
-                Some(fairness_text(&meeting.totals)),
-                meeting
-                    .squads
-                    .iter()
-                    .flat_map(|squad| squad.members.iter())
-                    .map(|person| (person.name.clone(), person_text(person)))
-                    .collect(),
-            ),
+            Choice::Ready(meeting) => {
+                let missing_cities: BTreeSet<&str> = session
+                    .members()
+                    .filter(|member| city_is_missing(member))
+                    .map(|member| member.id.as_str())
+                    .collect();
+                (
+                    ChoiceKind::Ready,
+                    interpolate(
+                        &gettext("Selected start: {time} ({zone})"),
+                        &[
+                            ("time", &time_range(meeting.start, meeting.end, reference)),
+                            ("zone", &session.reference_name().replace('_', " ")),
+                        ],
+                    ),
+                    Some(fairness_text(&meeting.totals)),
+                    meeting
+                        .squads
+                        .iter()
+                        .flat_map(|squad| squad.members.iter())
+                        .map(|person| {
+                            let text = if missing_cities.contains(person.id.as_str()) {
+                                person_text_with_city(person, &gettext("Not shared"))
+                            } else {
+                                person_text(person)
+                            };
+                            (person.name.clone(), text)
+                        })
+                        .collect(),
+                )
+            }
             Choice::Expired(start) => (
                 ChoiceKind::Expired,
                 expired_text(start, reference),
@@ -1316,9 +1410,11 @@ impl Controller {
         };
         self.render();
         if let Some(date) = rollover {
-            let msg = format!(
-                "Meeting date switched to {} because no start times remain on the earlier date.",
-                format_date_option(date)
+            let msg = interpolate(
+                &gettext(
+                    "Meeting date switched to {date} because no start times remain on the earlier date.",
+                ),
+                &[("date", &format_date_option(date))],
             );
             set_status(&self.status, &msg, false);
         }
@@ -1344,8 +1440,9 @@ impl Controller {
         }
 
         if *self.last_date_labels.borrow() != view.date_labels {
+            let no_dates = gettext("No eligible dates");
             let labels: Vec<&str> = if view.date_labels.is_empty() {
-                vec!["No eligible dates"]
+                vec![&no_dates]
             } else {
                 view.date_labels.iter().map(String::as_str).collect()
             };
@@ -1358,7 +1455,8 @@ impl Controller {
         self.date_dropdown.set_sensitive(!view.dates.is_empty());
 
         if *self.last_labels.borrow() != view.start_labels {
-            let mut labels: Vec<&str> = vec!["Choose a start time"];
+            let choose_start = gettext("Choose a start time");
+            let mut labels: Vec<&str> = vec![&choose_start];
             labels.extend(view.start_labels.iter().map(String::as_str));
             self.start_model
                 .splice(0, self.start_model.n_items(), &labels);
@@ -1372,9 +1470,26 @@ impl Controller {
         let count = view.participants.len();
         self.participants_heading
             .set_text(&if view.included_count == count {
-                format!("Participants ({count})")
+                interpolate(
+                    &ngettext(
+                        "Participants ({count})",
+                        "Participants ({count})",
+                        u32::try_from(count).unwrap_or(u32::MAX),
+                    ),
+                    &[("count", &count.to_string())],
+                )
             } else {
-                format!("Participants ({} of {count} included)", view.included_count)
+                interpolate(
+                    &ngettext(
+                        "Participants ({included} of {count} included)",
+                        "Participants ({included} of {count} included)",
+                        u32::try_from(count).unwrap_or(u32::MAX),
+                    ),
+                    &[
+                        ("included", &view.included_count.to_string()),
+                        ("count", &count.to_string()),
+                    ],
+                )
             });
         let participants_initial =
             self.last_participants.borrow().is_empty() && view.participants.is_empty();
@@ -1385,8 +1500,8 @@ impl Controller {
             if view.participants.is_empty() {
                 let row = adw::ActionRow::new();
                 row.set_use_markup(false);
-                row.set_title("No participants yet");
-                row.set_subtitle("Add people by name or copy them from the roster.");
+                row.set_title(&gettext("No participants yet"));
+                row.set_subtitle(&gettext("Add people by name or copy them from the roster."));
                 row.set_activatable(false);
                 self.participant_list.append(&row);
             }
@@ -1401,12 +1516,13 @@ impl Controller {
                 row.set_subtitle_lines(3);
                 let remove = gtk::Button::builder()
                     .icon_name("user-trash-symbolic")
-                    .tooltip_text(format!("Remove {name}"))
+                    .tooltip_text(interpolate(&gettext("Remove {name}"), &[("name", name)]))
                     .valign(gtk::Align::Center)
                     .build();
                 remove.add_css_class("flat");
-                remove.update_property(&[gtk::accessible::Property::Label(&format!(
-                    "Remove {name} from this quick meeting"
+                remove.update_property(&[gtk::accessible::Property::Label(&interpolate(
+                    &gettext("Remove {name} from this quick meeting"),
+                    &[("name", name)],
                 ))]);
                 row.add_suffix(&remove);
                 self.participant_list.append(&row);
@@ -1419,7 +1535,7 @@ impl Controller {
                     let removed = controller.session.borrow_mut().remove(&id);
                     if removed {
                         controller.recompute();
-                        set_status(&controller.status, "Participant removed.", false);
+                        set_status(&controller.status, &gettext("Participant removed."), false);
                         controller.name.grab_focus();
                     }
                 });
@@ -1450,7 +1566,9 @@ impl Controller {
                 row.set_use_markup(false);
                 row.set_title(name);
                 row.set_subtitle(text);
-                row.set_tooltip_text(Some(crate::OFFSET_TOOLTIP));
+                row.set_tooltip_text(Some(&gettext(
+                    "Offset is the time difference from the selected reference time zone.",
+                )));
                 row.set_activatable(false);
                 self.people_list.append(&row);
             }
@@ -1477,7 +1595,7 @@ impl Controller {
             viewport_range_label(session.viewport_slice(), session.reference())
         };
         self.viewport_range_label.announce(
-            &format!("Showing {range}"),
+            &interpolate(&gettext("Showing {range}"), &[("range", &range)]),
             gtk::AccessibleAnnouncementPriority::Medium,
         );
     }
@@ -1564,7 +1682,11 @@ impl Controller {
                 self.name.set_text("");
                 self.email.set_text("");
                 self.recompute();
-                set_status(&self.status, &format!("{} added.", name.trim()), false);
+                set_status(
+                    &self.status,
+                    &interpolate(&gettext("{name} added."), &[("name", name.trim())]),
+                    false,
+                );
                 self.name.grab_focus();
             }
             Err(error) => {
@@ -1584,21 +1706,25 @@ impl Controller {
             self.session.borrow_mut().add_from_roster(&roster, ids)
         };
         self.recompute();
-        let mut parts = vec![format!(
-            "{} copied from the roster with their configured hours.",
-            result.added
-        )];
+        let mut parts = vec![
+            ngettext(
+                "{count} copied from the roster with their configured hours.",
+                "{count} copied from the roster with their configured hours.",
+                u32::try_from(result.added).unwrap_or(u32::MAX),
+            )
+            .replace("{count}", &result.added.to_string()),
+        ];
         if !result.duplicates.is_empty() {
-            parts.push(format!(
-                "Already in this meeting: {}.",
-                result.duplicates.join(", ")
-            ));
+            parts.push(
+                gettext("Already in this meeting: {names}.")
+                    .replace("{names}", &result.duplicates.join(", ")),
+            );
         }
         if !result.invalid.is_empty() {
-            parts.push(format!(
-                "Skipped invalid roster records: {}.",
-                result.invalid.join(", ")
-            ));
+            parts.push(
+                gettext("Skipped invalid roster records: {names}.")
+                    .replace("{names}", &result.invalid.join(", ")),
+            );
         }
         set_status(&self.status, &parts.join(" "), !result.invalid.is_empty());
     }
@@ -1635,13 +1761,15 @@ impl Controller {
                 controller.render();
                 match target {
                     Ok(fresh) if fresh.start == selected_start => Ok(()),
-                    Ok(_) => Err(
-                        "The selected start changed. Reopen the draft from Quick Meeting.".into(),
-                    ),
+                    Ok(_) => Err(gettext(
+                        "The selected start changed. Reopen the draft from Quick Meeting.",
+                    )),
                     Err(error) => Err(error),
                 }
             } else if selected_start < now {
-                Err("This start time has passed. Choose a new start in Quick Meeting.".into())
+                Err(gettext(
+                    "This start time has passed. Choose a new start in Quick Meeting.",
+                ))
             } else {
                 Ok(())
             }
@@ -1650,8 +1778,7 @@ impl Controller {
         let weak_guests = self.weak();
         let guest_guard = move || {
             let controller = weak_guests.upgrade().ok_or_else(|| {
-                "Participants could not be verified. Reopen the draft from Quick Meeting."
-                    .to_owned()
+                gettext("Participants could not be verified. Reopen the draft from Quick Meeting.")
             })?;
             controller
                 .session
@@ -1669,7 +1796,11 @@ impl Controller {
             guest_guard,
         ) {
             Some(calendar) => apply_slate(&calendar, self.slate),
-            None => set_status(&self.status, "There is nobody to invite yet.", true),
+            None => set_status(
+                &self.status,
+                &gettext("There is nobody to invite yet."),
+                true,
+            ),
         }
     }
 
@@ -1679,16 +1810,17 @@ impl Controller {
         };
         let count = self.session.borrow().participants().len();
         let body = if count == 0 {
-            "Nothing here is saved. Closing discards your changes to this quick meeting.".to_owned()
+            gettext("Nothing here is saved. Closing discards your changes to this quick meeting.")
         } else {
-            format!(
-                "This quick meeting has {count} participant{}. Nothing here is saved, so closing discards your changes and any chosen time.",
-                if count == 1 { "" } else { "s" }
-            )
+            ngettext(
+                "This quick meeting has {count} participant. Nothing here is saved, so closing discards your changes and any chosen time.",
+                "This quick meeting has {count} participants. Nothing here is saved, so closing discards your changes and any chosen time.",
+                u32::try_from(count).unwrap_or(u32::MAX),
+            ).replace("{count}", &count.to_string())
         };
-        let alert = adw::AlertDialog::new(Some("Discard quick meeting?"), Some(&body));
-        alert.add_response("keep", "Keep editing");
-        alert.add_response("discard", "Discard");
+        let alert = adw::AlertDialog::new(Some(&gettext("Discard quick meeting?")), Some(&body));
+        alert.add_response("keep", &gettext("Keep editing"));
+        alert.add_response("discard", &gettext("Discard"));
         alert.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         alert.set_default_response(Some("keep"));
         alert.set_close_response("keep");
@@ -1737,17 +1869,17 @@ impl Controller {
         let chosen: Rc<RefCell<BTreeSet<String>>> = Rc::default();
 
         let search = gtk::SearchEntry::builder()
-            .placeholder_text("Search names, squads, cities, or zones")
+            .placeholder_text(gettext("Search names, squads, cities, or zones"))
             .hexpand(true)
             .build();
-        search.update_property(&[gtk::accessible::Property::Label(
+        search.update_property(&[gtk::accessible::Property::Label(&gettext(
             "Filter roster by name, squad, city, or time zone",
-        )]);
-        let explanation = wrapping_label(
+        ))]);
+        let explanation = wrapping_label(&gettext(
             "Copies keep each teammate's configured working and stretch hours. They are added only to this quick meeting; your saved roster and its planner selection are not changed.",
-        );
+        ));
         explanation.add_css_class("dim-label");
-        let count = wrapping_label("No teammates chosen.");
+        let count = wrapping_label(&gettext("No teammates chosen."));
         count.add_css_class("dim-label");
         let empty = wrapping_label("");
         empty.add_css_class("dim-label");
@@ -1755,10 +1887,10 @@ impl Controller {
         list.add_css_class("boxed-list");
         list.set_selection_mode(gtk::SelectionMode::None);
 
-        let add = gtk::Button::with_label("Add selected");
+        let add = gtk::Button::with_label(&gettext("Add selected"));
         add.add_css_class("suggested-action");
         add.set_sensitive(false);
-        let cancel = gtk::Button::with_label("Cancel");
+        let cancel = gtk::Button::with_label(&gettext("Cancel"));
         let header = adw::HeaderBar::new();
         header.set_show_end_title_buttons(false);
         header.set_show_start_title_buttons(false);
@@ -1773,10 +1905,10 @@ impl Controller {
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
             if already.contains(&member.id) {
-                row.set_subtitle(&format!(
-                    "Already in this quick meeting · {}",
-                    roster_subtitle(member)
-                ));
+                row.set_subtitle(
+                    &gettext("Already in this quick meeting · {subtitle}")
+                        .replace("{subtitle}", &roster_subtitle(member)),
+                );
                 check.set_active(true);
                 check.set_sensitive(false);
                 row.set_sensitive(false);
@@ -1784,10 +1916,9 @@ impl Controller {
                 row.set_subtitle(&roster_subtitle(member));
                 row.set_activatable_widget(Some(&check));
             }
-            check.update_property(&[gtk::accessible::Property::Label(&format!(
-                "Add {} to this quick meeting",
-                member.name
-            ))]);
+            check.update_property(&[gtk::accessible::Property::Label(
+                &gettext("Add {name} to this quick meeting").replace("{name}", &member.name),
+            )]);
             row.add_prefix(&check);
             list.append(&row);
             let id = member.id.clone();
@@ -1811,10 +1942,15 @@ impl Controller {
                         }
                         chosen.len()
                     };
-                    count.set_text(&match total {
-                        0 => "No teammates chosen.".to_owned(),
-                        1 => "1 teammate chosen.".to_owned(),
-                        n => format!("{n} teammates chosen."),
+                    count.set_text(&if total == 0 {
+                        gettext("No teammates chosen.")
+                    } else {
+                        ngettext(
+                            "{count} teammate chosen.",
+                            "{count} teammates chosen.",
+                            u32::try_from(total).unwrap_or(u32::MAX),
+                        )
+                        .replace("{count}", &total.to_string())
                     });
                     add.set_sensitive(total > 0);
                 }
@@ -1822,7 +1958,9 @@ impl Controller {
             rows.push((row, member.clone()));
         }
         if roster.is_empty() {
-            empty.set_text("Your roster is empty. Add people by name in Quick Meeting instead.");
+            empty.set_text(&gettext(
+                "Your roster is empty. Add people by name in Quick Meeting instead.",
+            ));
             search.set_sensitive(false);
         }
         list.set_visible(!roster.is_empty());
@@ -1847,7 +1985,9 @@ impl Controller {
                 list.set_visible(visible > 0);
                 empty.set_visible(visible == 0);
                 if visible == 0 {
-                    empty.set_text("No teammates match this search. Chosen teammates stay chosen.");
+                    empty.set_text(&gettext(
+                        "No teammates match this search. Chosen teammates stay chosen.",
+                    ));
                 }
             }
         ));
@@ -1868,7 +2008,7 @@ impl Controller {
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&scroll));
         let chooser = adw::Dialog::builder()
-            .title("Add from roster")
+            .title(gettext("Add from roster"))
             .content_width(560)
             .content_height(600)
             .width_request(320)
@@ -1965,7 +2105,7 @@ fn build(
         .position(|zone| zone == &reference_name)
         .unwrap_or(0) as u32;
 
-    let heatmap_title = gtk::Label::new(Some("4-hour availability"));
+    let heatmap_title = gtk::Label::new(Some(&gettext("4-hour availability")));
     heatmap_title.set_xalign(0.0);
     heatmap_title.add_css_class("heading");
     let viewport_range_label = gtk::Label::new(Some(""));
@@ -1980,16 +2120,20 @@ fn build(
 
     let pan_prev = gtk::Button::builder()
         .icon_name("go-previous-symbolic")
-        .tooltip_text("Previous 4 hours")
+        .tooltip_text(gettext("Previous 4 hours"))
         .valign(gtk::Align::Center)
         .build();
-    pan_prev.update_property(&[gtk::accessible::Property::Label("Show earlier 4 hours")]);
+    pan_prev.update_property(&[gtk::accessible::Property::Label(&gettext(
+        "Show earlier 4 hours",
+    ))]);
     let pan_next = gtk::Button::builder()
         .icon_name("go-next-symbolic")
-        .tooltip_text("Next 4 hours")
+        .tooltip_text(gettext("Next 4 hours"))
         .valign(gtk::Align::Center)
         .build();
-    pan_next.update_property(&[gtk::accessible::Property::Label("Show later 4 hours")]);
+    pan_next.update_property(&[gtk::accessible::Property::Label(&gettext(
+        "Show later 4 hours",
+    ))]);
     let pan_group = horizontal_box(0);
     pan_group.add_css_class("linked");
     pan_group.append(&pan_prev);
@@ -2009,12 +2153,12 @@ fn build(
         slots.push(slot);
     }
 
-    let empty_prompt = gtk::Button::with_label("Add a participant to see availability");
+    let empty_prompt = gtk::Button::with_label(&gettext("Add a participant to see availability"));
     empty_prompt.add_css_class("pill");
     empty_prompt.add_css_class("qm-empty-prompt");
     empty_prompt.set_halign(gtk::Align::Center);
     empty_prompt.set_valign(gtk::Align::Center);
-    empty_prompt.set_tooltip_text(Some("Focus the Name entry to add a participant"));
+    empty_prompt.set_tooltip_text(Some(&gettext("Focus the Name entry to add a participant")));
 
     let heatmap_overlay = gtk::Overlay::new();
     heatmap_overlay.set_hexpand(true);
@@ -2022,10 +2166,10 @@ fn build(
     heatmap_overlay.add_overlay(&empty_prompt);
 
     let legend = horizontal_box(12);
-    legend.append(&legend_item("swatch-core", "Working"));
-    legend.append(&legend_item("swatch-stretch", "Stretch"));
-    legend.append(&legend_item("swatch-off", "Off-Hours"));
-    let horizon_note = gtk::Label::new(Some("Next 24h · Session only"));
+    legend.append(&legend_item("swatch-core", &gettext("Working")));
+    legend.append(&legend_item("swatch-stretch", &gettext("Stretch")));
+    legend.append(&legend_item("swatch-off", &gettext("Off-Hours")));
+    let horizon_note = gtk::Label::new(Some(&gettext("Next 24h · Session only")));
     horizon_note.add_css_class("caption");
     horizon_note.add_css_class("dim-label");
     horizon_note.set_hexpand(true);
@@ -2039,7 +2183,7 @@ fn build(
     heatmap_card.append(&heatmap_overlay);
     heatmap_card.append(&legend);
 
-    let date_model = gtk::StringList::new(&["No eligible dates"]);
+    let date_model = gtk::StringList::new(&[&gettext("No eligible dates")]);
     let date_dropdown = gtk::DropDown::builder()
         .model(&date_model)
         .hexpand(true)
@@ -2057,7 +2201,10 @@ fn build(
 
     let duration_labels: Vec<String> = DURATIONS
         .iter()
-        .map(|minutes| format!("{minutes} minutes"))
+        .map(|minutes| {
+            ngettext("{minutes} minute", "{minutes} minutes", u32::from(*minutes))
+                .replace("{minutes}", &minutes.to_string())
+        })
         .collect();
     let duration_refs: Vec<&str> = duration_labels.iter().map(String::as_str).collect();
     let duration_dropdown = gtk::DropDown::builder()
@@ -2072,7 +2219,7 @@ fn build(
         .build();
     compact_dropdown(&duration_dropdown);
 
-    let start_model = gtk::StringList::new(&["Choose a start time"]);
+    let start_model = gtk::StringList::new(&[&gettext("Choose a start time")]);
     let start_dropdown = gtk::DropDown::builder()
         .model(&start_model)
         .expression(string_expression())
@@ -2082,13 +2229,16 @@ fn build(
 
     let controls_row1 = horizontal_box(12);
     controls_row1.set_homogeneous(true);
-    controls_row1.append(&control_box("Meeting date", &date_dropdown));
-    controls_row1.append(&control_box("Reference time zone", &reference_dropdown));
+    controls_row1.append(&control_box(&gettext("Meeting date"), &date_dropdown));
+    controls_row1.append(&control_box(
+        &gettext("Reference time zone"),
+        &reference_dropdown,
+    ));
 
     let controls_row2 = horizontal_box(12);
     controls_row2.set_homogeneous(true);
-    controls_row2.append(&control_box("Duration", &duration_dropdown));
-    controls_row2.append(&control_box("Start time", &start_dropdown));
+    controls_row2.append(&control_box(&gettext("Duration"), &duration_dropdown));
+    controls_row2.append(&control_box(&gettext("Start time"), &start_dropdown));
 
     let controls_card = vertical_box(10);
     controls_card.add_css_class("card");
@@ -2096,20 +2246,24 @@ fn build(
     controls_card.append(&controls_row1);
     controls_card.append(&controls_row2);
 
-    let add_heading = gtk::Label::new(Some("Add a person"));
+    let add_heading = gtk::Label::new(Some(&gettext("Add a person")));
     add_heading.set_xalign(0.0);
     add_heading.add_css_class("heading");
-    let add_hint = wrapping_label("Temporary: Working 09:00–17:00 · Stretch 07:00–19:00");
+    let add_hint = wrapping_label(&gettext(
+        "Temporary: Working 09:00–17:00 · Stretch 07:00–19:00",
+    ));
     add_hint.add_css_class("caption");
     add_hint.add_css_class("dim-label");
 
-    let name = adw::EntryRow::builder().title("Name (required)").build();
+    let name = adw::EntryRow::builder()
+        .title(gettext("Name (required)"))
+        .build();
     let email = adw::EntryRow::builder()
-        .title("Email (optional)")
+        .title(gettext("Email (optional)"))
         .input_purpose(gtk::InputPurpose::Email)
         .build();
     let person_zone = adw::ComboRow::builder()
-        .title("Time zone")
+        .title(gettext("Time zone"))
         .model(&gtk::StringList::new(&zone_refs))
         .expression(string_expression())
         .enable_search(true)
@@ -2122,11 +2276,11 @@ fn build(
     add_list.append(&email);
     add_list.append(&person_zone);
 
-    let from_roster = gtk::Button::with_label("Add from roster…");
-    from_roster.set_tooltip_text(Some(
+    let from_roster = gtk::Button::with_label(&gettext("Add from roster…"));
+    from_roster.set_tooltip_text(Some(&gettext(
         "Copy teammates into this quick meeting with their configured hours",
-    ));
-    let add_person = gtk::Button::with_label("Add person");
+    )));
+    let add_person = gtk::Button::with_label(&gettext("Add person"));
     add_person.add_css_class("pill");
     let add_actions = horizontal_box(8);
     add_actions.set_halign(gtk::Align::End);
@@ -2144,7 +2298,9 @@ fn build(
     add_col.append(&add_actions);
     add_col.append(&add_error);
 
-    let participants_heading = gtk::Label::new(Some("Participants (0)"));
+    let participants_heading = gtk::Label::new(Some(
+        &ngettext("Participants ({count})", "Participants ({count})", 0).replace("{count}", "0"),
+    ));
     participants_heading.set_xalign(0.0);
     participants_heading.add_css_class("heading");
     let participant_list = gtk::ListBox::new();
@@ -2163,11 +2319,11 @@ fn build(
         .vexpand(true)
         .build();
 
-    let include_self = gtk::CheckButton::with_label("Include me in this meeting");
+    let include_self = gtk::CheckButton::with_label(&gettext("Include me in this meeting"));
     include_self.set_halign(gtk::Align::Start);
-    include_self.set_tooltip_text(Some(
+    include_self.set_tooltip_text(Some(&gettext(
         "When unchecked, your availability and email are excluded from this meeting.",
-    ));
+    )));
     include_self.set_visible(false);
 
     let list_col = vertical_box(8);
@@ -2187,9 +2343,9 @@ fn build(
     let people_list = gtk::ListBox::new();
     people_list.add_css_class("boxed-list");
     people_list.set_selection_mode(gtk::SelectionMode::None);
-    people_list.update_property(&[gtk::accessible::Property::Label(
+    people_list.update_property(&[gtk::accessible::Property::Label(&gettext(
         "Local time, tier, and weekend status for each participant",
-    )]);
+    ))]);
 
     let status = wrapping_label("");
     status.set_visible(false);
@@ -2208,11 +2364,11 @@ fn build(
         .vexpand(true)
         .build();
 
-    let schedule = gtk::Button::with_label("Open in Calendar…");
+    let schedule = gtk::Button::with_label(&gettext("Open in Calendar…"));
     schedule.add_css_class("suggested-action");
-    schedule.set_tooltip_text(Some(
+    schedule.set_tooltip_text(Some(&gettext(
         "Rechecks the chosen start, then opens a calendar draft",
-    ));
+    )));
     schedule.set_sensitive(false);
     let footer = horizontal_box(12);
     margins(&footer, 12);
@@ -2225,7 +2381,7 @@ fn build(
     toolbar.set_content(Some(&scroll));
     toolbar.add_bottom_bar(&footer);
     let dialog = adw::Dialog::builder()
-        .title("Quick Meeting")
+        .title(gettext("Quick Meeting"))
         .content_width(640)
         .content_height(780)
         .width_request(320)
@@ -2292,11 +2448,11 @@ fn build(
                 .set_include_self(check.is_active());
             controller.recompute();
             let message = if check.is_active() {
-                "You are included in this meeting."
+                gettext("You are included in this meeting.")
             } else {
-                "You are excluded from this meeting."
+                gettext("You are excluded from this meeting.")
             };
-            set_status(&controller.status, message, false);
+            set_status(&controller.status, &message, false);
         },
     ));
 
@@ -2485,6 +2641,21 @@ fn build(
 mod tests {
     use super::*;
 
+    #[test]
+    fn interpolation_preserves_values_and_supports_reordering() {
+        assert_eq!(
+            interpolate(
+                "{second} / {first} / {second}",
+                &[("first", "{second}"), ("second", "value")]
+            ),
+            "value / {second} / value"
+        );
+        assert_eq!(
+            interpolate("{unknown} {unfinished", &[]),
+            "{unknown} {unfinished"
+        );
+    }
+
     fn member(id: &str, name: &str, tz: &str) -> Member {
         Member {
             id: id.into(),
@@ -2501,6 +2672,18 @@ mod tests {
             },
             is_self: false,
         }
+    }
+
+    #[test]
+    fn missing_city_detection_does_not_treat_a_real_label_as_missing() {
+        let mut teammate = member("id", "Name", "UTC");
+        for missing in ["", "_", " None "] {
+            teammate.city = missing.into();
+            assert!(city_is_missing(&teammate));
+        }
+        teammate.city = "Not shared".into();
+        assert!(!city_is_missing(&teammate));
+        assert_eq!(city_label(&teammate), "Not shared");
     }
 
     fn self_member(id: &str, name: &str, tz: &str) -> Member {

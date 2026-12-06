@@ -9,11 +9,12 @@ use std::{
 use adw::prelude::*;
 use easytz_engine::{
     Hours, Import, Member, current_status_relative, export_roster, offset_minutes, parse_import,
-    plan_merge, plan_merge_with_clears, validate_roster, zone,
+    plan_merge, plan_merge_with_clears, validate_roster_typed, zone,
 };
 use gtk::{gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
 
+use crate::i18n::{gettext, interpolate, ngettext, validation_error};
 use crate::storage::{Data, Prefs};
 
 static MEMBER_ID: AtomicU64 = AtomicU64::new(0);
@@ -54,16 +55,16 @@ pub fn show(
 ) -> adw::Dialog {
     let add = gtk::Button::builder()
         .icon_name("list-add-symbolic")
-        .tooltip_text("Add teammate")
+        .tooltip_text(gettext("Add teammate"))
         .build();
-    add.update_property(&[gtk::accessible::Property::Label("Add teammate")]);
+    add.update_property(&[gtk::accessible::Property::Label(&gettext("Add teammate"))]);
     let import = gtk::Button::builder()
-        .label("Import")
-        .tooltip_text("Import an RC02-compatible JSON roster")
+        .label(gettext("Import"))
+        .tooltip_text(gettext("Import an RC02-compatible JSON roster"))
         .build();
     let export = gtk::Button::builder()
-        .label("Export")
-        .tooltip_text("Export roster and default hours as JSON")
+        .label(gettext("Export"))
+        .tooltip_text(gettext("Export roster and default hours as JSON"))
         .build();
     let header = adw::HeaderBar::new();
     header.pack_start(&import);
@@ -71,20 +72,20 @@ pub fn show(
     header.pack_end(&add);
 
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search names, squads, cities, or zones")
+        .placeholder_text(gettext("Search names, squads, cities, or zones"))
         .hexpand(true)
         .build();
-    search.update_property(&[gtk::accessible::Property::Label(
+    search.update_property(&[gtk::accessible::Property::Label(&gettext(
         "Filter roster by name, squad, city, or time zone",
-    )]);
-    let selected_only = gtk::CheckButton::with_label("Show selected only");
+    ))]);
+    let selected_only = gtk::CheckButton::with_label(&gettext("Show selected only"));
     let filter_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     filter_bar.append(&search);
     filter_bar.append(&selected_only);
 
-    let select_all = gtk::Button::with_label("Select all");
-    let clear = gtk::Button::with_label("Clear");
-    let invert = gtk::Button::with_label("Invert");
+    let select_all = gtk::Button::with_label(&gettext("Select all"));
+    let clear = gtk::Button::with_label(&gettext("Clear"));
+    let invert = gtk::Button::with_label(&gettext("Invert"));
     let selection_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     selection_actions.append(&select_all);
     selection_actions.append(&clear);
@@ -93,7 +94,9 @@ pub fn show(
     let selected_label = gtk::Label::builder().xalign(0.0).wrap(true).build();
     selected_label.add_css_class("dim-label");
     let explanation = gtk::Label::builder()
-        .label("Checkboxes choose the scored cohort. Search, grouping, and visibility filters never change it.")
+        .label(gettext(
+            "Checkboxes choose the scored cohort. Search, grouping, and visibility filters never change it.",
+        ))
         .xalign(0.0)
         .wrap(true)
         .build();
@@ -119,7 +122,7 @@ pub fn show(
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&body));
     let dialog = adw::Dialog::builder()
-        .title("Roster")
+        .title(gettext("Roster"))
         .content_width(880)
         .content_height(720)
         .width_request(320)
@@ -178,14 +181,14 @@ pub fn show(
                 .iter()
                 .map(|member| member.id.clone())
                 .collect();
-            controller.change_selection(selected, "All teammates selected");
+            controller.change_selection(selected, &gettext("All teammates selected"));
         }
     });
     clear.connect_clicked({
         let controller = Rc::downgrade(&controller);
         move |_| {
             if let Some(controller) = controller.upgrade() {
-                controller.change_selection(BTreeSet::new(), "Scored cohort cleared");
+                controller.change_selection(BTreeSet::new(), &gettext("Scored cohort cleared"));
             }
         }
     });
@@ -205,7 +208,7 @@ pub fn show(
                 .map(|member| member.id.clone())
                 .collect();
             drop(current);
-            controller.change_selection(selected, "Selection inverted");
+            controller.change_selection(selected, &gettext("Selection inverted"));
         }
     });
     add.connect_clicked({
@@ -236,6 +239,15 @@ pub fn show(
     });
     dialog.present(Some(parent));
     dialog
+}
+
+fn roster_city_label(city: &str) -> String {
+    let city = city.trim();
+    if city.is_empty() || city == "_" || city.eq_ignore_ascii_case("none") {
+        gettext("Not shared")
+    } else {
+        city.to_owned()
+    }
 }
 
 struct RosterController {
@@ -282,7 +294,10 @@ impl RosterController {
             }
             Err(error) => {
                 self.set_status(
-                    &format!("Change was not saved. Existing data is unchanged: {error}"),
+                    &interpolate(
+                        &gettext("Change was not saved. Existing data is unchanged: {error}"),
+                        &[("error", &error)],
+                    ),
                     true,
                 );
                 self.refresh();
@@ -301,10 +316,16 @@ impl RosterController {
         clear_children(&self.rows);
         let data = self.data.borrow();
         let selected = self.selected.borrow();
-        self.selected_label.set_label(&format!(
-            "{} of {} teammates selected for scoring",
-            selected.len(),
-            data.roster.len()
+        self.selected_label.set_label(&interpolate(
+            &ngettext(
+                "{selected} of {total} teammate selected for scoring",
+                "{selected} of {total} teammates selected for scoring",
+                data.roster.len() as u32,
+            ),
+            &[
+                ("selected", &selected.len().to_string()),
+                ("total", &data.roster.len().to_string()),
+            ],
         ));
         let query = self.search.text().to_string().to_lowercase();
         let only_selected = self.selected_only.is_active();
@@ -316,7 +337,7 @@ impl RosterController {
             .filter(|member| {
                 (!only_selected || selected.contains(&member.id))
                     && (query.is_empty() || {
-                        let city = member.city_label();
+                        let city = roster_city_label(&member.city);
                         [
                             member.name.as_str(),
                             member.squad.as_str(),
@@ -332,9 +353,9 @@ impl RosterController {
         if data.roster.is_empty() {
             self.rows.append(&empty_roster(self, &query));
         } else if visible.is_empty() {
-            let label = gtk::Label::new(Some(
+            let label = gtk::Label::new(Some(&gettext(
                 "No teammates match these visibility filters. The scored cohort is unchanged.",
-            ));
+            )));
             label.set_wrap(true);
             self.rows.append(&label);
         } else {
@@ -362,23 +383,31 @@ impl RosterController {
                     .count();
                 let all_visible_selected = selected_in_visible == visible_ids.len();
                 let header_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                let title_template = if is_filtered {
+                    gettext("{squad} · {selected}/{total} selected (visible)")
+                } else {
+                    gettext("{squad} · {selected}/{total} selected")
+                };
                 let title = gtk::Label::builder()
-                    .label(format!(
-                        "{squad_name} · {selected_in_visible}/{} selected{}",
-                        visible_ids.len(),
-                        if is_filtered { " (visible)" } else { "" }
+                    .label(interpolate(
+                        &title_template,
+                        &[
+                            ("squad", &squad_name),
+                            ("selected", &selected_in_visible.to_string()),
+                            ("total", &visible_ids.len().to_string()),
+                        ],
                     ))
                     .xalign(0.0)
                     .hexpand(true)
                     .build();
                 title.add_css_class("heading");
                 let toggle_label = match (all_visible_selected, is_filtered) {
-                    (true, true) => "Deselect visible",
-                    (false, true) => "Select visible",
-                    (true, false) => "Deselect squad",
-                    (false, false) => "Select squad",
+                    (true, true) => gettext("Deselect visible"),
+                    (false, true) => gettext("Select visible"),
+                    (true, false) => gettext("Deselect squad"),
+                    (false, false) => gettext("Select squad"),
                 };
-                let toggle_btn = gtk::Button::with_label(toggle_label);
+                let toggle_btn = gtk::Button::with_label(&toggle_label);
                 toggle_btn.connect_clicked({
                     let controller = Rc::downgrade(self);
                     let ids = visible_ids.clone();
@@ -391,12 +420,12 @@ impl RosterController {
                             for id in &ids {
                                 next.remove(id);
                             }
-                            controller.change_selection(next, "Squad deselected");
+                            controller.change_selection(next, &gettext("Squad deselected"));
                         } else {
                             for id in &ids {
                                 next.insert(id.clone());
                             }
-                            controller.change_selection(next, "Squad selected");
+                            controller.change_selection(next, &gettext("Squad selected"));
                         }
                     }
                 });
@@ -414,7 +443,7 @@ impl RosterController {
 
     fn member_row(self: &Rc<Self>, member: &Member, reference: Option<&TimeZone>) -> gtk::Widget {
         let label = if member.is_self {
-            format!("{} (Self)", member.name)
+            interpolate(&gettext("{name} (Self)"), &[("name", &member.name)])
         } else {
             member.name.clone()
         };
@@ -441,31 +470,42 @@ impl RosterController {
                 } else {
                     selected.remove(&id);
                 }
-                controller.change_selection(selected, "Scored cohort updated");
+                controller.change_selection(selected, &gettext("Scored cohort updated"));
             }
         });
         check.add_css_class("roster-member-name");
-        let clock_prefix = reference
+        let clock = reference
             .and_then(|reference| current_status_relative(member, self.instant, reference).ok())
-            .map_or_else(String::new, |(clock, _)| format!("{clock} · "));
+            .map(|(clock, _)| clock);
+        let city = roster_city_label(&member.city);
+        let zone = member.tz.replace('_', " ");
+        let primary_meta_text = if let Some(clock) = clock {
+            interpolate(
+                &gettext("{clock} · {city} · {zone}"),
+                &[("clock", &clock), ("city", &city), ("zone", &zone)],
+            )
+        } else {
+            interpolate(
+                &gettext("{city} · {zone}"),
+                &[("city", &city), ("zone", &zone)],
+            )
+        };
         let primary_meta = gtk::Label::builder()
-            .label(format!(
-                "{clock_prefix}{} · {}",
-                member.city_label(),
-                member.tz.replace('_', " ")
-            ))
+            .label(primary_meta_text)
             .xalign(0.0)
             .wrap(true)
             .build();
         primary_meta.add_css_class("roster-member-clock");
-        primary_meta.set_tooltip_text(Some(crate::OFFSET_TOOLTIP));
+        primary_meta.set_tooltip_text(Some(&gettext(crate::OFFSET_TOOLTIP)));
         let hours_meta = gtk::Label::builder()
-            .label(format!(
-                "Working {}–{} · Stretch {}–{}",
-                member.hours.core_start,
-                member.hours.core_end,
-                member.hours.stretch_start,
-                member.hours.stretch_end
+            .label(interpolate(
+                &gettext("Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"),
+                &[
+                    ("core_start", &member.hours.core_start),
+                    ("core_end", &member.hours.core_end),
+                    ("stretch_start", &member.hours.stretch_start),
+                    ("stretch_end", &member.hours.stretch_end),
+                ],
             ))
             .xalign(0.0)
             .wrap(true)
@@ -476,27 +516,23 @@ impl RosterController {
         text.append(&check);
         text.append(&primary_meta);
         text.append(&hours_meta);
+        let edit_label = interpolate(&gettext("Edit {name}"), &[("name", &member.name)]);
         let edit = gtk::Button::builder()
             .icon_name("document-edit-symbolic")
-            .tooltip_text(format!("Edit {}", member.name))
+            .tooltip_text(&edit_label)
             .valign(gtk::Align::Center)
             .build();
         edit.add_css_class("flat");
-        edit.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Edit {}",
-            member.name
-        ))]);
+        edit.update_property(&[gtk::accessible::Property::Label(&edit_label)]);
+        let remove_label = interpolate(&gettext("Remove {name}"), &[("name", &member.name)]);
         let remove = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text(format!("Remove {}", member.name))
+            .tooltip_text(&remove_label)
             .valign(gtk::Align::Center)
             .build();
         remove.add_css_class("flat");
         remove.add_css_class("roster-remove-btn");
-        remove.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Remove {}",
-            member.name
-        ))]);
+        remove.update_property(&[gtk::accessible::Property::Label(&remove_label)]);
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         controls.append(&edit);
         controls.append(&remove);
@@ -530,12 +566,14 @@ impl RosterController {
                 let member_id = member.id.clone();
                 confirm(
                     &dialog,
-                    "Remove teammate?",
-                    &format!(
-                        "Remove {} from the roster and scored cohort? This cannot be undone.",
-                        member.name
+                    &gettext("Remove teammate?"),
+                    &interpolate(
+                        &gettext(
+                            "Remove {name} from the roster and scored cohort? This cannot be undone.",
+                        ),
+                        &[("name", &member.name)],
                     ),
-                    "Remove",
+                    &gettext("Remove"),
                     true,
                     move || {
                         let mut data = controller.data.borrow().clone();
@@ -548,7 +586,12 @@ impl RosterController {
                             default_hours: None,
                             organizer_reference: None,
                         };
-                        let _ = controller.commit(data, selected, change, "Teammate removed");
+                        let _ = controller.commit(
+                            data,
+                            selected,
+                            change,
+                            &gettext("Teammate removed"),
+                        );
                     },
                 );
             }
@@ -559,19 +602,23 @@ impl RosterController {
 
 fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
     let description = if !query.is_empty() || controller.selected_only.is_active() {
-        "The roster is empty (active search or filter is showing no results). Add or import teammates, or load a fictional demo."
+        gettext(
+            "The roster is empty (active search or filter is showing no results). Add or import teammates, or load a fictional demo.",
+        )
     } else {
-        "Add or import a roster, or explicitly load a fictional demo. No real team data is included."
+        gettext(
+            "Add or import a roster, or explicitly load a fictional demo. No real team data is included.",
+        )
     };
     let page = adw::StatusPage::builder()
-        .title("No teammates yet")
+        .title(gettext("No teammates yet"))
         .description(description)
         .build();
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     actions.set_halign(gtk::Align::Center);
-    let add = gtk::Button::with_label("Add teammate");
+    let add = gtk::Button::with_label(&gettext("Add teammate"));
     add.add_css_class("suggested-action");
-    let demo = gtk::Button::with_label("Use fictional demo roster");
+    let demo = gtk::Button::with_label(&gettext("Use fictional demo roster"));
     actions.append(&add);
     actions.append(&demo);
     page.set_child(Some(&actions));
@@ -602,7 +649,12 @@ fn empty_roster(controller: &Rc<RosterController>, query: &str) -> gtk::Widget {
                 default_hours: None,
                 organizer_reference: None,
             };
-            let _ = controller.commit(data, selected, change, "Fictional demo roster loaded");
+            let _ = controller.commit(
+                data,
+                selected,
+                change,
+                &gettext("Fictional demo roster loaded"),
+            );
         }
     });
     page.upcast()
@@ -707,25 +759,27 @@ fn calendar_email_controls(
     has_saved_email: bool,
 ) -> (adw::PreferencesGroup, adw::EntryRow, adw::SwitchRow) {
     let group = adw::PreferencesGroup::builder()
-        .title("Calendar email")
+        .title(gettext("Calendar email"))
         .description(if has_saved_email {
-            "An email address is saved. It is only shown in calendar drafts. Leave this field blank to keep the saved address."
+            gettext(
+                "An email address is saved. It is only shown in calendar drafts. Leave this field blank to keep the saved address.",
+            )
         } else {
-            "Optional. Used only when preparing a calendar draft."
+            gettext("Optional. Used only when preparing a calendar draft.")
         })
         .build();
     let email = preference_input(
-        if has_saved_email {
-            "New email address"
+        &if has_saved_email {
+            gettext("New email address")
         } else {
-            "Email address"
+            gettext("Email address")
         },
         "",
     );
     email.set_input_purpose(gtk::InputPurpose::Email);
     email.set_input_hints(gtk::InputHints::PRIVATE | gtk::InputHints::NO_SPELLCHECK);
     let remove = adw::SwitchRow::builder()
-        .title("Remove saved email on save")
+        .title(gettext("Remove saved email on save"))
         .visible(has_saved_email)
         .build();
     remove
@@ -764,16 +818,21 @@ fn show_member_editor(
         .iter()
         .find(|item| item.is_self && item.id != member.id)
         .map(|item| item.name.clone());
-    let name = preference_input("Full name", &member.name);
-    let squad = preference_input("Squad", &member.squad);
-    let city = preference_input("City or label (optional)", &member.city);
+    let name = preference_input(&gettext("Full name"), &member.name);
+    let squad = preference_input(&gettext("Squad"), &member.squad);
+    let city = preference_input(&gettext("City or label (optional)"), &member.city);
     let is_self_row = adw::SwitchRow::builder()
-        .title("This is me (Self)")
+        .title(gettext("This is me (Self)"))
         .subtitle(match &current_other_self {
-            Some(other) => format!(
-                "Auto-added to Quick Meeting. Currently Self: {other} (turning this on moves Self here)."
+            Some(other) => interpolate(
+                &gettext(
+                    "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here).",
+                ),
+                &[("name", other)],
             ),
-            None => "Auto-added as the default participant when Quick Meeting opens.".to_owned(),
+            None => gettext(
+                "Auto-added as the default participant when Quick Meeting opens.",
+            ),
         })
         .active(member.is_self)
         .build();
@@ -786,19 +845,22 @@ fn show_member_editor(
         .position(|zone| zone == &member.tz)
         .unwrap_or(0) as u32;
     let zone = adw::ComboRow::builder()
-        .title("IANA time zone")
+        .title(gettext("IANA time zone"))
         .model(&zone_model)
         .expression(string_expression())
         .selected(selected_zone)
         .enable_search(true)
         .build();
-    let core_start = preference_input("Working start (HH:MM)", &member.hours.core_start);
-    let core_end = preference_input("Working end (HH:MM)", &member.hours.core_end);
-    let stretch_start = preference_input("Stretch start (HH:MM)", &member.hours.stretch_start);
-    let stretch_end = preference_input("Stretch end (HH:MM)", &member.hours.stretch_end);
+    let core_start = preference_input(&gettext("Working start (HH:MM)"), &member.hours.core_start);
+    let core_end = preference_input(&gettext("Working end (HH:MM)"), &member.hours.core_end);
+    let stretch_start = preference_input(
+        &gettext("Stretch start (HH:MM)"),
+        &member.hours.stretch_start,
+    );
+    let stretch_end = preference_input(&gettext("Stretch end (HH:MM)"), &member.hours.stretch_end);
 
     let details_group = adw::PreferencesGroup::builder()
-        .title("Teammate details")
+        .title(gettext("Teammate details"))
         .build();
     details_group.add(&name);
     details_group.add(&squad);
@@ -807,8 +869,10 @@ fn show_member_editor(
     details_group.add(&is_self_row);
 
     let hours_group = adw::PreferencesGroup::builder()
-        .title("Working hours (24h local time)")
-        .description("Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep.")
+        .title(gettext("Working hours (24h local time)"))
+        .description(gettext(
+            "Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep.",
+        ))
         .build();
     hours_group.add(&core_start);
     hours_group.add(&core_end);
@@ -828,13 +892,13 @@ fn show_member_editor(
         .propagate_natural_height(true)
         .max_content_height(620)
         .build();
-    let save = gtk::Button::with_label(if is_edit {
-        "Save changes"
+    let save = gtk::Button::with_label(&if is_edit {
+        gettext("Save changes")
     } else {
-        "Add teammate"
+        gettext("Add teammate")
     });
     save.add_css_class("suggested-action");
-    let cancel = gtk::Button::with_label("Cancel");
+    let cancel = gtk::Button::with_label(&gettext("Cancel"));
     let header = adw::HeaderBar::new();
     header.pack_start(&cancel);
     header.pack_end(&save);
@@ -843,9 +907,9 @@ fn show_member_editor(
     toolbar.set_content(Some(&scrolled));
     let dialog = adw::Dialog::builder()
         .title(if is_edit {
-            "Edit teammate"
+            gettext("Edit teammate")
         } else {
-            "Add teammate"
+            gettext("Add teammate")
         })
         .content_width(560)
         .width_request(320)
@@ -890,10 +954,10 @@ fn show_member_editor(
                     stretch_end: stretch_end.text().trim().to_owned(),
                 },
             };
-            if let Err(error) = candidate.validate() {
-                let message = format!(
-                    "Correct this teammate before saving: {}",
-                    hours_validation_label(&error)
+            if let Err(error) = candidate.validate_typed() {
+                let message = interpolate(
+                    &gettext("Correct this teammate before saving: {error}"),
+                    &[("error", &validation_error(&error))],
                 );
                 status.add_css_class("error");
                 status.set_label(&message);
@@ -914,18 +978,22 @@ fn show_member_editor(
             if is_edit {
                 let Some(position) = data.roster.iter().position(|item| item.id == candidate.id)
                 else {
-                    let message = "This teammate no longer exists. Close and reopen the editor.";
+                    let message =
+                        gettext("This teammate no longer exists. Close and reopen the editor.");
                     status.add_css_class("error");
-                    status.set_label(message);
-                    status.announce(message, gtk::AccessibleAnnouncementPriority::Medium);
+                    status.set_label(&message);
+                    status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
                     return;
                 };
                 data.roster[position] = candidate;
             } else {
                 data.roster.push(candidate);
             }
-            if let Err(error) = validate_roster(&data.roster) {
-                let message = format!("Roster validation failed: {error}");
+            if let Err(error) = validate_roster_typed(&data.roster) {
+                let message = interpolate(
+                    &gettext("Roster validation failed: {error}"),
+                    &[("error", &validation_error(&error))],
+                );
                 status.add_css_class("error");
                 status.set_label(&message);
                 status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
@@ -945,12 +1013,16 @@ fn show_member_editor(
                 organizer_reference,
             };
             let success_msg = match (is_edit, moved_from) {
-                (true, Some(prev)) => format!("Teammate updated (Self moved from {prev})"),
-                (false, Some(prev)) => {
-                    format!("Teammate added and selected (Self moved from {prev})")
-                }
-                (true, None) => "Teammate updated".to_owned(),
-                (false, None) => "Teammate added and selected".to_owned(),
+                (true, Some(prev)) => interpolate(
+                    &gettext("Teammate updated (Self moved from {name})"),
+                    &[("name", &prev)],
+                ),
+                (false, Some(prev)) => interpolate(
+                    &gettext("Teammate added and selected (Self moved from {name})"),
+                    &[("name", &prev)],
+                ),
+                (true, None) => gettext("Teammate updated"),
+                (false, None) => gettext("Teammate added and selected"),
             };
             match controller.commit(data, selected, change, &success_msg) {
                 Ok(()) => {
@@ -958,7 +1030,10 @@ fn show_member_editor(
                     dialog.close();
                 }
                 Err(error) => {
-                    let message = format!("Could not save teammate: {error}");
+                    let message = interpolate(
+                        &gettext("Could not save teammate: {error}"),
+                        &[("error", &error)],
+                    );
                     status.add_css_class("error");
                     status.set_label(&message);
                     status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
@@ -981,12 +1056,17 @@ fn read_bounded_stream(
     loop {
         let read = stream
             .read(&mut chunk, gio::Cancellable::NONE)
-            .map_err(|error| format!("the file could not be read: {error}"))?;
+            .map_err(|error| {
+                interpolate(
+                    &gettext("the file could not be read: {error}"),
+                    &[("error", &error.to_string())],
+                )
+            })?;
         if read == 0 {
             break;
         }
         if bytes.len().saturating_add(read) > max_bytes {
-            return Err("the file exceeds the 10 MiB limit".to_owned());
+            return Err(gettext("the file exceeds the 10 MiB limit"));
         }
         bytes.extend_from_slice(&chunk[..read]);
     }
@@ -1000,22 +1080,25 @@ fn read_bounded_import(file: &gio::File, max_bytes: usize) -> Result<Vec<u8>, St
         gio::Cancellable::NONE,
     ) && info.size() > max_bytes as i64
     {
-        return Err("the file exceeds the 10 MiB limit".to_owned());
+        return Err(gettext("the file exceeds the 10 MiB limit"));
     }
-    let stream = file
-        .read(gio::Cancellable::NONE)
-        .map_err(|error| format!("the file could not be read: {error}"))?;
+    let stream = file.read(gio::Cancellable::NONE).map_err(|error| {
+        interpolate(
+            &gettext("the file could not be read: {error}"),
+            &[("error", &error.to_string())],
+        )
+    })?;
     read_bounded_stream(&stream, max_bytes)
 }
 
 fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("JSON roster"));
+    filter.set_name(Some(&gettext("JSON roster")));
     filter.add_pattern("*.json");
     filter.add_mime_type("application/json");
     let chooser = gtk::FileDialog::builder()
-        .title("Import EasyTZ roster")
-        .accept_label("Preview import")
+        .title(gettext("Import EasyTZ roster"))
+        .accept_label(gettext("Preview import"))
         .default_filter(&filter)
         .build();
     chooser.open(Some(&controller.parent), gio::Cancellable::NONE, {
@@ -1032,19 +1115,28 @@ fn choose_import(parent: &adw::Dialog, controller: &Rc<RosterController>) {
                     ) {
                         Ok(import) => show_import_preview(&parent, &controller, import),
                         Err(error) => controller.set_status(
-                            &format!(
-                                "Import was not applied: {error}. Correct the JSON file and preview it again."
+                            &interpolate(
+                                &gettext(
+                                    "Import was not applied: {error}. Correct the JSON file and preview it again.",
+                                ),
+                                &[("error", &error)],
                             ),
                             true,
                         ),
                     },
                     Err(error) => controller.set_status(
-                        &format!("Import was not applied because {error}."),
+                        &interpolate(
+                            &gettext("Import was not applied because {error}."),
+                            &[("error", &error)],
+                        ),
                         true,
                     ),
                 },
                 Err(error) if error.matches(gtk::DialogError::Dismissed) => {}
-                Err(error) => controller.set_status(&format!("File chooser failed: {error}"), true),
+                Err(error) => controller.set_status(&interpolate(
+                    &gettext("File chooser failed: {error}"),
+                    &[("error", &error.to_string())],
+                ), true),
             }
         }
     });
@@ -1054,7 +1146,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     let import = Rc::new(import);
     let current = controller.data.borrow().clone();
     let merge_plan = plan_merge(&current.roster, &import.roster);
-    let replace_validation = validate_roster(&import.roster);
+    let replace_validation = validate_roster_typed(&import.roster);
     let current_self = current
         .roster
         .iter()
@@ -1071,84 +1163,125 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
         .wrap(true)
         .selectable(true)
         .build();
-    let mut text = format!("Preview: {} imported teammate(s).\n", import.roster.len());
+    let mut text = interpolate(
+        &ngettext(
+            "Preview: {count} imported teammate.\n",
+            "Preview: {count} imported teammates.\n",
+            import.roster.len() as u32,
+        ),
+        &[("count", &import.roster.len().to_string())],
+    );
     let mut self_moved_pair: Option<(String, String)> = None;
     match &merge_plan {
         Ok(merge) => {
-            text.push_str(&format!(
-                "Merge: {} new, {} updated. Existing IDs and selections are preserved; new teammates are selected.\n",
-                merge.added.len(),
-                merge.updated
+            text.push_str(&interpolate(
+                &gettext(
+                    "Merge: {added} new, {updated} updated. Existing IDs and selections are preserved; new teammates are selected.\n",
+                ),
+                &[
+                    ("added", &merge.added.len().to_string()),
+                    ("updated", &merge.updated.to_string()),
+                ],
             ));
             if let Some((old_name, new_name)) = &merge.self_moved {
-                text.push_str(&format!(
-                    "Self conflict: {old_name} is currently marked Self, while the import marks {new_name} as Self. Confirm moving Self below to merge.\n"
+                text.push_str(&interpolate(
+                    &gettext(
+                        "Self conflict: {old_name} is currently marked Self, while the import marks {new_name} as Self. Confirm moving Self below to merge.\n",
+                    ),
+                    &[("old_name", old_name), ("new_name", new_name)],
                 ));
                 self_moved_pair = Some((old_name.clone(), new_name.clone()));
             }
         }
-        Err(error) => text.push_str(&format!(
-            "Merge unavailable: {error}\nCorrect conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n"
+        Err(error) => text.push_str(&interpolate(
+            &gettext(
+                "Merge unavailable: {error}\nCorrect conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n",
+            ),
+            &[("error", error)],
         )),
     }
     match &replace_validation {
         Ok(()) => {
-            text.push_str(
+            text.push_str(&gettext(
                 "Replace: discard the current roster and select every imported teammate.\n",
-            );
+            ));
             match (current_self, incoming_self) {
-                (Some(old_name), None) => text.push_str(&format!(
-                    "Note: Replace removes the Self marker from {old_name} (no Self in imported file).\n"
+                (Some(old_name), None) => text.push_str(&interpolate(
+                    &gettext(
+                        "Note: Replace removes the Self marker from {old_name} (no Self in imported file).\n",
+                    ),
+                    &[("old_name", old_name)],
                 )),
-                (Some(old_name), Some(new_name)) if old_name != new_name => text.push_str(&format!(
-                    "Note: Replace moves the Self marker from {old_name} to {new_name}.\n"
-                )),
-                (None, Some(new_name)) => text.push_str(&format!(
-                    "Note: Replace marks {new_name} as Self.\n"
+                (Some(old_name), Some(new_name)) if old_name != new_name => text.push_str(
+                    &interpolate(
+                        &gettext(
+                            "Note: Replace moves the Self marker from {old_name} to {new_name}.\n",
+                        ),
+                        &[("old_name", old_name), ("new_name", new_name)],
+                    ),
+                ),
+                (None, Some(new_name)) => text.push_str(&interpolate(
+                    &gettext("Note: Replace marks {new_name} as Self.\n"),
+                    &[("new_name", new_name)],
                 )),
                 _ => {}
             }
         }
-        Err(error) => text.push_str(&format!("Replace unavailable: {error}\n")),
+        Err(error) => text.push_str(&interpolate(
+            &gettext("Replace unavailable: {error}\n"),
+            &[("error", &validation_error(error))],
+        )),
     }
     if !import.notes.is_empty() {
-        text.push_str("\nImport notes:\n");
+        text.push('\n');
+        text.push_str(&gettext("Import notes:"));
+        text.push('\n');
         for note in &import.notes {
             text.push_str(&format!("• {note}\n"));
         }
     }
     summary.set_label(&text);
-    let restore = gtk::CheckButton::with_label("Also restore imported default hours");
+    let restore = gtk::CheckButton::with_label(&gettext("Also restore imported default hours"));
     restore.set_sensitive(import.default_hours.is_some());
     if let Some(hours) = &import.default_hours {
-        restore.set_tooltip_text(Some(&format!(
-            "Working {}–{}; Stretch {}–{}",
-            hours.core_start, hours.core_end, hours.stretch_start, hours.stretch_end
+        restore.set_tooltip_text(Some(&interpolate(
+            &gettext("Working {core_start}–{core_end}; Stretch {stretch_start}–{stretch_end}"),
+            &[
+                ("core_start", &hours.core_start),
+                ("core_end", &hours.core_end),
+                ("stretch_start", &hours.stretch_start),
+                ("stretch_end", &hours.stretch_end),
+            ],
         )));
     } else {
-        restore.set_tooltip_text(Some("This file contains no default hours"));
+        restore.set_tooltip_text(Some(&gettext("This file contains no default hours")));
     }
     let confirm_self_move = gtk::CheckButton::with_label(
         &self_moved_pair
             .as_ref()
             .map(|(old_name, new_name)| {
-                format!("Confirm moving Self from {old_name} to {new_name}")
+                interpolate(
+                    &gettext("Confirm moving Self from {old_name} to {new_name}"),
+                    &[("old_name", old_name), ("new_name", new_name)],
+                )
             })
             .unwrap_or_default(),
     );
     confirm_self_move.set_visible(self_moved_pair.is_some());
-    let apply_clears = gtk::CheckButton::with_label(
+    let apply_clears = gtk::CheckButton::with_label(&gettext(
         "Also clear existing email or Self flags where explicitly removed in this file",
-    );
+    ));
     apply_clears.set_visible(has_explicit_clears && merge_plan.is_ok());
     let privacy = gtk::Label::builder()
-        .label("Nothing changes until you confirm Merge or Replace. Replace overwrites the current roster.")
+        .label(gettext(
+            "Nothing changes until you confirm Merge or Replace. Replace overwrites the current roster.",
+        ))
         .xalign(0.0)
         .wrap(true)
         .build();
     privacy.add_css_class("dim-label");
     let status = gtk::Label::builder().xalign(0.0).wrap(true).build();
-    let merge = gtk::Button::with_label("Merge with current roster");
+    let merge = gtk::Button::with_label(&gettext("Merge with current roster"));
     merge.add_css_class("suggested-action");
     merge.set_sensitive(merge_plan.is_ok() && self_moved_pair.is_none());
     if self_moved_pair.is_some() {
@@ -1159,10 +1292,10 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             }
         });
     }
-    let replace = gtk::Button::with_label("Replace entire roster");
+    let replace = gtk::Button::with_label(&gettext("Replace entire roster"));
     replace.add_css_class("destructive-action");
     replace.set_sensitive(replace_validation.is_ok());
-    let cancel = gtk::Button::with_label("Cancel");
+    let cancel = gtk::Button::with_label(&gettext("Cancel"));
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     actions.append(&cancel);
     actions.append(&replace);
@@ -1187,7 +1320,7 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&body));
     let dialog = adw::Dialog::builder()
-        .title("Import preview")
+        .title(gettext("Import preview"))
         .content_width(680)
         .width_request(320)
         .height_request(360)
@@ -1225,8 +1358,11 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             ) {
                 Ok(merge) => merge,
                 Err(error) => {
-                    let message = format!(
-                        "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed."
+                    let message = interpolate(
+                        &gettext(
+                            "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed.",
+                        ),
+                        &[("error", &error)],
                     );
                     status.set_label(&message);
                     status.announce(&message, gtk::AccessibleAnnouncementPriority::Medium);
@@ -1250,14 +1386,22 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
                 default_hours: restored_hours,
                 organizer_reference: None,
             };
-            match controller.commit(data, selected, change, "Roster merged successfully") {
+            match controller.commit(
+                data,
+                selected,
+                change,
+                &gettext("Roster merged successfully"),
+            ) {
                 Ok(()) => {
                     dialog.close();
                 }
                 Err(error) => {
                     status.add_css_class("error");
-                    status.set_label(&format!(
-                        "Save failed. The import was not applied; existing data is unchanged: {error}"
+                    status.set_label(&interpolate(
+                        &gettext(
+                            "Save failed. The import was not applied; existing data is unchanged: {error}",
+                        ),
+                        &[("error", &error)],
                     ));
                 }
             }
@@ -1272,9 +1416,12 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
         move |_| {
             let Some(controller) = controller.upgrade() else { return };
             let Some(dialog) = dialog.upgrade() else { return };
-            if let Err(error) = validate_roster(&import.roster) {
+            if let Err(error) = validate_roster_typed(&import.roster) {
                 status.add_css_class("error");
-                status.set_label(&format!("Replace blocked: {error}. Correct the file; nothing changed."));
+                status.set_label(&interpolate(
+                    &gettext("Replace blocked: {error}. Correct the file; nothing changed."),
+                    &[("error", &validation_error(&error))],
+                ));
                 return;
             }
             let mut data = controller.data.borrow().clone();
@@ -1296,25 +1443,31 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
             };
             let preview = dialog.clone();
             let preview_status = status.clone();
+            let current_count = controller.data.borrow().roster.len();
+            let imported_count = data.roster.len();
             confirm(
                 &dialog,
-                "Replace the entire roster?",
-                &format!(
-                    "This permanently replaces all {} current teammate(s) with {} imported teammate(s). Cancel leaves the roster untouched.",
-                    controller.data.borrow().roster.len(),
-                    data.roster.len()
-                ),
-                "Replace roster",
+                &gettext("Replace the entire roster?"),
+                &replace_roster_confirmation(current_count, imported_count),
+                &gettext("Replace roster"),
                 true,
                 move || {
-                    match controller.commit(data, selected, change, "Roster replaced successfully") {
+                    match controller.commit(
+                        data,
+                        selected,
+                        change,
+                        &gettext("Roster replaced successfully"),
+                    ) {
                         Ok(()) => {
                             preview.close();
                         }
                         Err(error) => {
                             preview_status.add_css_class("error");
-                            preview_status.set_label(&format!(
-                                "Save failed. Replace was not applied; existing data is unchanged: {error}"
+                            preview_status.set_label(&interpolate(
+                                &gettext(
+                                    "Save failed. Replace was not applied; existing data is unchanged: {error}",
+                                ),
+                                &[("error", &error)],
                             ));
                         }
                     }
@@ -1326,6 +1479,31 @@ fn show_import_preview(parent: &adw::Dialog, controller: &Rc<RosterController>, 
     dialog.present(Some(parent));
 }
 
+fn replace_roster_confirmation(current_count: usize, imported_count: usize) -> String {
+    let current = interpolate(
+        &ngettext(
+            "The current roster contains {count} teammate.",
+            "The current roster contains {count} teammates.",
+            current_count as u32,
+        ),
+        &[("count", &current_count.to_string())],
+    );
+    let imported = interpolate(
+        &ngettext(
+            "The imported roster contains {count} teammate.",
+            "The imported roster contains {count} teammates.",
+            imported_count as u32,
+        ),
+        &[("count", &imported_count.to_string())],
+    );
+    interpolate(
+        &gettext(
+            "{current} {imported} Confirming permanently replaces the current roster. Cancel leaves it untouched.",
+        ),
+        &[("current", &current), ("imported", &imported)],
+    )
+}
+
 fn choose_export(controller: &Rc<RosterController>) {
     let data = controller.data.borrow().clone();
     if !data.roster.iter().any(|member| member.email.is_some()) {
@@ -1333,14 +1511,16 @@ fn choose_export(controller: &Rc<RosterController>) {
         return;
     }
 
-    let include_email = gtk::CheckButton::with_label("Include calendar email addresses");
+    let include_email = gtk::CheckButton::with_label(&gettext("Include calendar email addresses"));
     let dialog = adw::AlertDialog::builder()
-        .heading("Export roster")
-        .body("This roster contains calendar email addresses. Include them only if you intend to share them. The exported JSON is not encrypted by EasyTZ.")
+        .heading(gettext("Export roster"))
+        .body(gettext(
+            "This roster contains calendar email addresses. Include them only if you intend to share them. The exported JSON is not encrypted by EasyTZ.",
+        ))
         .extra_child(&include_email)
         .build();
-    dialog.add_response("cancel", "Cancel");
-    dialog.add_response("continue", "Continue to export");
+    dialog.add_response("cancel", &gettext("Cancel"));
+    dialog.add_response("continue", &gettext("Continue to export"));
     dialog.set_close_response("cancel");
     dialog.connect_response(Some("continue"), {
         let controller = Rc::downgrade(controller);
@@ -1365,17 +1545,20 @@ fn save_export(controller: &Rc<RosterController>, data: Data) {
     let bytes = match export_roster(&data.roster, &data.prefs.default_hours) {
         Ok(bytes) => bytes,
         Err(error) => {
-            let message = format!("Export failed: {error}");
+            let message = interpolate(
+                &gettext("Export failed: {error}"),
+                &[("error", &error.to_string())],
+            );
             controller.set_status(&message, true);
             return;
         }
     };
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("JSON roster"));
+    filter.set_name(Some(&gettext("JSON roster")));
     filter.add_pattern("*.json");
     let chooser = gtk::FileDialog::builder()
-        .title("Export EasyTZ roster")
-        .accept_label("Export")
+        .title(gettext("Export EasyTZ roster"))
+        .accept_label(gettext("Export"))
         .initial_name("easytz-roster.json")
         .default_filter(&filter)
         .build();
@@ -1392,19 +1575,70 @@ fn save_export(controller: &Rc<RosterController>, data: Data) {
                     gio::Cancellable::NONE,
                 ) {
                     Ok(_) => controller.set_status(
-                        &format!(
-                            "Exported {} teammate(s). Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases.",
-                            data.roster.len()
+                        &interpolate(
+                            &ngettext(
+                                "Exported {count} teammate. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases.",
+                                "Exported {count} teammates. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases.",
+                                data.roster.len() as u32,
+                            ),
+                            &[("count", &data.roster.len().to_string())],
                         ),
                         false,
                     ),
-                    Err(error) => controller.set_status(&format!("Export failed: {error}"), true),
+                    Err(error) => controller.set_status(&interpolate(
+                &gettext("Export failed: {error}"),
+                &[("error", &error.to_string())],
+            ), true),
                 },
                 Err(error) if error.matches(gtk::DialogError::Dismissed) => {}
-                Err(error) => controller.set_status(&format!("File chooser failed: {error}"), true),
+                Err(error) => controller.set_status(&interpolate(
+                    &gettext("File chooser failed: {error}"),
+                    &[("error", &error.to_string())],
+                ), true),
             }
         }
     });
+}
+
+fn apply_hours_label(count: usize) -> String {
+    let label = if count == 1 {
+        gettext("Apply to {count} teammate")
+    } else {
+        ngettext(
+            "Apply to all {count} teammate",
+            "Apply to all {count} teammates",
+            count as u32,
+        )
+    };
+    interpolate(&label, &[("count", &count.to_string())])
+}
+
+fn apply_hours_confirmation(count: usize) -> String {
+    let message = if count == 1 {
+        gettext(
+            "Overwrite Working and Stretch hours for {count} teammate and save them as the new-teammate default? This cannot be undone.",
+        )
+    } else {
+        ngettext(
+            "Overwrite Working and Stretch hours for all {count} teammate and save them as the new-teammate default? This cannot be undone.",
+            "Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone.",
+            count as u32,
+        )
+    };
+    interpolate(&message, &[("count", &count.to_string())])
+}
+
+fn applied_hours_status(count: usize) -> String {
+    let message = if count == 1 {
+        gettext("Default hours saved and applied to {count} teammate")
+    } else {
+        ngettext(
+            "Default hours saved and applied to all {count} teammate",
+            "Default hours saved and applied to all {count} teammates",
+            count as u32,
+        )
+    };
+    interpolate(&message, &[("count", &count.to_string())])
 }
 
 pub fn show_settings(
@@ -1413,25 +1647,27 @@ pub fn show_settings(
     on_change: impl Fn(SettingsChange) -> Result<(), String> + 'static,
 ) -> adw::PreferencesDialog {
     let dialog = adw::PreferencesDialog::builder()
-        .title("EasyTZ preferences")
+        .title(gettext("EasyTZ preferences"))
         .content_width(680)
         .content_height(720)
         .build();
     let page = adw::PreferencesPage::builder()
-        .title("General")
+        .title(gettext("General"))
         .icon_name("preferences-system-symbolic")
         .build();
     dialog.add(&page);
 
     let planning = adw::PreferencesGroup::builder()
-        .title("Planning")
-        .description("Changes apply immediately and are saved locally with the roster.")
+        .title(gettext("Planning"))
+        .description(gettext(
+            "Changes apply immediately and are saved locally with the roster.",
+        ))
         .build();
     page.add(&planning);
     let zones = crate::state::zone_list_with(&data.prefs.reference);
     let zone_refs: Vec<&str> = zones.iter().map(String::as_str).collect();
     let reference = adw::ComboRow::builder()
-        .title("Reference time zone")
+        .title(gettext("Reference time zone"))
         .model(&gtk::StringList::new(&zone_refs))
         .expression(string_expression())
         .selected(
@@ -1444,8 +1680,12 @@ pub fn show_settings(
         .build();
     planning.add(&reference);
     let duration = adw::ComboRow::builder()
-        .title("Meeting duration")
-        .model(&string_list(&["30 minutes", "60 minutes", "90 minutes"]))
+        .title(gettext("Meeting duration"))
+        .model(&string_list(&[
+            &gettext("30 minutes"),
+            &gettext("60 minutes"),
+            &gettext("90 minutes"),
+        ]))
         .selected(match data.prefs.duration {
             30 => 0,
             90 => 2,
@@ -1455,16 +1695,16 @@ pub fn show_settings(
     planning.add(&duration);
 
     let appearance = adw::PreferencesGroup::builder()
-        .title("Appearance and roster")
+        .title(gettext("Appearance and roster"))
         .build();
     page.add(&appearance);
     let theme = adw::ComboRow::builder()
-        .title("Theme")
+        .title(gettext("Theme"))
         .model(&string_list(&[
-            "EasyTZ Slate",
-            "System",
-            "GNOME Light",
-            "GNOME Dark",
+            &gettext("EasyTZ Slate"),
+            &gettext("System"),
+            &gettext("GNOME Light"),
+            &gettext("GNOME Dark"),
         ]))
         .selected(match data.prefs.theme.as_str() {
             "system" => 1,
@@ -1475,11 +1715,11 @@ pub fn show_settings(
         .build();
     appearance.add(&theme);
     let roster_view = adw::ComboRow::builder()
-        .title("Default roster view")
+        .title(gettext("Default roster view"))
         .model(&string_list(&[
-            "Group by time zone",
-            "Group by squad",
-            "Flat list",
+            &gettext("Group by time zone"),
+            &gettext("Group by squad"),
+            &gettext("Flat list"),
         ]))
         .selected(match data.prefs.roster_view.as_str() {
             "squad" => 1,
@@ -1489,11 +1729,11 @@ pub fn show_settings(
         .build();
     appearance.add(&roster_view);
     let flat_sort = adw::ComboRow::builder()
-        .title("Default flat list sort")
+        .title(gettext("Default flat list sort"))
         .model(&string_list(&[
-            "Local time",
-            "Availability tier",
-            "Name (A–Z)",
+            &gettext("Local time"),
+            &gettext("Availability tier"),
+            &gettext("Name (A–Z)"),
         ]))
         .selected(match data.prefs.flat_sort.as_str() {
             "tier" => 1,
@@ -1504,23 +1744,25 @@ pub fn show_settings(
     appearance.add(&flat_sort);
 
     let integration = adw::PreferencesGroup::builder()
-        .title("Desktop integration")
-        .description(
+        .title(gettext("Desktop integration"))
+        .description(gettext(
             "Indicator availability depends on the Ubuntu desktop and AppIndicator support.",
-        )
+        ))
         .build();
     page.add(&integration);
     let indicator = adw::SwitchRow::builder()
-        .title("Show status-bar indicator")
+        .title(gettext("Show status-bar indicator"))
         .active(data.prefs.indicator)
         .build();
     integration.add(&indicator);
     let background = adw::SwitchRow::builder()
-        .title("Continue in background")
+        .title(gettext("Continue in background"))
         .subtitle(if data.prefs.indicator {
-            "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice"
+            gettext(
+                "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice",
+            )
         } else {
-            "Requires the status-bar indicator to be enabled"
+            gettext("Requires the status-bar indicator to be enabled")
         })
         .active(data.prefs.background)
         .sensitive(data.prefs.indicator)
@@ -1528,39 +1770,47 @@ pub fn show_settings(
     integration.add(&background);
 
     let hours_group = adw::PreferencesGroup::builder()
-        .title("Default working hours")
-        .description("Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation.")
+        .title(gettext("Default working hours"))
+        .description(gettext(
+            "Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation.",
+        ))
         .build();
     page.add(&hours_group);
     let core_start = preference_input(
-        "Working start (HH:MM)",
+        &gettext("Working start (HH:MM)"),
         &data.prefs.default_hours.core_start,
     );
-    let core_end = preference_input("Working end (HH:MM)", &data.prefs.default_hours.core_end);
+    let core_end = preference_input(
+        &gettext("Working end (HH:MM)"),
+        &data.prefs.default_hours.core_end,
+    );
     let stretch_start = preference_input(
-        "Stretch start (HH:MM)",
+        &gettext("Stretch start (HH:MM)"),
         &data.prefs.default_hours.stretch_start,
     );
-    let stretch_end =
-        preference_input("Stretch end (HH:MM)", &data.prefs.default_hours.stretch_end);
+    let stretch_end = preference_input(
+        &gettext("Stretch end (HH:MM)"),
+        &data.prefs.default_hours.stretch_end,
+    );
     for row in [&core_start, &core_end, &stretch_start, &stretch_end] {
         hours_group.add(row);
     }
-    let save_defaults = gtk::Button::with_label("Save as default for new teammates");
+    let save_defaults = gtk::Button::with_label(&gettext("Save as default for new teammates"));
     let defaults_row = adw::ActionRow::builder()
-        .title("New teammate template")
-        .subtitle("Does not modify existing teammates")
+        .title(gettext("New teammate template"))
+        .subtitle(gettext("Does not modify existing teammates"))
         .build();
     defaults_row.add_suffix(&save_defaults);
     defaults_row.set_activatable_widget(Some(&save_defaults));
     hours_group.add(&defaults_row);
-    let apply_all =
-        gtk::Button::with_label(&format!("Apply to all {} teammates", data.roster.len()));
+    let apply_all = gtk::Button::with_label(&apply_hours_label(data.roster.len()));
     apply_all.add_css_class("destructive-action");
     apply_all.set_sensitive(!data.roster.is_empty());
     let apply_row = adw::ActionRow::builder()
-        .title("Overwrite every teammate's hours")
-        .subtitle("Also saves these values as the new-teammate default")
+        .title(gettext("Overwrite every teammate's hours"))
+        .subtitle(gettext(
+            "Also saves these values as the new-teammate default",
+        ))
         .build();
     apply_row.add_suffix(&apply_all);
     apply_row.set_activatable_widget(Some(&apply_all));
@@ -1624,10 +1874,12 @@ pub fn show_settings(
             indicator.set_active(data.prefs.indicator);
             background.set_active(data.prefs.background);
             background.set_sensitive(data.prefs.indicator);
-            background.set_subtitle(if data.prefs.indicator {
-                "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice"
+            background.set_subtitle(&if data.prefs.indicator {
+                gettext(
+                    "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice",
+                )
             } else {
-                "Requires the status-bar indicator to be enabled"
+                gettext("Requires the status-bar indicator to be enabled")
             });
             controller.syncing.set(false);
         })
@@ -1688,31 +1940,31 @@ pub fn show_settings(
 
     reference.connect_selected_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Reference time zone updated")
+        move |_| apply(&gettext("Reference time zone updated"))
     });
     duration.connect_selected_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Meeting duration updated")
+        move |_| apply(&gettext("Meeting duration updated"))
     });
     theme.connect_selected_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Theme updated")
+        move |_| apply(&gettext("Theme updated"))
     });
     roster_view.connect_selected_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Default roster view updated")
+        move |_| apply(&gettext("Default roster view updated"))
     });
     flat_sort.connect_selected_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Default flat list sort updated")
+        move |_| apply(&gettext("Default flat list sort updated"))
     });
     indicator.connect_active_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Status-bar indicator preference updated")
+        move |_| apply(&gettext("Status-bar indicator preference updated"))
     });
     background.connect_active_notify({
         let apply = apply_pref.clone();
-        move |_| apply("Background preference updated")
+        move |_| apply(&gettext("Background preference updated"))
     });
 
     save_defaults.connect_clicked({
@@ -1723,11 +1975,11 @@ pub fn show_settings(
                 return;
             };
             let hours = preference_hours(&entries);
-            if let Err(error) = hours.validate() {
+            if let Err(error) = hours.validate_typed() {
                 controller.set_status(
-                    &format!(
-                        "Correct default hours before saving: {}",
-                        hours_validation_label(&error)
+                    &interpolate(
+                        &gettext("Correct default hours before saving: {error}"),
+                        &[("error", &validation_error(&error))],
                     ),
                     true,
                 );
@@ -1739,7 +1991,7 @@ pub fn show_settings(
             controller.commit(
                 data,
                 change,
-                "Default hours saved for new teammates; existing teammates unchanged",
+                &gettext("Default hours saved for new teammates; existing teammates unchanged"),
             );
         }
     });
@@ -1748,12 +2000,19 @@ pub fn show_settings(
         let dialog = dialog.downgrade();
         let entries = [&core_start, &core_end, &stretch_start, &stretch_end].map(Clone::clone);
         move |_| {
-            let Some(controller) = controller.upgrade() else { return };
-            let Some(dialog) = dialog.upgrade() else { return };
+            let Some(controller) = controller.upgrade() else {
+                return;
+            };
+            let Some(dialog) = dialog.upgrade() else {
+                return;
+            };
             let hours = preference_hours(&entries);
-            if let Err(error) = hours.validate() {
+            if let Err(error) = hours.validate_typed() {
                 controller.set_status(
-                    &format!("Correct hours before applying them: {}", hours_validation_label(&error)),
+                    &interpolate(
+                        &gettext("Correct hours before applying them: {error}"),
+                        &[("error", &validation_error(&error))],
+                    ),
                     true,
                 );
                 return;
@@ -1761,9 +2020,9 @@ pub fn show_settings(
             let count = controller.data.borrow().roster.len();
             confirm(
                 &dialog,
-                "Apply hours to every teammate?",
-                &format!("Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone."),
-                &format!("Apply to all {count}"),
+                &gettext("Apply hours to every teammate?"),
+                &apply_hours_confirmation(count),
+                &apply_hours_label(count),
                 true,
                 move || {
                     let mut data = controller.data.borrow().clone();
@@ -1774,7 +2033,7 @@ pub fn show_settings(
                     controller.commit(
                         data,
                         SettingsChange::ApplyHoursAll(hours.clone()),
-                        &format!("Default hours saved and applied to all {count} teammates"),
+                        &applied_hours_status(count),
                     );
                 },
             );
@@ -1812,28 +2071,16 @@ impl SettingsController {
             }
             Err(error) => {
                 self.set_status(
-                    &format!("Preferences were not saved. Existing data is unchanged: {error}"),
+                    &interpolate(
+                        &gettext("Preferences were not saved. Existing data is unchanged: {error}"),
+                        &[("error", &error)],
+                    ),
                     true,
                 );
                 false
             }
         }
     }
-}
-
-fn hours_validation_label(error: &str) -> String {
-    if error == "coreStart and coreEnd must differ" {
-        return "Working start and Working end must differ".to_owned();
-    }
-    for (field, label) in [
-        ("coreStart: ", "Working start: "),
-        ("coreEnd: ", "Working end: "),
-    ] {
-        if let Some(detail) = error.strip_prefix(field) {
-            return format!("{label}{detail}");
-        }
-    }
-    error.to_owned()
 }
 
 fn preference_input(title: &str, value: &str) -> adw::EntryRow {
@@ -1890,7 +2137,8 @@ fn confirm(
     on_confirm: impl FnOnce() + 'static,
 ) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-    dialog.add_responses(&[("cancel", "Cancel"), ("confirm", confirm_label)]);
+    let cancel = gettext("Cancel");
+    dialog.add_responses(&[("cancel", cancel.as_str()), ("confirm", confirm_label)]);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     if destructive {
@@ -1925,8 +2173,121 @@ fn set_margins(widget: &impl IsA<gtk::Widget>, margin: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{calendar_email_controls, edited_calendar_email, hours_validation_label};
+    use super::{
+        applied_hours_status, apply_hours_confirmation, apply_hours_label, calendar_email_controls,
+        edited_calendar_email, replace_roster_confirmation, roster_city_label,
+    };
+    use crate::i18n::validation_error;
     use adw::prelude::*;
+
+    #[test]
+    fn roster_city_label_preserves_explicit_values() {
+        for missing in ["", " _ ", " NoNe "] {
+            assert_eq!(roster_city_label(missing), "Not shared");
+        }
+        assert_eq!(roster_city_label(" Paris {zone} "), "Paris {zone}");
+    }
+
+    #[test]
+    fn replacement_counts_agree_independently() {
+        let one_to_many = replace_roster_confirmation(1, 2);
+        assert!(one_to_many.contains("The current roster contains 1 teammate."));
+        assert!(one_to_many.contains("The imported roster contains 2 teammates."));
+        let many_to_one = replace_roster_confirmation(2, 1);
+        assert!(many_to_one.contains("The current roster contains 2 teammates."));
+        assert!(many_to_one.contains("The imported roster contains 1 teammate."));
+        let empty = replace_roster_confirmation(0, 0);
+        assert!(empty.contains("The current roster contains 0 teammates."));
+        assert!(empty.contains("The imported roster contains 0 teammates."));
+    }
+
+    #[test]
+    fn apply_hours_label_agrees_with_count() {
+        assert_eq!(apply_hours_label(0), "Apply to all 0 teammates");
+        assert_eq!(apply_hours_label(1), "Apply to 1 teammate");
+        assert_eq!(apply_hours_label(2), "Apply to all 2 teammates");
+    }
+
+    #[test]
+    fn apply_hours_quantifier_uses_localized_plural_forms() {
+        const DIRECTORY_VAR: &str = "EASYTZ_TEST_APPLY_HOURS_LOCALE_DIR";
+        use std::os::unix::fs::DirBuilderExt;
+        use std::path::Path;
+        use std::process::Command;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        if let Some(directory) = std::env::var_os(DIRECTORY_VAR) {
+            crate::i18n::init(Path::new(&directory)).unwrap();
+            let cases = match std::env::var("LANGUAGE").unwrap().as_str() {
+                "fr" => [(0, "all 0 (form 0)"), (2, "all 2 (form 1)")],
+                "ru" => [(21, "all 21 (form 0)"), (22, "all 22 (form 1)")],
+                language => panic!("unexpected test language: {language}"),
+            };
+            for (count, expected) in cases {
+                assert_eq!(apply_hours_label(count), expected);
+                assert_eq!(apply_hours_confirmation(count), expected);
+                assert_eq!(applied_hours_status(count), expected);
+            }
+            assert_eq!(apply_hours_label(1), "exactly 1");
+            return;
+        }
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "easytz-apply-hours-test-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&directory)
+            .unwrap();
+        let catalogs = [
+            (
+                "fr",
+                "Content-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n > 1);\n",
+                "all {count} (form 0)\0all {count} (form 1)",
+            ),
+            (
+                "ru",
+                "Content-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n",
+                "all {count} (form 0)\0all {count} (form 1)\0all {count} (form 2)",
+            ),
+        ];
+        let outputs = catalogs.map(|(language, header, translation)| {
+            let messages = directory.join(language).join("LC_MESSAGES");
+            std::fs::create_dir_all(&messages).unwrap();
+            std::fs::write(
+                messages.join("easytz.mo"),
+                crate::i18n::tests::catalog_from(&[
+                    ("", header),
+                    ("Apply to all {count} teammate\0Apply to all {count} teammates", translation),
+                    ("Apply to {count} teammate", "exactly {count}"),
+                    ("Default hours saved and applied to all {count} teammate\0Default hours saved and applied to all {count} teammates", translation),
+                    ("Overwrite Working and Stretch hours for all {count} teammate and save them as the new-teammate default? This cannot be undone.\0Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone.", translation),
+                ]),
+            ).unwrap();
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "roster_view::tests::apply_hours_quantifier_uses_localized_plural_forms"])
+                .env(DIRECTORY_VAR, &directory)
+                .env("LC_ALL", "en_US.UTF-8")
+                .env("LANGUAGE", language)
+                .output()
+                .unwrap();
+            (language, output)
+        });
+        std::fs::remove_dir_all(directory).unwrap();
+        for (language, output) in outputs {
+            assert!(
+                output.status.success(),
+                "{language}:\n{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
 
     #[test]
     fn calendar_email_is_kept_replaced_or_explicitly_removed() {
@@ -1960,26 +2321,39 @@ mod tests {
 
     #[test]
     fn working_hour_errors_use_display_labels() {
+        use easytz_engine::ValidationError;
+        let label = |error: ValidationError| validation_error(&error);
         assert_eq!(
-            hours_validation_label("coreStart: invalid"),
-            "Working start: invalid"
+            label(ValidationError::At {
+                field: easytz_engine::MemberField::CoreStart,
+                error: Box::new(ValidationError::InvalidTime("invalid".into())),
+            }),
+            "Working start: Expected a time in HH:MM (00:00–23:59), got \"invalid\""
         );
         assert_eq!(
-            hours_validation_label("coreEnd: invalid"),
-            "Working end: invalid"
+            label(ValidationError::At {
+                field: easytz_engine::MemberField::CoreEnd,
+                error: Box::new(ValidationError::InvalidTime("invalid".into())),
+            }),
+            "Working end: Expected a time in HH:MM (00:00–23:59), got \"invalid\""
         );
         assert_eq!(
-            hours_validation_label("coreStart and coreEnd must differ"),
+            label(ValidationError::SameStartEnd(
+                easytz_engine::MemberField::CoreStart
+            )),
             "Working start and Working end must differ"
         );
-        assert_eq!(hours_validation_label("name: coreStart"), "name: coreStart");
+        assert_eq!(
+            label(ValidationError::Blank(easytz_engine::MemberField::Name)),
+            "name must not be blank"
+        );
     }
 
     #[test]
     fn fictional_demo_roster_has_ten_heroes_across_at_least_six_valid_zones() {
         let roster = super::fictional_roster(super::Hours::default());
         assert_eq!(roster.len(), 10);
-        assert!(super::validate_roster(&roster).is_ok());
+        assert!(super::validate_roster_typed(&roster).is_ok());
         let zones: std::collections::BTreeSet<&str> =
             roster.iter().map(|m| m.tz.as_str()).collect();
         assert!(zones.len() >= 6);

@@ -6,6 +6,8 @@ use easytz_engine::Analysis;
 use gtk::cairo;
 use jiff::Timestamp;
 
+use crate::i18n::{gettext, interpolate};
+use crate::state::score_text;
 use crate::theme::{self, Rgba, rounded_rect};
 
 const PAD_X: f64 = 8.0;
@@ -55,12 +57,14 @@ impl Heatmap {
         area.set_focusable(true);
         area.set_has_tooltip(true);
         area.set_accessible_role(gtk::AccessibleRole::Slider);
-        area.update_property(&[gtk::accessible::Property::Label(
+        area.update_property(&[gtk::accessible::Property::Label(&gettext(
             "24-hour meeting availability heatmap",
-        )]);
+        ))]);
 
         let empty_label = gtk::Label::builder()
-            .label("Select teammates to view the 24-hour availability heatmap")
+            .label(gettext(
+                "Select teammates to view the 24-hour availability heatmap",
+            ))
             .wrap(true)
             .justify(gtk::Justification::Center)
             .halign(gtk::Align::Center)
@@ -164,13 +168,17 @@ impl Heatmap {
                 let Some(area_ref) = area_weak.upgrade() else {
                     return;
                 };
+                let st = state.borrow();
+                let top = heatmap_top(&area_ref, &st);
                 let idx = hit_index_at(
-                    &state.borrow(),
+                    &st,
                     x,
                     y,
                     f64::from(area_ref.width()),
                     f64::from(area_ref.height()),
+                    top,
                 );
+                drop(st);
                 let changed = {
                     let mut st = state.borrow_mut();
                     if st.hovered != idx {
@@ -218,6 +226,7 @@ impl Heatmap {
                     f64::from(y),
                     f64::from(widget.width()),
                     f64::from(widget.height()),
+                    heatmap_top(widget, &st),
                 ) else {
                     return false;
                 };
@@ -338,7 +347,8 @@ impl Heatmap {
         let value_text = st
             .selected
             .and_then(|i| st.bars.get(i))
-            .map(bar_accessible_value_text);
+            .map(bar_accessible_value_text)
+            .unwrap_or_else(|| gettext("No slot selected"));
         let empty = st.bars.is_empty();
         drop(st);
         self.empty_label.set_visible(empty);
@@ -346,9 +356,7 @@ impl Heatmap {
             gtk::accessible::Property::ValueMin(0.0),
             gtk::accessible::Property::ValueMax(max_val),
             gtk::accessible::Property::ValueNow(cur_val),
-            gtk::accessible::Property::ValueText(
-                value_text.as_deref().unwrap_or("No slot selected"),
-            ),
+            gtk::accessible::Property::ValueText(&value_text),
         ]);
         self.area.queue_draw();
     }
@@ -357,49 +365,108 @@ impl Heatmap {
 fn bar_tooltip_text(bar: &Bar) -> String {
     if let Some(score) = bar.score {
         let total = bar.core + bar.stretch + bar.off;
-        let prefix = if bar.is_now {
-            "[Now] "
-        } else if bar.is_past {
-            "[Elapsed] "
-        } else {
-            ""
+        let template = match (bar.is_now, bar.is_past, bar.weekend > 0) {
+            (true, _, true) => gettext(
+                "[Now] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}",
+            ),
+            (true, _, false) => gettext(
+                "[Now] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}",
+            ),
+            (false, true, true) => gettext(
+                "[Elapsed] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}",
+            ),
+            (false, true, false) => gettext(
+                "[Elapsed] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}",
+            ),
+            (false, false, true) => gettext(
+                "{range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}",
+            ),
+            (false, false, false) => gettext(
+                "{range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}",
+            ),
         };
-        format!(
-            "{prefix}{} — {score}% · Working {}/{total}, Stretch {}/{total}, Off-Hours {}/{total}{}",
-            bar.local_range,
-            bar.core,
-            bar.stretch,
-            bar.off,
-            if bar.weekend > 0 {
-                format!(", Weekend {}", bar.weekend)
-            } else {
-                String::new()
-            }
+        interpolate(
+            &template,
+            &[
+                ("range", &bar.local_range),
+                ("score", &score_text(Some(score))),
+                ("core", &bar.core.to_string()),
+                ("total", &total.to_string()),
+                ("stretch", &bar.stretch.to_string()),
+                ("off", &bar.off.to_string()),
+                ("weekend", &bar.weekend.to_string()),
+            ],
         )
     } else if bar.start.is_none() {
-        format!("{} — Unavailable (DST gap)", bar.label)
+        interpolate(
+            &gettext("{label} — Unavailable (DST gap)"),
+            &[("label", &bar.label)],
+        )
     } else {
-        format!("{} — Unscored", bar.local_range)
+        interpolate(
+            &gettext("{range} — Unscored"),
+            &[("range", &bar.local_range)],
+        )
     }
 }
 
 fn bar_accessible_value_text(bar: &Bar) -> String {
     if let Some(score) = bar.score {
-        format!("{} ({score}% fairness)", bar.local_range)
+        interpolate(
+            &gettext("{range} ({score} fairness)"),
+            &[
+                ("range", &bar.local_range),
+                ("score", &score_text(Some(score))),
+            ],
+        )
     } else if bar.start.is_none() {
-        format!("{} (unavailable DST gap)", bar.label)
+        interpolate(
+            &gettext("{label} (unavailable DST gap)"),
+            &[("label", &bar.label)],
+        )
     } else {
-        format!("{} (unscored)", bar.local_range)
+        interpolate(
+            &gettext("{range} (unscored)"),
+            &[("range", &bar.local_range)],
+        )
     }
 }
 
-fn hit_index_at(state: &HeatmapState, x: f64, y: f64, width: f64, height: f64) -> Option<usize> {
+fn now_layout(widget: &gtk::DrawingArea) -> gtk::pango::Layout {
+    let layout = widget.create_pango_layout(Some(&gettext("NOW")));
+    let mut font = layout.context().font_description().unwrap_or_default();
+    font.set_absolute_size(8.5 * f64::from(gtk::pango::SCALE));
+    layout.set_font_description(Some(&font));
+    layout.set_single_paragraph_mode(true);
+    layout
+}
+
+fn marker_top(height: i32) -> f64 {
+    PAD_TOP.max(f64::from(height).max(12.0) + 4.0)
+}
+
+fn heatmap_top(widget: &gtk::DrawingArea, state: &HeatmapState) -> f64 {
+    if state.bars.iter().any(|bar| bar.is_now) {
+        marker_top(now_layout(widget).pixel_size().1)
+    } else {
+        PAD_TOP
+    }
+}
+
+fn hit_index_at(
+    state: &HeatmapState,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    top: f64,
+) -> Option<usize> {
     let count = state.bars.len();
     if count == 0 {
         return None;
     }
-    let bar_bottom = (height - AXIS_HEIGHT - PAD_BOTTOM).max(PAD_TOP);
-    if y < PAD_TOP || y > bar_bottom {
+    let bar_bottom = (height - AXIS_HEIGHT - PAD_BOTTOM).max(top);
+    if y < top || y > bar_bottom {
         return None;
     }
     let usable = width - 2.0 * PAD_X;
@@ -555,8 +622,9 @@ fn draw_heatmap(
         return;
     }
 
+    let top = heatmap_top(widget, state);
     let usable_w = (width - 2.0 * PAD_X).max(1.0);
-    let bar_h = (height - PAD_TOP - AXIS_HEIGHT - PAD_BOTTOM).max(16.0);
+    let bar_h = (height - top - AXIS_HEIGHT - PAD_BOTTOM).max(16.0);
     let step_w = usable_w / count as f64;
     let gap = if step_w > 10.0 { 2.0 } else { 1.0 };
 
@@ -582,7 +650,7 @@ fn draw_heatmap(
             1.0
         };
 
-        let bar_y = if in_sel { PAD_TOP - 2.0 } else { PAD_TOP };
+        let bar_y = if in_sel { top - 2.0 } else { top };
         let cur_h = if in_sel { bar_h + 2.0 } else { bar_h };
 
         rounded_rect(cr, x, bar_y, w, cur_h, 2.5);
@@ -630,22 +698,49 @@ fn draw_heatmap(
             let _ = cr.stroke();
         }
         if bar.is_now {
-            let marker_w = w.max(24.0);
+            let layout = now_layout(widget);
+            let max_marker_w = (width - 4.0).max(1.0);
+            let (label_width, _) = layout.pixel_size();
+            if f64::from(label_width) + 4.0 > max_marker_w {
+                layout.set_width(
+                    ((max_marker_w - 4.0).max(1.0) * f64::from(gtk::pango::SCALE)) as i32,
+                );
+                layout.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            }
+            let (label_width, label_height) = layout.pixel_size();
+            let marker_w = w
+                .max(24.0)
+                .max(f64::from(label_width) + 4.0)
+                .min(max_marker_w);
+            let marker_h = 12.0_f64.max(f64::from(label_height));
             let max_x = (width - marker_w - 2.0).max(2.0);
             let marker_x = (x + w / 2.0 - marker_w / 2.0).clamp(2.0, max_x);
-            rounded_rect(cr, marker_x, 2.0, marker_w, 12.0, 3.0);
+            rounded_rect(cr, marker_x, 2.0, marker_w, marker_h, 3.0);
             cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
             let _ = cr.fill();
-            cr.set_source_rgba(accent_fg.0, accent_fg.1, accent_fg.2, 1.0);
-            cr.set_font_size(8.5);
-            if let Ok(ext) = cr.text_extents("NOW") {
-                cr.move_to(marker_x + (marker_w - ext.width()) / 2.0, 11.0);
-                let _ = cr.show_text("NOW");
+            let snapshot = gtk::Snapshot::new();
+            snapshot.append_layout(
+                &layout,
+                &adw::gdk::RGBA::new(
+                    accent_fg.0 as f32,
+                    accent_fg.1 as f32,
+                    accent_fg.2 as f32,
+                    1.0,
+                ),
+            );
+            if let Some(node) = snapshot.to_node() {
+                cr.save().ok();
+                cr.translate(
+                    marker_x + (marker_w - f64::from(label_width)) / 2.0,
+                    2.0 + (marker_h - f64::from(label_height)) / 2.0,
+                );
+                node.draw(cr);
+                cr.restore().ok();
             }
         }
     }
 
-    let axis_y = PAD_TOP + bar_h + 13.0;
+    let axis_y = top + bar_h + 13.0;
     cr.set_source_rgba(text_muted.0, text_muted.1, text_muted.2, text_muted.3);
     cr.set_font_size(10.0);
     let every_hours = if width >= 760.0 {
@@ -732,12 +827,65 @@ mod tests {
             selected: None,
             hovered: None,
         };
-        assert_eq!(hit_index_at(&state, 2.0, 40.0, 216.0, 96.0), None);
-        assert_eq!(hit_index_at(&state, 212.0, 40.0, 216.0, 96.0), None);
-        assert_eq!(hit_index_at(&state, 40.0, 4.0, 216.0, 96.0), None);
-        assert_eq!(hit_index_at(&state, 40.0, 88.0, 216.0, 96.0), None);
-        assert_eq!(hit_index_at(&state, 10.0, 40.0, 216.0, 96.0), Some(0));
-        assert_eq!(hit_index_at(&state, 200.0, 40.0, 216.0, 96.0), Some(3));
+        assert_eq!(hit_index_at(&state, 2.0, 40.0, 216.0, 96.0, PAD_TOP), None);
+        assert_eq!(
+            hit_index_at(&state, 212.0, 40.0, 216.0, 96.0, PAD_TOP),
+            None
+        );
+        assert_eq!(hit_index_at(&state, 40.0, 4.0, 216.0, 96.0, PAD_TOP), None);
+        assert_eq!(hit_index_at(&state, 40.0, 88.0, 216.0, 96.0, PAD_TOP), None);
+        assert_eq!(
+            hit_index_at(&state, 10.0, 40.0, 216.0, 96.0, PAD_TOP),
+            Some(0)
+        );
+        assert_eq!(
+            hit_index_at(&state, 200.0, 40.0, 216.0, 96.0, PAD_TOP),
+            Some(3)
+        );
+        assert_eq!(hit_index_at(&state, 40.0, 18.0, 216.0, 96.0, 22.0), None);
+        assert_eq!(hit_index_at(&state, 40.0, 22.0, 216.0, 96.0, 22.0), Some(0));
+    }
+
+    #[test]
+    fn marker_reserves_space_above_selected_bars() {
+        for height in [11, 13, 18, 30] {
+            let top = marker_top(height);
+            assert!(2.0 + f64::from(height).max(12.0) <= top - 2.0);
+        }
+    }
+
+    #[test]
+    fn scored_tooltip_keeps_status_and_weekend_counts() {
+        let mut slot = bar("10:00", None, None);
+        slot.local_range = "Fri 10:00–11:00".to_owned();
+        slot.core = 2;
+        slot.stretch = 1;
+        slot.off = 1;
+        slot.weekend = 1;
+        slot.is_now = true;
+        assert_eq!(
+            bar_tooltip_text(&slot),
+            "[Now] Fri 10:00–11:00 — 100% · Working 2/4, Stretch 1/4, Off-Hours 1/4, Weekend 1",
+        );
+
+        slot.is_now = false;
+        slot.is_past = true;
+        slot.weekend = 0;
+        assert_eq!(
+            bar_tooltip_text(&slot),
+            "[Elapsed] Fri 10:00–11:00 — 100% · Working 2/4, Stretch 1/4, Off-Hours 1/4",
+        );
+        slot.is_past = false;
+        slot.weekend = 2;
+        assert_eq!(
+            bar_tooltip_text(&slot),
+            "Fri 10:00–11:00 — 100% · Working 2/4, Stretch 1/4, Off-Hours 1/4, Weekend 2",
+        );
+        slot.is_past = true;
+        assert_eq!(
+            bar_tooltip_text(&slot),
+            "[Elapsed] Fri 10:00–11:00 — 100% · Working 2/4, Stretch 1/4, Off-Hours 1/4, Weekend 2",
+        );
     }
 
     #[test]

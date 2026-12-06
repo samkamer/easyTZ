@@ -1,16 +1,24 @@
-use std::{cell::RefCell, collections::HashSet, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+    rc::{Rc, Weak},
+    time::Duration,
+};
 
 use adw::prelude::*;
 use easytz_engine::{Meeting, Member, validate_email};
 use gtk::{gdk, gio, glib};
 use jiff::{Timestamp, tz::TimeZone};
 
+use crate::i18n::{gettext, interpolate, ngettext};
 use crate::widgets::{horizontal_box, vertical_box, wrapping_label};
 
 const CALENDAR_DRAFT: &str = "https://calendar.google.com/calendar/render?action=TEMPLATE";
 const MAX_DRAFT_URL_BYTES: usize = 2000;
 const CLIPBOARD_CLEAR_DELAY: Duration = Duration::from_secs(60);
+#[cfg(test)]
 const GUEST_EMAILS_COPIED: &str = "Guest emails copied. Clipboard will clear in 60 seconds.";
+#[cfg(test)]
 const GUEST_EMAILS_CLEARED: &str = "Guest emails cleared from clipboard.";
 type LaunchResult = Box<dyn FnOnce(bool)>;
 type GuestGuard = Rc<dyn Fn() -> Result<(), String>>;
@@ -81,7 +89,40 @@ impl<C, T> ClipboardAutoClear<C, T> {
 struct ClipboardToken {
     clipboard: glib::WeakRef<gdk::Clipboard>,
     provider: glib::WeakRef<gdk::ContentProvider>,
-    status: glib::WeakRef<gtk::Label>,
+    status: Weak<DraftStatus>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StatusKind {
+    Info,
+    Error,
+    GuestEmailsCopied,
+}
+
+struct DraftStatus {
+    label: gtk::Label,
+    kind: Cell<StatusKind>,
+}
+
+impl DraftStatus {
+    fn new() -> Rc<Self> {
+        Rc::new(Self {
+            label: wrapping_label(""),
+            kind: Cell::new(StatusKind::Info),
+        })
+    }
+
+    fn set(&self, message: &str, kind: StatusKind) {
+        self.kind.set(kind);
+        if kind == StatusKind::Error {
+            self.label.add_css_class("error");
+        } else {
+            self.label.remove_css_class("error");
+        }
+        self.label.set_text(message);
+        self.label
+            .announce(message, gtk::AccessibleAnnouncementPriority::Medium);
+    }
 }
 
 thread_local! {
@@ -112,27 +153,36 @@ fn finish_guest_clipboard_clear(generation: u64) {
     };
     if clear_if_unchanged(&clipboard, &token.provider)
         && let Some(status) = token.status.upgrade()
-        && status.text() == GUEST_EMAILS_COPIED
+        && status.kind.get() == StatusKind::GuestEmailsCopied
     {
-        set_status(&status, GUEST_EMAILS_CLEARED, false);
+        status.set(
+            &gettext("Guest emails cleared from clipboard."),
+            StatusKind::Info,
+        );
     }
 }
 
-fn copy_guest_emails_with_delay(emails: &str, status: &gtk::Label, delay: Duration) {
+fn copy_guest_emails_with_delay(emails: &str, status: &Rc<DraftStatus>, delay: Duration) {
     let Some(display) = gdk::Display::default() else {
-        set_status(status, "Could not access the clipboard.", true);
+        status.set(
+            &gettext("Could not access the clipboard."),
+            StatusKind::Error,
+        );
         return;
     };
     let clipboard = display.clipboard();
     let provider = gdk::ContentProvider::for_value(&emails.to_value());
     if clipboard.set_content(Some(&provider)).is_err() {
-        set_status(status, "Could not access the clipboard.", true);
+        status.set(
+            &gettext("Could not access the clipboard."),
+            StatusKind::Error,
+        );
         return;
     }
     let token = ClipboardToken {
         clipboard: clipboard.downgrade(),
         provider: provider.downgrade(),
-        status: status.downgrade(),
+        status: Rc::downgrade(status),
     };
     GUEST_CLIPBOARD.with(|slot| {
         slot.borrow_mut()
@@ -142,10 +192,13 @@ fn copy_guest_emails_with_delay(emails: &str, status: &gtk::Label, delay: Durati
                 })
             });
     });
-    set_status(status, GUEST_EMAILS_COPIED, false);
+    status.set(
+        &gettext("Guest emails copied. Clipboard will clear in 60 seconds."),
+        StatusKind::GuestEmailsCopied,
+    );
 }
 
-fn copy_guest_emails(emails: &str, status: &gtk::Label) {
+fn copy_guest_emails(emails: &str, status: &Rc<DraftStatus>) {
     copy_guest_emails_with_delay(emails, status, CLIPBOARD_CLEAR_DELAY);
 }
 
@@ -194,31 +247,49 @@ impl<'a> Guests<'a> {
     fn preview(&self) -> String {
         let mut sections = Vec::new();
         if self.prefills.is_empty() {
-            sections.push("No guest emails to prefill.".to_owned());
+            sections.push(gettext("No guest emails to prefill."));
         } else {
             let guests = self
                 .prefills
                 .iter()
                 .map(|guest| format!("{} · {}", guest.name, guest.email))
                 .collect::<Vec<_>>();
-            sections.push(format!(
-                "Guest emails available ({}):\n{}",
-                guests.len(),
-                guests.join("\n")
+            sections.push(interpolate(
+                &ngettext(
+                    "Guest email available ({count}):\n{guests}",
+                    "Guest emails available ({count}):\n{guests}",
+                    guests.len() as u32,
+                ),
+                &[
+                    ("count", &guests.len().to_string()),
+                    ("guests", &guests.join("\n")),
+                ],
             ));
         }
         if !self.missing.is_empty() {
-            sections.push(format!(
-                "Add manually ({}): {}",
-                self.missing.len(),
-                self.missing.join(", ")
+            sections.push(interpolate(
+                &ngettext(
+                    "Add {count} guest manually: {names}",
+                    "Add {count} guests manually: {names}",
+                    self.missing.len() as u32,
+                ),
+                &[
+                    ("count", &self.missing.len().to_string()),
+                    ("names", &self.missing.join(", ")),
+                ],
             ));
         }
         if !self.duplicates.is_empty() {
-            sections.push(format!(
-                "Duplicate addresses skipped ({}): {}",
-                self.duplicates.len(),
-                self.duplicates.join(", ")
+            sections.push(interpolate(
+                &ngettext(
+                    "Duplicate address skipped ({count}): {names}",
+                    "Duplicate addresses skipped ({count}): {names}",
+                    self.duplicates.len() as u32,
+                ),
+                &[
+                    ("count", &self.duplicates.len().to_string()),
+                    ("names", &self.duplicates.join(", ")),
+                ],
             ));
         }
         sections.join("\n\n")
@@ -234,10 +305,10 @@ fn draft_url(
     start: Timestamp,
     end: Timestamp,
     emails: &[String],
-) -> Result<String, &'static str> {
+) -> Result<String, String> {
     let title = title.trim();
     if title.is_empty() || title.chars().any(char::is_control) {
-        return Err("Enter a meeting title without line breaks.");
+        return Err(gettext("Enter a meeting title without line breaks."));
     }
     let dates = format!(
         "{}/{}",
@@ -256,22 +327,14 @@ fn draft_url(
     }
     if url.len() > MAX_DRAFT_URL_BYTES {
         return Err(if emails.is_empty() {
-            "The draft link is too long. Shorten the meeting title and try again."
+            gettext("The draft link is too long. Shorten the meeting title and try again.")
         } else {
-            "The draft link is too long with these guests. Uncheck guest prefilling and use Copy guest emails to add them manually."
+            gettext(
+                "The draft link is too long with these guests. Uncheck guest prefilling and use Copy guest emails to add them manually.",
+            )
         });
     }
     Ok(url)
-}
-
-fn set_status(label: &gtk::Label, message: &str, error: bool) {
-    if error {
-        label.add_css_class("error");
-    } else {
-        label.remove_css_class("error");
-    }
-    label.set_text(message);
-    label.announce(message, gtk::AccessibleAnnouncementPriority::Medium);
 }
 
 pub fn show<'a>(
@@ -370,23 +433,26 @@ fn draft_dialog(
     launch: impl Fn(&str, LaunchResult) + 'static,
 ) -> adw::Dialog {
     let title = adw::EntryRow::builder()
-        .title("Meeting title")
-        .text("Team sync")
+        .title(gettext("Meeting title"))
+        .text(gettext("Team sync"))
         .build();
     let time_row = adw::ActionRow::new();
     time_row.set_use_markup(false);
     time_row.set_title(&format_draft_time_range(start, end, reference));
-    time_row.set_subtitle(&format!("Reference: {}", reference_name.replace('_', " ")));
+    time_row.set_subtitle(&interpolate(
+        &gettext("Reference: {zone}"),
+        &[("zone", &reference_name.replace('_', " "))],
+    ));
     let event = adw::PreferencesGroup::builder()
-        .title("Event details")
+        .title(gettext("Event details"))
         .build();
     event.add(&title);
     event.add(&time_row);
 
     let attendees = wrapping_label(&guests.preview());
     attendees.set_selectable(guest_guard.is_none());
-    let include = gtk::CheckButton::with_label("Prefill guest emails in link");
-    let copy = gtk::Button::with_label("Copy guest emails");
+    let include = gtk::CheckButton::with_label(&gettext("Prefill guest emails in link"));
+    let copy = gtk::Button::with_label(&gettext("Copy guest emails"));
     copy.set_halign(gtk::Align::End);
     let have_guests = !guests.prefills.is_empty();
     let guest_controls = horizontal_box(12);
@@ -396,9 +462,9 @@ fn draft_dialog(
     guest_controls.append(&copy);
     guest_controls.set_visible(have_guests);
 
-    let instructions = wrapping_label(
+    let instructions = wrapping_label(&gettext(
         "Google handles sign-in. Review and save the event in Google Calendar, or keep this dialog open to reopen the draft or copy guest emails.",
-    );
+    ));
     instructions.add_css_class("dim-label");
 
     let body = vertical_box(12);
@@ -411,25 +477,25 @@ fn draft_dialog(
     body.append(&guest_controls);
     body.append(&instructions);
 
-    let privacy = wrapping_label(
+    let privacy = wrapping_label(&gettext(
         "Opening the draft shares the title and exact times with Google. If guest prefilling is checked, email addresses are also in the link and may be stored in browser history. EasyTZ does not send invitations.",
-    );
+    ));
     privacy.add_css_class("caption");
     let privacy_box = vertical_box(4);
     privacy_box.add_css_class("privacy-footer");
     privacy_box.append(&privacy);
-    let status = wrapping_label("");
+    let status = DraftStatus::new();
 
     let header = adw::HeaderBar::new();
-    let close = gtk::Button::with_label("Close");
+    let close = gtk::Button::with_label(&gettext("Close"));
     header.pack_start(&close);
-    let open = gtk::Button::with_label("Open Google Calendar");
+    let open = gtk::Button::with_label(&gettext("Open Google Calendar"));
     open.add_css_class("suggested-action");
     open.set_halign(gtk::Align::End);
     let action_row = horizontal_box(8);
     action_row.set_valign(gtk::Align::Center);
-    status.set_hexpand(true);
-    action_row.append(&status);
+    status.label.set_hexpand(true);
+    action_row.append(&status.label);
     action_row.append(&open);
     let footer = vertical_box(8);
     footer.set_margin_top(8);
@@ -449,7 +515,7 @@ fn draft_dialog(
     toolbar.set_content(Some(&scroll));
     toolbar.add_bottom_bar(&footer);
     let dialog = adw::Dialog::builder()
-        .title("Schedule meeting")
+        .title(gettext("Schedule meeting"))
         .content_width(560)
         .content_height(560)
         .width_request(320)
@@ -471,7 +537,7 @@ fn draft_dialog(
         let guest_guard = guest_guard.clone();
         move |_| {
             if let Err(error) = guest_guard.as_deref().map_or(Ok(()), |guard| guard()) {
-                set_status(&status, &error, true);
+                status.set(&error, StatusKind::Error);
                 return;
             }
             copy_guest_emails(&emails, &status);
@@ -482,11 +548,11 @@ fn draft_dialog(
             return;
         }
         if let Err(error) = guest_guard.as_deref().map_or(Ok(()), |guard| guard()) {
-            set_status(&status, &error, true);
+            status.set(&error, StatusKind::Error);
             return;
         }
         if let Err(error) = launch_guard() {
-            set_status(&status, &error, true);
+            status.set(&error, StatusKind::Error);
             return;
         }
         let emails = if include.is_active() {
@@ -497,11 +563,11 @@ fn draft_dialog(
         let url = match draft_url(&title.text(), start, end, emails) {
             Ok(url) => url,
             Err(error) => {
-                set_status(&status, error, true);
+                status.set(&error, StatusKind::Error);
                 return;
             }
         };
-        set_status(&status, "Opening the browser…", false);
+        status.set(&gettext("Opening the browser…"), StatusKind::Info);
         button.set_sensitive(false);
         let status = status.clone();
         let button = button.downgrade();
@@ -511,16 +577,18 @@ fn draft_dialog(
                 if let Some(button) = button.upgrade() {
                     button.set_sensitive(true);
                     if opened {
-                        set_status(
-                            &status,
-                            "Draft link sent to the browser. No event has been saved by EasyTZ.",
-                            false,
+                        status.set(
+                            &gettext(
+                                "Draft link sent to the browser. No event has been saved by EasyTZ.",
+                            ),
+                            StatusKind::Info,
                         );
                     } else {
-                        set_status(
-                            &status,
-                            "Could not open the browser. Check your default browser and try again.",
-                            true,
+                        status.set(
+                            &gettext(
+                                "Could not open the browser. Check your default browser and try again.",
+                            ),
+                            StatusKind::Error,
                         );
                     }
                 }
@@ -570,6 +638,20 @@ mod tests {
         );
         assert_eq!(guests.missing, ["Cam", "Dev"]);
         assert_eq!(guests.duplicates, ["Ben"]);
+    }
+
+    #[test]
+    fn manual_guest_preview_agrees_with_count() {
+        for (missing, expected) in [
+            (&["Cam"][..], "Add 1 guest manually: Cam"),
+            (&["Cam", "Dev"][..], "Add 2 guests manually: Cam, Dev"),
+        ] {
+            let guests = Guests {
+                missing: missing.to_vec(),
+                ..Guests::default()
+            };
+            assert!(guests.preview().contains(expected));
+        }
     }
 
     #[test]
@@ -689,7 +771,7 @@ mod tests {
         assert!(
             find(&root, &|label: &gtk::Label| label
                 .text()
-                .contains("Add manually (1): Cam"))
+                .contains("Add 1 guest manually: Cam"))
             .unwrap()
             .is_selectable()
         );
@@ -1003,20 +1085,30 @@ mod tests {
         adw::init().unwrap();
         let display = gdk::Display::default().unwrap();
         let clipboard = display.clipboard();
-        let status = wrapping_label("");
+        let status = DraftStatus::new();
 
         copy_guest_emails_with_delay(
             "ada@example.org, eli@example.org",
             &status,
             Duration::from_millis(60),
         );
-        assert_eq!(status.text(), GUEST_EMAILS_COPIED);
+        assert_eq!(status.label.text(), GUEST_EMAILS_COPIED);
         assert!(clipboard.is_local());
         assert!(clipboard.content().is_some());
         assert!(pump_until(Duration::from_secs(1), || {
             clipboard.content().is_none()
         }));
-        assert_eq!(status.text(), GUEST_EMAILS_CLEARED);
+        assert_eq!(status.label.text(), GUEST_EMAILS_CLEARED);
+        display.sync();
+        let _ = pump_until(Duration::from_millis(20), || false);
+
+        copy_guest_emails_with_delay("ada@example.org", &status, Duration::from_millis(60));
+        status.set(GUEST_EMAILS_COPIED, StatusKind::Error);
+        assert!(pump_until(Duration::from_secs(1), || {
+            clipboard.content().is_none()
+        }));
+        assert_eq!(status.label.text(), GUEST_EMAILS_COPIED);
+        assert!(status.label.has_css_class("error"));
         display.sync();
         let _ = pump_until(Duration::from_millis(20), || false);
 
@@ -1035,7 +1127,7 @@ mod tests {
                 .as_deref(),
             Some("user notes")
         );
-        assert_eq!(status.text(), GUEST_EMAILS_COPIED);
+        assert_eq!(status.label.text(), GUEST_EMAILS_COPIED);
         let _ = clipboard.set_content(gdk::ContentProvider::NONE);
     }
 }

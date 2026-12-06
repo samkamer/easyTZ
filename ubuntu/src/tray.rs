@@ -9,6 +9,7 @@ use ksni::menu::{StandardItem, SubMenu};
 use ksni::{MenuItem, Tray};
 
 use crate::APP_ID;
+use crate::i18n::gettext;
 
 const ICON: &str = "preferences-system-time-symbolic";
 
@@ -126,7 +127,7 @@ impl Tray for Indicator {
     }
 
     fn title(&self) -> String {
-        "EasyTZ Quick View".to_owned()
+        gettext("EasyTZ Quick View")
     }
 
     fn icon_name(&self) -> String {
@@ -152,14 +153,14 @@ impl Tray for Indicator {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let snapshot = &self.snapshot;
-        let mut current = vec![note("Current local time (not meeting duration)")];
+        let mut current = vec![note(gettext("Current local time (not meeting duration)"))];
         if snapshot.teammates.is_empty() {
-            current.push(note("No teammates in roster"));
+            current.push(note(gettext("No teammates in roster")));
         } else {
             current.extend(snapshot.teammates.iter().map(note));
         }
         let windows = if snapshot.meetings.is_empty() {
-            vec![note("No ranked windows")]
+            vec![note(gettext("No ranked windows"))]
         } else {
             snapshot
                 .meetings
@@ -168,24 +169,24 @@ impl Tray for Indicator {
                 .collect()
         };
         vec![
-            button("Open EasyTZ", Action::Open),
+            button(gettext("Open EasyTZ"), Action::Open),
             MenuItem::Separator,
             note(if snapshot.heading.is_empty() {
-                "EasyTZ Quick View"
+                gettext("EasyTZ Quick View")
             } else {
-                &snapshot.heading
+                snapshot.heading.clone()
             }),
-            submenu("Teammates’ time", current),
+            submenu(&gettext("Teammates’ time"), current),
             submenu(
-                if snapshot.historical {
-                    "Historical meeting windows"
+                &if snapshot.historical {
+                    gettext("Historical meeting windows")
                 } else {
-                    "Ranked meeting windows"
+                    gettext("Ranked meeting windows")
                 },
                 windows,
             ),
             MenuItem::Separator,
-            button("Quit EasyTZ", Action::Quit),
+            button(gettext("Quit EasyTZ"), Action::Quit),
         ]
     }
 }
