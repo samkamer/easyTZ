@@ -45,12 +45,12 @@ cargo test --workspace --locked
 
 ### Translation catalogs
 
-English source strings are the message IDs. French (`fr`, issue #18) is the first real-language catalog: `ubuntu/po/fr.po` is built into the Ubuntu `.deb`. The tracked source template is `ubuntu/po/easytz.pot`. The `zz` pseudo-locale is generated under `target/` for testing only and must not be added to `ubuntu/po/` or packaged. Copied meeting summaries intentionally remain English; locale-aware date/time formatting is deferred.
+English source strings are the message IDs. French (`fr`, issue #18) and German (`de`, issue #19) are the first real-language catalogs: `ubuntu/po/fr.po` and `ubuntu/po/de.po` are built into the Ubuntu `.deb`. The tracked source template is `ubuntu/po/easytz.pot`. The `zz` pseudo-locale is generated under `target/` for testing only and must not be added to `ubuntu/po/` or packaged. Copied meeting summaries intentionally remain English; locale-aware date/time formatting is deferred.
 
-To update French after source strings change, refresh the template and merge it into the existing catalog from the repository root:
+To update French or German after source strings change, refresh the template and merge it into the existing catalog from the repository root (using `locale=fr` for French or `locale=de` for German):
 
 ```bash
-locale=fr
+locale=fr  # or de for German
 catalog="ubuntu/po/$locale.po"
 python3 ubuntu/po/i18n.py extract &&
   msgmerge --update --backup=none "$catalog" ubuntu/po/easytz.pot &&
@@ -86,7 +86,7 @@ msgfmt --check --check-format \
   "ubuntu/po/$locale.po"
 ```
 
-### Test French
+### Test French and German
 
 Run the automated French GTK workflow without installing the catalog system-wide (requires `msgfmt`, `en_US.UTF-8`, and Xvfb):
 
@@ -97,7 +97,7 @@ env GTK_A11Y=none xvfb-run -a cargo test -p easytz --locked -- \
 
 The test compiles `fr.po` into a temporary locale directory. It checks selected planner and roster strings and Quick Meeting horizontal fit at 360, 480, 640, and 1240 px.
 
-For a quick lookup and plural smoke check without installing anything system-wide, compile with `locale=fr` as above, then run these from the repository root. Use an available non-`C` UTF-8 locale (see `locale -a`); it need not be French because `LANGUAGE=fr` selects the catalog.
+For a quick lookup and plural smoke check without installing anything system-wide, compile with `locale=fr` as above, then run these from the repository root (or use `locale=de` for German). Use an available non-`C` UTF-8 locale (see `locale -a`); it need not match the target language because `LANGUAGE=<locale>` selects the catalog:
 
 ```bash
 export TEXTDOMAINDIR="$PWD/target/i18n/manual"
@@ -110,9 +110,9 @@ done
 unset TEXTDOMAINDIR
 ```
 
-Check that lookup returns French rather than the English IDs and that 0 and 1 use the same form while 2 uses the other. `ngettext` returns the template; EasyTZ substitutes `{count}` at runtime. `TEXTDOMAINDIR` here is for the command-line tools, not the EasyTZ app, which binds to `/usr/share/locale`. For interactive review without changing your host, install the built `.deb` in a disposable Ubuntu desktop VM and launch `LC_ALL=en_US.UTF-8 LANGUAGE=fr easytz` there (with that base locale available). If the package is already installed, the same command selects its French catalog; quit any running EasyTZ instance first.
+Check that lookup returns the target language rather than the English IDs and that plurals use the correct forms. `ngettext` returns the template; EasyTZ substitutes `{count}` at runtime. `TEXTDOMAINDIR` here is for the command-line tools, not the EasyTZ app, which binds to `/usr/share/locale`. For interactive review without changing your host, install the built `.deb` in a disposable Ubuntu desktop VM and launch `LC_ALL=en_US.UTF-8 LANGUAGE=fr easytz` there (with that base locale available). If the package is already installed, the same command selects its French catalog; quit any running EasyTZ instance first.
 
-Automated French lookup and GTK width checks cover selected strings and widget geometry, not translation quality or a visual or assistive-technology review. Manual review is complete: wording and clipping/wrapping at compact and desktop widths, keyboard focus and navigation, and an Orca screen-reader pass in both French and English all passed. One keyboard focus issue found in that pass is tracked in issue #29 and does not block release.
+Automated French lookup and GTK width checks cover selected strings and widget geometry, not translation quality or a visual or assistive-technology review. Manual review is complete: wording and clipping/wrapping at compact and desktop widths, keyboard focus and navigation, and an Orca screen-reader pass in both French and English all passed. One keyboard focus issue found in that pass is tracked in issue #29 and does not block release. German localization is complete; full manual review is deferred to a future release when translations are contributed.
 
 ### Pseudo-locale verification
 
@@ -151,7 +151,7 @@ sudo rm /usr/share/locale/zz/LC_MESSAGES/easytz.mo
 
 ### Packaging translation catalogs
 
-`ubuntu/build-deb.sh` auto-discovers `ubuntu/po/*.po` and installs the compiled catalogs in the `.deb`. French is included at `usr/share/locale/fr/LC_MESSAGES/easytz.mo`; no per-language packaging change is needed. The script rejects test-only `zz`/`qps` locale names. Build and verify that the package contains exactly the expected regular catalog files and no pseudo-locale:
+`ubuntu/build-deb.sh` auto-discovers `ubuntu/po/*.po` and installs the compiled catalogs in the `.deb`. French is included at `usr/share/locale/fr/LC_MESSAGES/easytz.mo` and German at `usr/share/locale/de/LC_MESSAGES/easytz.mo`; no per-language packaging change is needed. The script rejects test-only `zz`/`qps` locale names. Build and verify that the package contains exactly the expected regular catalog files and no pseudo-locale:
 
 ```bash
 ./ubuntu/build-deb.sh
