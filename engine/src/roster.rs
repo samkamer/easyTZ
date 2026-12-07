@@ -520,17 +520,16 @@ pub fn parse_import(bytes: &[u8], defaults: &Hours) -> Result<Import, String> {
     })
 }
 
-pub fn parse_import_typed(bytes: &[u8], defaults: &Hours) -> Result<TypedImport, ImportError> {
-    defaults
-        .validate_typed()
-        .map_err(ImportError::LocalDefaultHours)?;
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+/// Parse JSON structure to extract rows and default_hours from either raw array or wrapped file format.
+fn parse_json_structure(
+    bytes: &[u8],
+) -> Result<(Vec<Object<ImportMember>>, Option<Hours>), ImportError> {
     let json_error = |err: serde_json::Error| ImportError::InvalidJson(err.to_string());
-    let (rows, default_hours) = match bytes.iter().find(|byte| !byte.is_ascii_whitespace()) {
-        Some(b'[') => (
+    match bytes.iter().find(|byte| !byte.is_ascii_whitespace()) {
+        Some(b'[') => Ok((
             serde_json::from_slice::<Vec<Object<ImportMember>>>(bytes).map_err(json_error)?,
             None,
-        ),
+        )),
         Some(b'{') => {
             let Object(file): Object<ImportFile> =
                 serde_json::from_slice(bytes).map_err(json_error)?;
@@ -546,13 +545,166 @@ pub fn parse_import_typed(bytes: &[u8], defaults: &Hours) -> Result<TypedImport,
                 }
                 Field::Missing => None,
             };
-            (file.roster, default_hours)
+            Ok((file.roster, default_hours))
         }
-        _ => {
-            return Err(ImportError::ExpectedRoster);
+        _ => Err(ImportError::ExpectedRoster),
+    }
+}
+
+/// Build a set of existing IDs from the import rows for use in legacy ID generation.
+fn collect_existing_ids(rows: &[Object<ImportMember>]) -> HashSet<String> {
+    let mut ids = HashSet::with_capacity(rows.len());
+    for Object(row) in rows {
+        if let Field::Present(id) = &row.id {
+            ids.insert(id.trim().to_owned());
+        }
+    }
+    ids
+}
+
+/// Parse a single ImportMember row into a Member record, tracking missing fields and cleared flags.
+fn parse_import_row(
+    index: usize,
+    row: ImportMember,
+    defaults: &Hours,
+    ids: &mut HashSet<String>,
+    cleared_emails: &mut Vec<String>,
+    cleared_self: &mut Vec<String>,
+) -> Result<(Member, Vec<(MemberField, String)>), ImportError> {
+    let mut missing = Vec::new();
+
+    let tz = match row.tz {
+        Field::Present(value) => crate::normalize_zone_name(value.trim()).to_owned(),
+        Field::Missing => {
+            return Err(ImportError::MissingTimeZone { index });
         }
     };
 
+    let name = row
+        .name
+        .or_note(
+            MemberField::Name,
+            || "Unnamed Teammate".into(),
+            &mut missing,
+        )
+        .trim()
+        .to_owned();
+
+    let id = row
+        .id
+        .or_note(MemberField::Id, || legacy_id(ids), &mut missing)
+        .trim()
+        .to_owned();
+
+    let squad = row
+        .squad
+        .or_note(MemberField::Squad, default_squad, &mut missing)
+        .trim()
+        .to_owned();
+
+    let city = row
+        .city
+        .or_note(MemberField::City, default_city, &mut missing)
+        .trim()
+        .to_owned();
+
+    let email = match row.email {
+        Field::Missing => None,
+        Field::Present(serde_json::Value::Null) => {
+            cleared_emails.push(id.clone());
+            None
+        }
+        Field::Present(serde_json::Value::String(value))
+            if !value.chars().any(char::is_control) =>
+        {
+            let value = value.trim();
+            if value.is_empty() {
+                cleared_emails.push(id.clone());
+                None
+            } else {
+                validate_email_typed(value).map_err(|error| {
+                    ImportError::Validation(ValidationError::Record {
+                        index,
+                        error: Box::new(ValidationError::At {
+                            field: MemberField::Email,
+                            error: Box::new(error),
+                        }),
+                    })
+                })?;
+                Some(value.to_owned())
+            }
+        }
+        Field::Present(_) => {
+            return Err(ImportError::Validation(ValidationError::Record {
+                index,
+                error: Box::new(ValidationError::At {
+                    field: MemberField::Email,
+                    error: Box::new(ValidationError::InvalidEmail),
+                }),
+            }));
+        }
+    };
+
+    let is_self = match row.is_self {
+        Field::Missing => false,
+        Field::Present(serde_json::Value::Bool(value)) => {
+            if !value {
+                cleared_self.push(id.clone());
+            }
+            value
+        }
+        Field::Present(_) => {
+            return Err(ImportError::InvalidSelf { index });
+        }
+    };
+
+    let member = Member {
+        id,
+        name,
+        squad,
+        city,
+        tz,
+        email,
+        is_self,
+        hours: Hours {
+            core_start: row.core_start.or_note(
+                MemberField::CoreStart,
+                || defaults.core_start.clone(),
+                &mut missing,
+            ),
+            core_end: row.core_end.or_note(
+                MemberField::CoreEnd,
+                || defaults.core_end.clone(),
+                &mut missing,
+            ),
+            stretch_start: row.stretch_start.or_note(
+                MemberField::StretchStart,
+                || defaults.stretch_start.clone(),
+                &mut missing,
+            ),
+            stretch_end: row.stretch_end.or_note(
+                MemberField::StretchEnd,
+                || defaults.stretch_end.clone(),
+                &mut missing,
+            ),
+        },
+    };
+
+    Ok((member, missing))
+}
+
+pub fn parse_import_typed(bytes: &[u8], defaults: &Hours) -> Result<TypedImport, ImportError> {
+    defaults
+        .validate_typed()
+        .map_err(ImportError::LocalDefaultHours)?;
+
+    // Strip BOM if present
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+
+    // Parse JSON structure to extract rows and default_hours
+    let (rows, default_hours) = parse_json_structure(bytes)?;
+
+    // Check roster size limit
     if rows.len() > MAX_ROSTER_MEMBERS {
         return Err(ImportError::TooMany {
             count: rows.len(),
@@ -560,138 +712,39 @@ pub fn parse_import_typed(bytes: &[u8], defaults: &Hours) -> Result<TypedImport,
         });
     }
 
-    let mut ids = HashSet::with_capacity(rows.len());
-    for Object(row) in &rows {
-        if let Field::Present(id) = &row.id {
-            ids.insert(id.trim().to_owned());
-        }
-    }
+    // Build ID lookup for legacy ID generation
+    let mut ids = collect_existing_ids(&rows);
+
+    // Parse each row and collect notes
     let mut roster = Vec::with_capacity(rows.len());
     let mut notes = Vec::new();
     let mut cleared_emails = Vec::new();
     let mut cleared_self = Vec::new();
+
     for (index, Object(row)) in rows.into_iter().enumerate() {
-        let mut missing = Vec::new();
-        let tz = match row.tz {
-            Field::Present(value) => crate::normalize_zone_name(value.trim()).to_owned(),
-            Field::Missing => {
-                return Err(ImportError::MissingTimeZone { index });
-            }
-        };
-        let name = row
-            .name
-            .or_note(
-                MemberField::Name,
-                || "Unnamed Teammate".into(),
-                &mut missing,
-            )
-            .trim()
-            .to_owned();
-        let id = row
-            .id
-            .or_note(MemberField::Id, || legacy_id(&mut ids), &mut missing)
-            .trim()
-            .to_owned();
-        let squad = row
-            .squad
-            .or_note(MemberField::Squad, default_squad, &mut missing)
-            .trim()
-            .to_owned();
-        let city = row
-            .city
-            .or_note(MemberField::City, default_city, &mut missing)
-            .trim()
-            .to_owned();
-        let email = match row.email {
-            Field::Missing => None,
-            Field::Present(serde_json::Value::Null) => {
-                cleared_emails.push(id.clone());
-                None
-            }
-            Field::Present(serde_json::Value::String(value))
-                if !value.chars().any(char::is_control) =>
-            {
-                let value = value.trim();
-                if value.is_empty() {
-                    cleared_emails.push(id.clone());
-                    None
-                } else {
-                    validate_email_typed(value).map_err(|error| {
-                        ImportError::Validation(ValidationError::Record {
-                            index,
-                            error: Box::new(ValidationError::At {
-                                field: MemberField::Email,
-                                error: Box::new(error),
-                            }),
-                        })
-                    })?;
-                    Some(value.to_owned())
-                }
-            }
-            Field::Present(_) => {
-                return Err(ImportError::Validation(ValidationError::Record {
-                    index,
-                    error: Box::new(ValidationError::At {
-                        field: MemberField::Email,
-                        error: Box::new(ValidationError::InvalidEmail),
-                    }),
-                }));
-            }
-        };
-        let is_self = match row.is_self {
-            Field::Missing => false,
-            Field::Present(serde_json::Value::Bool(value)) => {
-                if !value {
-                    cleared_self.push(id.clone());
-                }
-                value
-            }
-            Field::Present(_) => {
-                return Err(ImportError::InvalidSelf { index });
-            }
-        };
-        roster.push(Member {
-            id,
-            name,
-            squad,
-            city,
-            tz,
-            email,
-            is_self,
-            hours: Hours {
-                core_start: row.core_start.or_note(
-                    MemberField::CoreStart,
-                    || defaults.core_start.clone(),
-                    &mut missing,
-                ),
-                core_end: row.core_end.or_note(
-                    MemberField::CoreEnd,
-                    || defaults.core_end.clone(),
-                    &mut missing,
-                ),
-                stretch_start: row.stretch_start.or_note(
-                    MemberField::StretchStart,
-                    || defaults.stretch_start.clone(),
-                    &mut missing,
-                ),
-                stretch_end: row.stretch_end.or_note(
-                    MemberField::StretchEnd,
-                    || defaults.stretch_end.clone(),
-                    &mut missing,
-                ),
-            },
-        });
+        let (member, missing) = parse_import_row(
+            index,
+            row,
+            defaults,
+            &mut ids,
+            &mut cleared_emails,
+            &mut cleared_self,
+        )?;
         if !missing.is_empty() {
             notes.push(ImportNote::MissingFields {
                 index,
                 fields: missing,
             });
         }
+        roster.push(member);
     }
+
+    // Validate entire roster and return result
     validate_roster_typed(&roster).map_err(ImportError::Validation)?;
     if default_hours.is_some() {
         notes.push(ImportNote::DefaultHours);
     }
+
     Ok(TypedImport {
         roster,
         default_hours,
@@ -859,15 +912,16 @@ pub fn plan_merge_typed(current: &[Member], incoming: &[Member]) -> Result<Merge
     plan_merge_with_clears_typed(current, incoming, &[], &[])
 }
 
-pub fn plan_merge_with_clears_typed(
+/// Build lookup maps for matching incoming members against current roster.
+/// Returns: (id_map, exact_names_map, normalized_names_map)
+#[allow(clippy::type_complexity)]
+fn build_current_lookup_maps(
     current: &[Member],
-    incoming: &[Member],
-    cleared_emails: &[String],
-    cleared_self: &[String],
-) -> Result<Merge, MergeError> {
-    validate_roster_typed(current).map_err(MergeError::CurrentRoster)?;
-    validate_roster_typed(incoming).map_err(MergeError::ImportedRoster)?;
-
+) -> (
+    HashMap<&str, usize>,
+    HashMap<&str, Vec<usize>>,
+    HashMap<String, Vec<usize>>,
+) {
     let mut ids = HashMap::with_capacity(current.len());
     let mut exact_names = HashMap::<_, Vec<_>>::new();
     let mut normalized_names = HashMap::<_, Vec<_>>::new();
@@ -882,9 +936,141 @@ pub fn plan_merge_with_clears_typed(
             .or_default()
             .push(index);
     }
+    (ids, exact_names, normalized_names)
+}
 
-    let cleared_emails: HashSet<&str> = cleared_emails.iter().map(|id| id.trim()).collect();
-    let cleared_self: HashSet<&str> = cleared_self.iter().map(|id| id.trim()).collect();
+/// Find the target index for an incoming member against the current roster.
+/// Validates that ID and name match if both ID and name-based matches exist.
+/// Returns target index if found, or error if conflicting matches exist.
+fn find_match_target(
+    incoming_id: &str,
+    incoming_name: &str,
+    id_match: Option<usize>,
+    current: &[Member],
+    exact_names: &HashMap<&str, Vec<usize>>,
+    normalized_names: &HashMap<String, Vec<usize>>,
+) -> Result<Option<usize>, MergeError> {
+    let trimmed_name = incoming_name.trim();
+    let normalized = normalized_name(trimmed_name);
+
+    // First, try exact ID and name match
+    if let Some(index) = id_match.filter(|&index| current[index].name.trim() == trimmed_name) {
+        return Ok(Some(index));
+    }
+
+    // Fall back to name-based matching
+    let candidates = exact_names
+        .get(trimmed_name)
+        .or_else(|| normalized_names.get(&normalized))
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+
+    match candidates {
+        [] => Ok(None),
+        [index] if id_match.is_none() || id_match == Some(*index) => Ok(Some(*index)),
+        [_] => Err(MergeError::DifferentMatches {
+            id: incoming_id.to_owned(),
+            name: incoming_name.to_owned(),
+        }),
+        _ => Err(MergeError::AmbiguousName {
+            name: incoming_name.to_owned(),
+        }),
+    }
+}
+
+/// Update or add an incoming member to the roster.
+/// If target exists in current roster, merge fields appropriately.
+/// Otherwise, add as new member.
+#[allow(clippy::too_many_arguments)]
+fn process_incoming_member(
+    member: &Member,
+    target: Option<usize>,
+    current: &[Member],
+    roster: &mut Vec<Member>,
+    matched: &mut std::collections::HashSet<usize>,
+    added: &mut Vec<String>,
+    added_names: &mut std::collections::HashSet<String>,
+    new_self_index: &mut Option<usize>,
+    cleared_emails: &std::collections::HashSet<&str>,
+    cleared_self: &std::collections::HashSet<&str>,
+) -> Result<(), MergeError> {
+    let trimmed = Member {
+        id: member.id.trim().to_owned(),
+        name: member.name.trim().to_owned(),
+        squad: member.squad.trim().to_owned(),
+        city: member.city.trim().to_owned(),
+        tz: crate::normalize_zone_name(member.tz.trim()).to_owned(),
+        email: member.email.clone(),
+        is_self: member.is_self,
+        hours: member.hours.clone(),
+    };
+
+    if let Some(index) = target {
+        // Update existing member
+        if !matched.insert(index) {
+            return Err(MergeError::MultipleTargets {
+                name: current[index].name.clone(),
+                id: current[index].id.clone(),
+            });
+        }
+        if trimmed.is_self {
+            *new_self_index = Some(index);
+        }
+        let clear_email = cleared_emails.contains(trimmed.id.as_str());
+        let clear_self = cleared_self.contains(trimmed.id.as_str());
+        let email = if clear_email {
+            None
+        } else {
+            trimmed
+                .email
+                .clone()
+                .or_else(|| current[index].email.clone())
+        };
+        let is_self = if clear_self {
+            false
+        } else {
+            trimmed.is_self || current[index].is_self
+        };
+        roster[index] = Member {
+            id: current[index].id.clone(),
+            email,
+            is_self,
+            ..trimmed
+        };
+    } else {
+        // Add new member
+        let normalized = normalized_name(&trimmed.name);
+        if !added_names.insert(normalized) {
+            return Err(MergeError::MultipleNewNames {
+                name: trimmed.name.clone(),
+            });
+        }
+        let next_idx = roster.len();
+        if trimmed.is_self {
+            *new_self_index = Some(next_idx);
+        }
+        added.push(trimmed.id.clone());
+        roster.push(trimmed);
+    }
+    Ok(())
+}
+
+pub fn plan_merge_with_clears_typed(
+    current: &[Member],
+    incoming: &[Member],
+    cleared_emails: &[String],
+    cleared_self: &[String],
+) -> Result<Merge, MergeError> {
+    validate_roster_typed(current).map_err(MergeError::CurrentRoster)?;
+    validate_roster_typed(incoming).map_err(MergeError::ImportedRoster)?;
+
+    // Build lookup maps for matching incoming members
+    let (ids, exact_names, normalized_names) = build_current_lookup_maps(current);
+
+    // Normalize cleared_emails and cleared_self to HashSets for efficient lookup
+    let cleared_emails_set: HashSet<&str> = cleared_emails.iter().map(|id| id.trim()).collect();
+    let cleared_self_set: HashSet<&str> = cleared_self.iter().map(|id| id.trim()).collect();
+
     let mut roster = current.to_vec();
     let mut added = Vec::new();
     let mut added_names = HashSet::new();
@@ -892,11 +1078,14 @@ pub fn plan_merge_with_clears_typed(
     let current_self_index = current.iter().position(|member| member.is_self);
     let mut new_self_index: Option<usize> = None;
 
+    // Process each incoming member: match against current, update if found, or add new
     for member in incoming {
         let trimmed_id = member.id.trim();
         let trimmed_name = member.name.trim();
         let normalized = normalized_name(trimmed_name);
         let id_match = ids.get(trimmed_id).copied();
+
+        // Validate that ID and normalized name match if ID exists in current roster
         if let Some(index) = id_match {
             if normalized != normalized_name(&current[index].name) {
                 return Err(MergeError::IdBelongsTo {
@@ -907,89 +1096,32 @@ pub fn plan_merge_with_clears_typed(
             }
         }
 
-        let target = if let Some(index) =
-            id_match.filter(|&index| current[index].name.trim() == trimmed_name)
-        {
-            Some(index)
-        } else {
-            let candidates = exact_names
-                .get(trimmed_name)
-                .or_else(|| normalized_names.get(&normalized))
-                .map(Vec::as_slice)
-                .unwrap_or_default();
-            match candidates {
-                [] => None,
-                [index] if id_match.is_none() || id_match == Some(*index) => Some(*index),
-                [_] => {
-                    return Err(MergeError::DifferentMatches {
-                        id: member.id.clone(),
-                        name: member.name.clone(),
-                    });
-                }
-                _ => {
-                    return Err(MergeError::AmbiguousName {
-                        name: member.name.clone(),
-                    });
-                }
-            }
-        };
+        // Find target index in current roster
+        let target = find_match_target(
+            trimmed_id,
+            trimmed_name,
+            id_match,
+            current,
+            &exact_names,
+            &normalized_names,
+        )?;
 
-        let trimmed = Member {
-            id: trimmed_id.to_owned(),
-            name: trimmed_name.to_owned(),
-            squad: member.squad.trim().to_owned(),
-            city: member.city.trim().to_owned(),
-            tz: crate::normalize_zone_name(member.tz.trim()).to_owned(),
-            email: member.email.clone(),
-            is_self: member.is_self,
-            hours: member.hours.clone(),
-        };
-        if let Some(index) = target {
-            if !matched.insert(index) {
-                return Err(MergeError::MultipleTargets {
-                    name: current[index].name.clone(),
-                    id: current[index].id.clone(),
-                });
-            }
-            if trimmed.is_self {
-                new_self_index = Some(index);
-            }
-            let clear_email = cleared_emails.contains(trimmed.id.as_str());
-            let clear_self = cleared_self.contains(trimmed.id.as_str());
-            let email = if clear_email {
-                None
-            } else {
-                trimmed
-                    .email
-                    .clone()
-                    .or_else(|| current[index].email.clone())
-            };
-            let is_self = if clear_self {
-                false
-            } else {
-                trimmed.is_self || current[index].is_self
-            };
-            roster[index] = Member {
-                id: current[index].id.clone(),
-                email,
-                is_self,
-                ..trimmed
-            };
-        } else {
-            if !added_names.insert(normalized) {
-                return Err(MergeError::MultipleNewNames {
-                    name: trimmed.name.clone(),
-                });
-            }
-            let next_idx = roster.len();
-            if trimmed.is_self {
-                new_self_index = Some(next_idx);
-            }
-            added.push(trimmed.id.clone());
-            roster.push(trimmed);
-        }
+        // Process the incoming member (update existing or add new)
+        process_incoming_member(
+            member,
+            target,
+            current,
+            &mut roster,
+            &mut matched,
+            &mut added,
+            &mut added_names,
+            &mut new_self_index,
+            &cleared_emails_set,
+            &cleared_self_set,
+        )?;
     }
 
+    // Handle Self marker movement
     let mut self_moved = None;
     if let (Some(old_idx), Some(new_idx)) = (current_self_index, new_self_index)
         && old_idx != new_idx
@@ -998,6 +1130,7 @@ pub fn plan_merge_with_clears_typed(
         self_moved = Some((current[old_idx].name.clone(), roster[new_idx].name.clone()));
     }
 
+    // Validate final roster
     validate_roster_typed(&roster).map_err(MergeError::MergedRoster)?;
 
     Ok(Merge {

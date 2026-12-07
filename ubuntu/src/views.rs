@@ -226,24 +226,24 @@ pub(crate) fn render(app: &Rc<App>) {
             )));
             let weak = Rc::downgrade(app);
             let squad_name = squad.clone();
-            check.connect_toggled(move |check| {
-                upgrade(&weak, |app| {
-                    if app.updating.get() {
-                        return;
-                    }
-                    let mut state = app.state.borrow_mut();
-                    state.selected = squad_selection(
-                        &state.data.roster,
-                        &state.selected,
-                        &squad_name,
-                        check.is_active(),
-                    );
-                    drop(state);
-                    refresh(app);
-                });
-            });
-            app.widgets.squad_flow.append(&check);
-            new_checks.insert(squad, check);
+             check.connect_toggled(move |check| {
+                 upgrade(&weak, |app| {
+                     if app.updating.get() {
+                         return;
+                     }
+                     let mut state = app.state.borrow_mut();
+                     state.selected = squad_selection(
+                         &state.data.roster,
+                         &state.selected,
+                         &squad_name,
+                         check.is_active(),
+                     );
+                     drop(state);
+                     refresh(app);
+                 });
+             });
+             app.widgets.squad_flow.append(&check);
+             new_checks.insert(squad, check);
         }
         *app.squad_checks.borrow_mut() = new_checks;
     }

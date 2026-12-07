@@ -22,6 +22,164 @@ pub struct Data {
     pub prefs: Prefs,
 }
 
+fn sample_superhero_roster() -> Vec<Member> {
+    vec![
+        // Avengers squad - 4 members across different timezones
+        Member {
+            id: "tony-stark".to_string(),
+            name: "Tony Stark".to_string(),
+            squad: "Avengers".to_string(),
+            city: "New York".to_string(),
+            tz: "America/New_York".to_string(),
+            email: Some("tony@avengers.shield".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "10:00".to_string(),
+                core_end: "18:00".to_string(),
+                stretch_start: "08:00".to_string(),
+                stretch_end: "20:00".to_string(),
+            },
+        },
+        Member {
+            id: "natasha-romanoff".to_string(),
+            name: "Natasha Romanoff".to_string(),
+            squad: "Avengers".to_string(),
+            city: "Moscow".to_string(),
+            tz: "Europe/Moscow".to_string(),
+            email: Some("natasha@avengers.shield".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "09:00".to_string(),
+                core_end: "17:00".to_string(),
+                stretch_start: "07:00".to_string(),
+                stretch_end: "19:00".to_string(),
+            },
+        },
+        Member {
+            id: "steve-rogers".to_string(),
+            name: "Steve Rogers".to_string(),
+            squad: "Avengers".to_string(),
+            city: "London".to_string(),
+            tz: "Europe/London".to_string(),
+            email: Some("steve@avengers.shield".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "08:00".to_string(),
+                core_end: "16:00".to_string(),
+                stretch_start: "07:00".to_string(),
+                stretch_end: "18:00".to_string(),
+            },
+        },
+        Member {
+            id: "bruce-banner".to_string(),
+            name: "Bruce Banner".to_string(),
+            squad: "Avengers".to_string(),
+            city: "Tokyo".to_string(),
+            tz: "Asia/Tokyo".to_string(),
+            email: Some("bruce@avengers.shield".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "11:00".to_string(),
+                core_end: "19:00".to_string(),
+                stretch_start: "09:00".to_string(),
+                stretch_end: "21:00".to_string(),
+            },
+        },
+        // X-Men squad - 3 members
+        Member {
+            id: "charles-xavier".to_string(),
+            name: "Charles Xavier".to_string(),
+            squad: "X-Men".to_string(),
+            city: "Boston".to_string(),
+            tz: "America/New_York".to_string(),
+            email: Some("charles@xavier-school.edu".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "09:00".to_string(),
+                core_end: "17:00".to_string(),
+                stretch_start: "08:00".to_string(),
+                stretch_end: "19:00".to_string(),
+            },
+        },
+        Member {
+            id: "jean-grey".to_string(),
+            name: "Jean Grey".to_string(),
+            squad: "X-Men".to_string(),
+            city: "Sydney".to_string(),
+            tz: "Australia/Sydney".to_string(),
+            email: Some("jean@xavier-school.edu".to_string()),
+            is_self: true,
+            hours: Hours {
+                core_start: "10:00".to_string(),
+                core_end: "18:00".to_string(),
+                stretch_start: "08:00".to_string(),
+                stretch_end: "20:00".to_string(),
+            },
+        },
+        Member {
+            id: "wolverine".to_string(),
+            name: "Logan (Wolverine)".to_string(),
+            squad: "X-Men".to_string(),
+            city: "Vancouver".to_string(),
+            tz: "America/Vancouver".to_string(),
+            email: Some("logan@xavier-school.edu".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "08:00".to_string(),
+                core_end: "16:00".to_string(),
+                stretch_start: "07:00".to_string(),
+                stretch_end: "18:00".to_string(),
+            },
+        },
+        // Fantastic Four squad - 3 members
+        Member {
+            id: "reed-richards".to_string(),
+            name: "Reed Richards".to_string(),
+            squad: "Fantastic Four".to_string(),
+            city: "Baxter Building".to_string(),
+            tz: "America/New_York".to_string(),
+            email: Some("reed@fantastc4.com".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "10:00".to_string(),
+                core_end: "18:00".to_string(),
+                stretch_start: "09:00".to_string(),
+                stretch_end: "19:00".to_string(),
+            },
+        },
+        Member {
+            id: "sue-storm".to_string(),
+            name: "Sue Storm".to_string(),
+            squad: "Fantastic Four".to_string(),
+            city: "Baxter Building".to_string(),
+            tz: "America/New_York".to_string(),
+            email: Some("sue@fantastc4.com".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "10:00".to_string(),
+                core_end: "18:00".to_string(),
+                stretch_start: "09:00".to_string(),
+                stretch_end: "19:00".to_string(),
+            },
+        },
+        Member {
+            id: "johnny-storm".to_string(),
+            name: "Johnny Storm".to_string(),
+            squad: "Fantastic Four".to_string(),
+            city: "Baxter Building".to_string(),
+            tz: "America/New_York".to_string(),
+            email: Some("johnny@fantastc4.com".to_string()),
+            is_self: false,
+            hours: Hours {
+                core_start: "12:00".to_string(),
+                core_end: "20:00".to_string(),
+                stretch_start: "10:00".to_string(),
+                stretch_end: "22:00".to_string(),
+            },
+        },
+    ]
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
@@ -134,8 +292,13 @@ fn load_from(path: &Path) -> Result<Loaded, String> {
 
 fn load_from_with_limit(path: &Path, max_bytes: u64) -> Result<Loaded, String> {
     let Some(bytes) = read_bounded(path, max_bytes)? else {
+        // Add sample superhero roster on first launch only
+        let data = Data {
+            roster: sample_superhero_roster(),
+            prefs: Prefs::default(),
+        };
         return Ok(Loaded {
-            data: Data::default(),
+            data,
             warning: None,
             first_launch: true,
         });
@@ -370,7 +533,8 @@ mod tests {
         assert!(loaded.first_launch);
         let data = loaded.data;
         assert!(loaded.warning.is_none());
-        assert!(data.roster.is_empty());
+        // On first launch, sample superhero roster is provided
+        assert_eq!(data.roster.len(), 10);
         assert_eq!(data.prefs.duration, 60);
         assert_eq!(data.prefs.roster_view, "squad");
         assert!(data.prefs.penalize_weekend);

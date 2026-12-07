@@ -215,12 +215,12 @@ impl App {
         squad_flow.set_selection_mode(gtk::SelectionMode::None);
         squad_flow.set_min_children_per_line(1);
         squad_flow.set_max_children_per_line(4);
-        squad_flow.set_column_spacing(8);
-        squad_flow.set_row_spacing(8);
-        squad_flow.set_homogeneous(false);
-        let selection_label = wrapping_label("");
-        selection_label.add_css_class("dim-label");
-        let selection_actions = horizontal_box(8);
+         squad_flow.set_column_spacing(8);
+         squad_flow.set_row_spacing(8);
+         squad_flow.set_homogeneous(false);
+         let selection_label = wrapping_label("");
+         selection_label.add_css_class("dim-label");
+         let selection_actions = horizontal_box(8);
 
         let date_label = gtk::Label::builder()
             .label(format_meeting_date(date))
