@@ -112,7 +112,7 @@ unset TEXTDOMAINDIR
 
 Check that lookup returns French rather than the English IDs and that 0 and 1 use the same form while 2 uses the other. `ngettext` returns the template; EasyTZ substitutes `{count}` at runtime. `TEXTDOMAINDIR` here is for the command-line tools, not the EasyTZ app, which binds to `/usr/share/locale`. For interactive review without changing your host, install the built `.deb` in a disposable Ubuntu desktop VM and launch `LC_ALL=en_US.UTF-8 LANGUAGE=fr easytz` there (with that base locale available). If the package is already installed, the same command selects its French catalog; quit any running EasyTZ instance first.
 
-Automated French lookup and GTK width checks cover selected strings and widget geometry, not translation quality or a visual or assistive-technology review. A full manual French review is still pending. At compact and desktop widths, check wording, clipping and wrapping in planner and roster rows, Quick Meeting, settings, dialogs, toolbars, menus, and tray/Quick view. Check keyboard focus and navigation, and use a screen reader such as Orca to verify French accessible names and announcements.
+Automated French lookup and GTK width checks cover selected strings and widget geometry, not translation quality or a visual or assistive-technology review. Manual review is complete: wording and clipping/wrapping at compact and desktop widths, keyboard focus and navigation, and an Orca screen-reader pass in both French and English all passed. One keyboard focus issue found in that pass is tracked in issue #29 and does not block release.
 
 ### Pseudo-locale verification
 
