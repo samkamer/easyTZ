@@ -11,11 +11,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "PO-Revision-Date: 2026-12-08 00:00+0000\n"
-"Last-Translator: EasyTZ Contributors\n"
+"Last-Translator: EasyTZ Translation Pipeline\n"
 "Language-Team: Hebrew\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-
 
 #: ubuntu/src/actions.rs:33
 msgid "Meeting summary copied to the clipboard"
@@ -39,7 +38,7 @@ msgstr "פתח רשימה"
 
 #: ubuntu/src/actions.rs:106
 msgid "Unable to analyze this date: {error}. Try a different date or check the selected teammates’ time zones and hours."
-msgstr ""
+msgstr "לא ניתן לנתח את התאריך הזה: {error}. נסה תאריך אחר או בדוק את אזורי הזמן והשעות של חברי צוות שנבחרו ."
 
 #: ubuntu/src/actions.rs:111 ubuntu/src/views.rs:483
 msgid "Choose date"
@@ -55,23 +54,23 @@ msgstr "בחר הכל"
 
 #: ubuntu/src/actions.rs:129
 msgid "Open Roster to add or import teammates."
-msgstr ""
+msgstr "פתח את הרשימה כדי להוסיף או לייבא חברים לקבוצה."
 
 #: ubuntu/src/actions.rs:131
 msgid "Analysis failed. Try another date or check your roster."
-msgstr ""
+msgstr "הניתוח נכשל. נסה תאריך אחר או בדוק את הרשימה שלך."
 
 #: ubuntu/src/actions.rs:133
 msgid "Select at least one teammate to score meeting windows."
-msgstr ""
+msgstr "בחר לפחות חבר צוות אחד כדי לדרג חלונות פגישה."
 
 #: ubuntu/src/actions.rs:135
 msgid "Choose an available half-hour start on the timeline."
-msgstr ""
+msgstr "בחר התחלה זמינה של חצי שעה על ציר הזמן."
 
 #: ubuntu/src/actions.rs:224
 msgid "Meeting date updated; the selected wall time is unavailable in a DST gap"
-msgstr ""
+msgstr "תאריך הפגישה עודכן; זמן הקיר שנבחר אינו זמין בפער DST"
 
 #: ubuntu/src/actions.rs:227 ubuntu/src/app.rs:723
 msgid "Meeting date updated"
@@ -79,47 +78,47 @@ msgstr "תאריך הפגישה עודכן"
 
 #: ubuntu/src/actions.rs:253
 msgid "Selected meeting start updated"
-msgstr ""
+msgstr "תחילת הפגישה שנבחרה עודכנה"
 
 #: ubuntu/src/actions.rs:322
 msgid "Current time slot selected"
-msgstr ""
+msgstr "נבחרה משבצת הזמן הנוכחית"
 
 #: ubuntu/src/actions.rs:326
 msgid "Meeting date reset to the current slot’s date"
-msgstr ""
+msgstr "תאריך הפגישה אופס לתאריך המשבצת הנוכחית"
 
 #: ubuntu/src/actions.rs:353
 msgid "Could not use this teammate’s reference time zone"
-msgstr ""
+msgstr "לא ניתן היה להשתמש באזור זמן ייחוס של חברו לצוות"
 
 #: ubuntu/src/actions.rs:369
 msgid "Could not save the Self marker: {error}"
-msgstr ""
+msgstr "לא ניתן לשמור את הסמן העצמי: {error}"
 
 #: ubuntu/src/actions.rs:391
 msgid "Marked {person} as Self · Reference time zone: {name}"
-msgstr ""
+msgstr "סומן {person} כעצמי · אזור זמן ייחוס: {name}"
 
 #: ubuntu/src/actions.rs:395
 msgid "Marked {person} as Self · Reference time zone: {name} (this session only)"
-msgstr ""
+msgstr "סומן {person} כעצמי · אזור זמן ייחוס: {name} (הפעלה זו בלבד)"
 
 #: ubuntu/src/actions.rs:398
 msgid "Cleared the Self marker"
-msgstr ""
+msgstr "ניקה את הסמן העצמי"
 
 #: ubuntu/src/actions.rs:399
 msgid "Cleared the Self marker (this session only)"
-msgstr ""
+msgstr "ניקה את הסמן העצמי (הפעלה זו בלבד)"
 
 #: ubuntu/src/actions.rs:464 ubuntu/src/actions.rs:567
 msgid "The planner is no longer available"
-msgstr ""
+msgstr "המתכנן אינו זמין יותר"
 
 #: ubuntu/src/actions.rs:526 ubuntu/src/actions.rs:610 ubuntu/src/state.rs:250
 msgid "Change applied for this session only; existing storage was not overwritten"
-msgstr ""
+msgstr "השינוי הוחל עבור הפעלה זו בלבד; האחסון הקיים לא הוחלף"
 
 #: ubuntu/src/app.rs:134
 msgid "Reference IANA time zone (searchable)"
@@ -135,7 +134,7 @@ msgstr "פגישה מהירה"
 
 #: ubuntu/src/app.rs:194
 msgid "Plan a one-off meeting in the next 24 hours without changing your roster (Ctrl+M)"
-msgstr ""
+msgstr "תכנן פגישה חד פעמית ב-24 השעות הקרובות מבלי לשנות את הרשימה שלך (Ctrl+M)"
 
 #: ubuntu/src/app.rs:197 ubuntu/src/app.rs:211
 msgid "Quick view"
@@ -143,7 +142,7 @@ msgstr "תצוגה מהירה"
 
 #: ubuntu/src/app.rs:198
 msgid "Current squad times and ranked meeting windows"
-msgstr ""
+msgstr "זמני הצוות הנוכחיים וחלונות הפגישות המדורגים"
 
 #: ubuntu/src/app.rs:202 ubuntu/src/app.rs:204
 msgid "Preferences"
@@ -151,7 +150,7 @@ msgstr "העדפות"
 
 #: ubuntu/src/app.rs:242
 msgid "Choose meeting date in the reference time zone"
-msgstr ""
+msgstr "בחר את תאריך הפגישה באזור זמן הייחוס"
 
 #: ubuntu/src/app.rs:244 ubuntu/src/app.rs:421
 msgid "Target meeting date"
@@ -159,7 +158,7 @@ msgstr "תאריך הפגישה המטרה"
 
 #: ubuntu/src/app.rs:248
 msgid "Previous meeting date (unavailable today or earlier in the reference time zone)"
-msgstr ""
+msgstr "תאריך הפגישה הקודמת (לא זמין היום או מוקדם יותר באזור זמן הייחוס)"
 
 #: ubuntu/src/app.rs:251
 msgid "Previous meeting date"
@@ -167,7 +166,7 @@ msgstr "תאריך הפגישה הקודם"
 
 #: ubuntu/src/app.rs:255
 msgid "Next meeting date in the reference time zone"
-msgstr ""
+msgstr "תאריך הפגישה הבאה באזור זמן הייחוס"
 
 #: ubuntu/src/app.rs:258
 msgid "Next meeting date"
@@ -195,11 +194,11 @@ msgstr "התחלת חצי שעה"
 
 #: ubuntu/src/app.rs:289
 msgid "All nominal half-hour starts, including DST gaps and folds"
-msgstr ""
+msgstr "כל ההתחלות הנומינליות של חצי שעה, כולל פערים וקיפולים של DST"
 
 #: ubuntu/src/app.rs:293
 msgid "Previous half-hour start (Alt+Left)"
-msgstr ""
+msgstr "התחלה קודמת של חצי שעה (Alt+Left)"
 
 #: ubuntu/src/app.rs:294
 msgid "Previous half-hour start"
@@ -207,7 +206,7 @@ msgstr "התחלת חצי השעה הקודמת"
 
 #: ubuntu/src/app.rs:298
 msgid "Next half-hour start (Alt+Right)"
-msgstr ""
+msgstr "התחלה של חצי שעה הבאה (Alt+Right)"
 
 #: ubuntu/src/app.rs:299
 msgid "Next half-hour start"
@@ -219,32 +218,32 @@ msgstr "עכשיו"
 
 #: ubuntu/src/app.rs:303
 msgid "Jump to current half-hour slot (Ctrl+T)"
-msgstr ""
+msgstr "קפוץ למשבצת הנוכחית של חצי שעה (Ctrl+T)"
 
 #: ubuntu/src/app.rs:304
 msgid "Jump to current half-hour slot"
-msgstr ""
+msgstr "קפוץ למשבצת הנוכחית של חצי שעה"
 
 #: ubuntu/src/app.rs:397
 msgid "Meeting Pain Scale Across Timezones"
-msgstr ""
+msgstr "סולם עומס הפגישות בין אזורי זמן"
 
 #: ubuntu/src/app.rs:425 ubuntu/src/roster_view.rs:1705
 msgid "Meeting duration"
-msgstr ""
+msgstr "משך הפגישה"
 
 #: ubuntu/src/app.rs:433 ubuntu/src/quick_meeting.rs:2289
 msgid "Start time"
-msgstr ""
+msgstr "שעת התחלה"
 
 #: ubuntu/src/app.rs:438 ubuntu/src/quick_meeting.rs:2282
 #: ubuntu/src/roster_view.rs:1690
 msgid "Reference time zone"
-msgstr ""
+msgstr "אזור זמן ייחוס"
 
 #: ubuntu/src/app.rs:462
 msgid "24-hour availability"
-msgstr ""
+msgstr "זמינות 24 שעות"
 
 #: ubuntu/src/app.rs:474 ubuntu/src/app.rs:1055
 #: ubuntu/src/quick_meeting.rs:799 ubuntu/src/quick_meeting.rs:2209
@@ -266,15 +265,15 @@ msgstr "חוץ ממשרד"
 
 #: ubuntu/src/app.rs:477
 msgid "DST gap"
-msgstr ""
+msgstr "פער שעון קיץ"
 
 #: ubuntu/src/app.rs:490
 msgid "Proposed meeting participants"
-msgstr ""
+msgstr "משתתפי פגישה מוצעים"
 
 #: ubuntu/src/app.rs:496
 msgid "All"
-msgstr ""
+msgstr "הכל"
 
 #: ubuntu/src/app.rs:497 ubuntu/src/roster_view.rs:91
 msgid "Clear"
@@ -290,31 +289,31 @@ msgstr "נהל רשימה"
 
 #: ubuntu/src/app.rs:704
 msgid "Past dates are disabled; choose today or a future date."
-msgstr ""
+msgstr "תאריכים קודמים מושבתים; בחר היום או תאריך עתידי."
 
 #: ubuntu/src/app.rs:706
 msgid "Past dates are disabled"
-msgstr ""
+msgstr "תאריכי העבר מושבתים"
 
 #: ubuntu/src/app.rs:766 ubuntu/src/roster_view.rs:1957
 msgid "Reference time zone updated"
-msgstr ""
+msgstr "אזור זמן ייחוס עודכן"
 
 #: ubuntu/src/app.rs:865
 msgid "Could not confirm saving"
-msgstr ""
+msgstr "לא ניתן לאשר את השמירה"
 
 #: ubuntu/src/app.rs:866
 msgid "Check available disk space and permissions for the EasyTZ data folder, then retry. You can export the roster before closing EasyTZ."
-msgstr ""
+msgstr "בדוק שטח דיסק פנוי והרשאות עבור תיקיית הנתונים EasyTZ ולאחר מכן נסה שוב. אתה יכול לייצא את הרשימה לפני סגירת EasyTZ."
 
 #: ubuntu/src/app.rs:872
 msgid "Saved data is unavailable"
-msgstr ""
+msgstr "הנתונים השמורים אינם זמינים"
 
 #: ubuntu/src/app.rs:873
 msgid "EasyTZ will not overwrite existing data in this session. Check the data file and its permissions, then restart. Export any roster changes before closing EasyTZ."
-msgstr ""
+msgstr "EasyTZ לא יחליף נתונים קיימים בהפעלה זו. בדוק את קובץ הנתונים וההרשאות שלו, ולאחר מכן הפעל מחדש. ייצא כל שינוי ברשימה לפני סגירת EasyTZ."
 
 #: ubuntu/src/app.rs:879
 msgid ""
@@ -322,6 +321,9 @@ msgid ""
 "\n"
 "{guidance}"
 msgstr ""
+"{error}\n"
+"\n"
+"{guidance}"
 
 #: ubuntu/src/app.rs:883 ubuntu/src/calendar.rs:491
 msgid "Close"
@@ -329,146 +331,152 @@ msgstr "סגור"
 
 #: ubuntu/src/app.rs:886
 msgid "Retry save"
-msgstr ""
+msgstr "נסה שוב לשמור"
 
 #: ubuntu/src/app.rs:898
 msgid "Changes saved"
-msgstr ""
+msgstr "השינויים נשמרו"
 
 #: ubuntu/src/app.rs:923
 msgid "the desktop indicator service disconnected"
-msgstr ""
+msgstr "שירות מחוון שולחן העבודה התנתק"
 
 #: ubuntu/src/app.rs:957
 msgid "That quick-view window is no longer in the current plan"
-msgstr ""
+msgstr "חלון הצפייה המהירה הזה כבר לא נמצא בתוכנית הנוכחית"
 
 #: ubuntu/src/app.rs:1014
 msgid "Start with a demo roster?"
-msgstr ""
+msgstr "להתחיל עם רשימת הדגמה?"
 
 #: ubuntu/src/app.rs:1015
 msgid "No saved roster was found. Load a fictional 10-person Marvel demo roster across 6+ time zones to explore EasyTZ, or start with an empty roster."
-msgstr ""
+msgstr "לא נמצאה רשימת צוות שמורה. טען רשימת הדגמה בדיונית של 10 אנשים של Marvel על פני יותר מ-6 אזורי זמן כדי לחקור את EasyTZ, או התחל ברשימה ריקה."
 
 #: ubuntu/src/app.rs:1017
 msgid "Start empty"
-msgstr ""
+msgstr "התחל ריק"
 
 #: ubuntu/src/app.rs:1018
 msgid "Load demo roster"
-msgstr ""
+msgstr "טען את רשימת ההדגמה"
 
 #: ubuntu/src/app.rs:1037
 msgid "Loaded fictional demo roster"
-msgstr ""
+msgstr "רשימת הדגמה בדיונית נטענה"
 
 #: ubuntu/src/app.rs:1072 ubuntu/src/tray.rs:130 ubuntu/src/tray.rs:175
 msgid "EasyTZ Quick View"
-msgstr ""
+msgstr "תצוגה מהירה של EasyTZ"
 
 #: ubuntu/src/app.rs:1097
 msgid "Open planner"
-msgstr ""
+msgstr "פתח מתכנן"
 
 #: ubuntu/src/app.rs:1112 ubuntu/src/tray.rs:179 ubuntu/src/views.rs:840
 msgid "Teammates’ time"
-msgstr ""
+msgstr "זמן חברי צוות"
 
 #: ubuntu/src/app.rs:1145
 msgid "Local time at {ref_clock} ({ref_off}) for selected participants."
-msgstr ""
+msgstr "זמן מקומי ב-{ref_clock} ({ref_off}) עבור משתתפים נבחרים."
 
 #: ubuntu/src/app.rs:1150
 msgid "No valid time zones selected"
-msgstr ""
+msgstr "לא נבחרו אזורי זמן חוקיים"
 
 #: ubuntu/src/app.rs:1151
 msgid "Check your teammates’ time zones in the planner."
-msgstr ""
+msgstr "בדוק את אזורי הזמן של חברי צוות שלך במתכנן."
 
 #: ubuntu/src/app.rs:1161
 msgid ""
 "{name} — {zone} ({offset}) · {tier} · Weekend\n"
 "{offset_help}"
 msgstr ""
+"{name} — {zone} ({offset}) · {tier} · סוף שבוע\n"
+"{offset_help}"
 
 #: ubuntu/src/app.rs:1165
 msgid ""
 "{name} — {zone} ({offset}) · {tier}\n"
 "{offset_help}"
 msgstr ""
+"{name} — {zone} ({offset}) · {tier}\n"
+"{offset_help}"
 
 #: ubuntu/src/app.rs:1167 ubuntu/src/views.rs:877
 msgid ""
 "{name} — {zone} ({offset})\n"
 "{offset_help}"
 msgstr ""
+"{name} — {zone} ({offset})\n"
+"{offset_help}"
 
 #: ubuntu/src/app.rs:1179 ubuntu/src/quick_meeting.rs:1573
 #: ubuntu/src/roster_view.rs:503 ubuntu/src/views.rs:32
 msgid "Offset is the time difference from the selected reference time zone."
-msgstr ""
+msgstr "ההסטה היא הפרש הזמן מאזור זמן הייחוס שנבחר."
 
 #: ubuntu/src/app.rs:1198 ubuntu/src/app.rs:1211
 msgid "Local start time for selected participants."
-msgstr ""
+msgstr "זמן התחלה מקומי למשתתפים נבחרים."
 
 #: ubuntu/src/app.rs:1202
 msgid "No selected teammates"
-msgstr ""
+msgstr "אין חברי צוות נבחרים"
 
 #: ubuntu/src/app.rs:1204
 msgid "Add or import teammates in the planner."
-msgstr ""
+msgstr "הוסף או ייבא חברי צוות במתכנן."
 
 #: ubuntu/src/app.rs:1206
 msgid "Select teammates in the planner to see local times."
-msgstr ""
+msgstr "בחר חברי צוות במתכנן כדי לראות שעות מקומיות."
 
 #: ubuntu/src/app.rs:1215 ubuntu/src/views.rs:911
 msgid "No start time selected"
-msgstr ""
+msgstr "לא נבחרה שעת התחלה"
 
 #: ubuntu/src/app.rs:1218
 msgid "This start falls in a DST gap. Choose an available start in the planner."
-msgstr ""
+msgstr "ההתחלה הזו נופלת בפער DST. בחר התחלה זמינה במתכנן."
 
 #: ubuntu/src/app.rs:1230 ubuntu/src/tray.rs:182
 msgid "Historical meeting windows"
-msgstr ""
+msgstr "חלונות פגישה היסטוריים"
 
 #: ubuntu/src/app.rs:1232 ubuntu/src/tray.rs:184
 msgid "Ranked meeting windows"
-msgstr ""
+msgstr "חלונות פגישה מדורגים"
 
 #: ubuntu/src/app.rs:1237 ubuntu/src/tray.rs:163
 msgid "No ranked windows"
-msgstr ""
+msgstr "אין חלונות מדורגים"
 
 #: ubuntu/src/app.rs:1242
 msgid "This historical date has no rankable starts. Try another date in the planner."
-msgstr ""
+msgstr "לתאריך היסטורי זה אין התחלות ניתנות לדירוג. נסה תאריך אחר במתכנן."
 
 #: ubuntu/src/app.rs:1246
 msgid "No upcoming starts remain. Choose another date in the planner."
-msgstr ""
+msgstr "לא נותרו התחלות קרובות. בחר תאריך אחר במתכנן."
 
 #: ubuntu/src/calendar.rs:159
 msgid "Guest emails cleared from clipboard."
-msgstr ""
+msgstr "הודעות אימייל של אורח נוקו מהלוח."
 
 #: ubuntu/src/calendar.rs:168 ubuntu/src/calendar.rs:177
 msgid "Could not access the clipboard."
-msgstr ""
+msgstr "לא ניתן היה לגשת ללוח."
 
 #: ubuntu/src/calendar.rs:196
 msgid "Guest emails copied. Clipboard will clear in 60 seconds."
-msgstr ""
+msgstr "הועתקו אימיילים של אורח. הלוח יימחק תוך 60 שניות."
 
 #: ubuntu/src/calendar.rs:250
 msgid "No guest emails to prefill."
-msgstr ""
+msgstr "אין הודעות דוא\"ל לאורח למילוי מראש."
 
 #: ubuntu/src/calendar.rs:258
 msgid ""
@@ -478,51 +486,55 @@ msgid_plural ""
 "Guest emails available ({count}):\n"
 "{guests}"
 msgstr[0] ""
+"דוא״ל אורח זמין ({count}):\n"
+"{guests}"
 msgstr[1] ""
+"דוא״ל אורחים זמין ({count}):\n"
+"{guests}"
 
 #: ubuntu/src/calendar.rs:271
 msgid "Add {count} guest manually: {names}"
 msgid_plural "Add {count} guests manually: {names}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הוסף {count} אורח ידנית: {names}"
+msgstr[1] "הוסף {count} אורחים ידנית: {names}"
 
 #: ubuntu/src/calendar.rs:284
 msgid "Duplicate address skipped ({count}): {names}"
 msgid_plural "Duplicate addresses skipped ({count}): {names}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "כתובת כפולה דולגה ({count}): {names}"
+msgstr[1] "כתובות כפולות דולגו ({count}): {names}"
 
 #: ubuntu/src/calendar.rs:311
 msgid "Enter a meeting title without line breaks."
-msgstr ""
+msgstr "הזן כותרת לפגישה ללא מעברי שורות."
 
 #: ubuntu/src/calendar.rs:330
 msgid "The draft link is too long. Shorten the meeting title and try again."
-msgstr ""
+msgstr "הקישור לטיוטה ארוך מדי. קצר את כותרת הפגישה ונסה שוב."
 
 #: ubuntu/src/calendar.rs:332
 msgid "The draft link is too long with these guests. Uncheck guest prefilling and use Copy guest emails to add them manually."
-msgstr ""
+msgstr "הקישור לטיוטת ארוך מדי עם האורחים האלה. בטל את הסימון של מילוי מראש של אורח והשתמש בהעתק הודעות דוא\"ל של אורח כדי להוסיף אותם באופן ידני."
 
 #: ubuntu/src/calendar.rs:437
 msgid "Meeting title"
-msgstr ""
+msgstr "כותרת הפגישה"
 
 #: ubuntu/src/calendar.rs:438
 msgid "Team sync"
-msgstr ""
+msgstr "סנכרון צוות"
 
 #: ubuntu/src/calendar.rs:444
 msgid "Reference: {zone}"
-msgstr ""
+msgstr "סימוכין: {zone}"
 
 #: ubuntu/src/calendar.rs:448
 msgid "Event details"
-msgstr ""
+msgstr "פרטי האירוע"
 
 #: ubuntu/src/calendar.rs:455
 msgid "Prefill guest emails in link"
-msgstr ""
+msgstr "מלא מראש הודעות דוא\"ל של אורח בקישור"
 
 #: ubuntu/src/calendar.rs:456
 msgid "Copy guest emails"
@@ -530,15 +542,15 @@ msgstr "העתק דוא״ל אורחים"
 
 #: ubuntu/src/calendar.rs:466
 msgid "Google handles sign-in. Review and save the event in Google Calendar, or keep this dialog open to reopen the draft or copy guest emails."
-msgstr ""
+msgstr "Google מטפלת בכניסה. סקור ושמור את האירוע ב-Google Calendar, או השאר דו-שיח זה פתוח כדי לפתוח מחדש את הטיוטה או להעתיק הודעות דוא״ל של אורח."
 
 #: ubuntu/src/calendar.rs:481
 msgid "Opening the draft shares the title and exact times with Google. If guest prefilling is checked, email addresses are also in the link and may be stored in browser history. EasyTZ does not send invitations."
-msgstr ""
+msgstr "פתיחת הטיוטה משתפת את הכותרת והזמנים המדויקים עם Google. אם המילוי מראש של אורחים מסומן, כתובות דוא״ל נמצאות גם בקישור ועשויות להישמר בהיסטוריית הדפדפן. EasyTZ אינה שולחת הזמנות."
 
 #: ubuntu/src/calendar.rs:493
 msgid "Open Google Calendar"
-msgstr ""
+msgstr "פתח את Google Calendar"
 
 #: ubuntu/src/calendar.rs:519 ubuntu/src/views.rs:953
 msgid "Schedule meeting"
@@ -546,83 +558,83 @@ msgstr "תכנן פגישה"
 
 #: ubuntu/src/calendar.rs:571
 msgid "Opening the browser…"
-msgstr ""
+msgstr "פותח את הדפדפן..."
 
 #: ubuntu/src/calendar.rs:582
 msgid "Draft link sent to the browser. No event has been saved by EasyTZ."
-msgstr ""
+msgstr "טיוטת קישור נשלחה לדפדפן. שום אירוע לא נשמר על ידי EasyTZ."
 
 #: ubuntu/src/calendar.rs:589
 msgid "Could not open the browser. Check your default browser and try again."
-msgstr ""
+msgstr "לא ניתן היה לפתוח את הדפדפן. בדוק את דפדפן ברירת המחדל שלך ונסה שוב."
 
 #: ubuntu/src/heatmap.rs:60
 msgid "24-hour meeting availability heatmap"
-msgstr ""
+msgstr "מפת חום זמינות פגישות 24 שעות ביממה"
 
 #: ubuntu/src/heatmap.rs:65
 msgid "Select teammates to view the 24-hour availability heatmap"
-msgstr ""
+msgstr "בחר חברי צוות כדי להציג את מפת החום של זמינות 24 שעות ביממה"
 
 #: ubuntu/src/heatmap.rs:351
 msgid "No slot selected"
-msgstr ""
+msgstr "לא נבחרה משבצת"
 
 #: ubuntu/src/heatmap.rs:369
 msgid "[Now] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}"
-msgstr ""
+msgstr "[עכשיו] {range} — {score} · שעות עבודה {core}/{total}, שעות גמישות {stretch}/{total}, חוץ ממשרד {off}/{total}, סוף שבוע {weekend}"
 
 #: ubuntu/src/heatmap.rs:372
 msgid "[Now] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}"
-msgstr ""
+msgstr "[עכשיו] {range} — {score} · שעות עבודה {core}/{total}, שעות גמישות {stretch}/{total}, חוץ ממשרד {off}/{total}"
 
 #: ubuntu/src/heatmap.rs:375
 msgid "[Elapsed] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}"
-msgstr ""
+msgstr "[חלף] {range} — {score} · שעות עבודה {core}/{total}, שעות גמישות {stretch}/{total}, חוץ ממשרד {off}/{total}, סוף שבוע {weekend}"
 
 #: ubuntu/src/heatmap.rs:378
 msgid "[Elapsed] {range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}"
-msgstr ""
+msgstr "[חלף] {range} — {score} · שעות עבודה {core}/{total}, שעות גמישות {stretch}/{total}, חוץ ממשרד {off}/{total}"
 
 #: ubuntu/src/heatmap.rs:381
 msgid "{range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}, Weekend {weekend}"
-msgstr ""
+msgstr "{range} — {score} · שעות עבודה {core}/{total}, שעות גמישות {stretch}/{total}, חוץ ממשרד {off}/{total}, סוף שבוע {weekend}"
 
 #: ubuntu/src/heatmap.rs:384
 msgid "{range} — {score} · Working {core}/{total}, Stretch {stretch}/{total}, Off-Hours {off}/{total}"
-msgstr ""
+msgstr "{range} — {score} · שעות עבודה {core}/{total}, שעות גמישות {stretch}/{total}, חוץ ממשרד {off}/{total}"
 
 #: ubuntu/src/heatmap.rs:402
 msgid "{label} — Unavailable (DST gap)"
-msgstr ""
+msgstr "{label} — לא זמין (פער DST)"
 
 #: ubuntu/src/heatmap.rs:407
 msgid "{range} — Unscored"
-msgstr ""
+msgstr "{range} — ללא ניקוד"
 
 #: ubuntu/src/heatmap.rs:416
 msgid "{range} ({score} fairness)"
-msgstr ""
+msgstr "{range} (הגינות {score})"
 
 #: ubuntu/src/heatmap.rs:424
 msgid "{label} (unavailable DST gap)"
-msgstr ""
+msgstr "{label} (פער DST לא זמין)"
 
 #: ubuntu/src/heatmap.rs:429
 msgid "{range} (unscored)"
-msgstr ""
+msgstr "{range} (ללא ניקוד)"
 
 #: ubuntu/src/heatmap.rs:436
 msgid "NOW"
-msgstr ""
+msgstr "עכשיו"
 
 #: ubuntu/src/i18n.rs:111
 msgid "ID"
-msgstr ""
+msgstr "מזהה"
 
 #: ubuntu/src/i18n.rs:112 ubuntu/src/roster_view.rs:826
 msgid "Full name"
-msgstr ""
+msgstr "שם מלא"
 
 #: ubuntu/src/i18n.rs:113 ubuntu/src/roster_view.rs:827
 msgid "Squad"
@@ -630,472 +642,472 @@ msgstr "צוות"
 
 #: ubuntu/src/i18n.rs:114
 msgid "City or label"
-msgstr ""
+msgstr "עיר או תווית"
 
 #: ubuntu/src/i18n.rs:115 ubuntu/src/roster_view.rs:858
 msgid "IANA time zone"
-msgstr ""
+msgstr "אזור זמן IANA"
 
 #: ubuntu/src/i18n.rs:116 ubuntu/src/roster_view.rs:766
 msgid "Calendar email"
-msgstr ""
+msgstr "דוא״ל יומן"
 
 #: ubuntu/src/i18n.rs:117
 msgid "Working start"
-msgstr ""
+msgstr "תחילת שעות עבודה"
 
 #: ubuntu/src/i18n.rs:118
 msgid "Working end"
-msgstr ""
+msgstr "סיום שעות עבודה"
 
 #: ubuntu/src/i18n.rs:119
 msgid "Stretch start"
-msgstr ""
+msgstr "תחילת שעות גמישות"
 
 #: ubuntu/src/i18n.rs:120
 msgid "Stretch end"
-msgstr ""
+msgstr "סיום שעות גמישות"
 
 #: ubuntu/src/i18n.rs:127
 msgid "Unsupported time zone: {name}"
-msgstr ""
+msgstr "אזור זמן לא נתמך: {name}"
 
 #: ubuntu/src/i18n.rs:130
 msgid "Invalid time zone data for {name}: {detail}"
-msgstr ""
+msgstr "נתוני אזור זמן לא חוקיים עבור {name}: {detail}"
 
 #: ubuntu/src/i18n.rs:138 ubuntu/src/quick_meeting.rs:287
 msgid "Duration must be 30, 60, or 90 minutes"
-msgstr ""
+msgstr "משך הזמן חייב להיות 30, 60 או 90 דקות"
 
 #: ubuntu/src/i18n.rs:141
 msgid "Invalid working time: {value}"
-msgstr ""
+msgstr "זמן שעות עבודה לא חוקי: {value}"
 
 #: ubuntu/src/i18n.rs:145
 msgid "Working-hour start and end must differ"
-msgstr ""
+msgstr "תחילת שעות העבודה וסיומן חייבים להיות שונים"
 
 #: ubuntu/src/i18n.rs:148
 msgid "Time zone transition did not advance"
-msgstr ""
+msgstr "המעבר לאזור הזמן לא התקדם"
 
 #: ubuntu/src/i18n.rs:151
 msgid "Could not resolve meeting time: {detail}"
-msgstr ""
+msgstr "לא ניתן היה לקבוע את זמן הפגישה: {detail}"
 
 #: ubuntu/src/i18n.rs:155
 msgid "Could not calculate meeting end: {detail}"
-msgstr ""
+msgstr "לא ניתן לחשב את סוף הפגישה: {detail}"
 
 #: ubuntu/src/i18n.rs:159
 msgid "Could not calculate scheduling horizon: {detail}"
-msgstr ""
+msgstr "לא ניתן לחשב את אופק התזמון: {detail}"
 
 #: ubuntu/src/i18n.rs:163
 msgid "Could not advance scheduling date: {detail}"
-msgstr ""
+msgstr "לא ניתן היה להקדים את תאריך התזמון: {detail}"
 
 #: ubuntu/src/i18n.rs:172
 msgid "{field} must not contain control characters"
-msgstr ""
+msgstr "אין ל-{field} להכיל תווי בקרה"
 
 #: ubuntu/src/i18n.rs:176
 msgid "{field} must not be blank"
-msgstr ""
+msgstr "{field} לא חייב להיות ריק"
 
 #: ubuntu/src/i18n.rs:180
 msgid "{field} must be at most {max} character"
 msgid_plural "{field} must be at most {max} characters"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{field} חייב להיות באורך {max} תו לכל היותר"
+msgstr[1] "{field} חייב להיות באורך {max} תווים לכל היותר"
 
 #: ubuntu/src/i18n.rs:190
 msgid "Invalid email address"
-msgstr ""
+msgstr "כתובת דוא״ל לא חוקית"
 
 #: ubuntu/src/i18n.rs:192
 msgid "Unsupported time zone {value}"
-msgstr ""
+msgstr "אזור זמן {value} אינו נתמך"
 
 #: ubuntu/src/i18n.rs:196
 msgid "Expected a time in HH:MM (00:00–23:59), got {value}"
-msgstr ""
+msgstr "צפי לזמן ב-HH:MM (00:00–23:59), קיבל {value}"
 
 #: ubuntu/src/i18n.rs:206
 msgid "{start} and {end} must differ"
-msgstr ""
+msgstr "{start} ו-{end} חייבים להיות שונים"
 
 #: ubuntu/src/i18n.rs:214
 msgid "Roster has {count} teammate, exceeding the maximum of {max}"
 msgid_plural "Roster has {count} teammates, exceeding the maximum of {max}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ברשימה יש {count} חבר צוות, העולה על המקסימום של {max}"
+msgstr[1] "ברשימה יש {count} חברי צוות, העולה על המקסימום של {max}"
 
 #: ubuntu/src/i18n.rs:222
 msgid "duplicate ID {id}"
-msgstr ""
+msgstr "מזהה כפול {id}"
 
 #: ubuntu/src/i18n.rs:224
 msgid "multiple teammates marked as Self"
-msgstr ""
+msgstr "מספר חברי צוות מסומנים כעצמי"
 
 #: ubuntu/src/i18n.rs:226
 msgid "{field}: {error}"
-msgstr ""
+msgstr "{field}: {error}"
 
 #: ubuntu/src/i18n.rs:233
 msgid "Roster record {index}: {error}"
-msgstr ""
+msgstr "שיא הרשימה {index}: {error}"
 
 #: ubuntu/src/i18n.rs:245
 msgid "Local default hours: {error}"
-msgstr ""
+msgstr "שעות ברירת מחדל מקומיות: {error}"
 
 #: ubuntu/src/i18n.rs:249
 msgid "Invalid roster JSON: {error}"
-msgstr ""
+msgstr "JSON הרשימה אינו חוקי: {error}"
 
 #: ubuntu/src/i18n.rs:253
 msgid "Unsupported roster version {version}"
-msgstr ""
+msgstr "גרסת רשימה לא נתמכת {version}"
 
 #: ubuntu/src/i18n.rs:257 ubuntu/src/i18n.rs:334
 msgid "defaultHours: {error}"
-msgstr ""
+msgstr "defaultHours: {error}"
 
 #: ubuntu/src/i18n.rs:261
 msgid "Expected a JSON roster array or an object containing a roster array"
-msgstr ""
+msgstr "צפוי מערך רשימה JSON או אובייקט המכיל מערך רשימה"
 
 #: ubuntu/src/i18n.rs:264
 msgid "Import has {count} teammate, exceeding the maximum of {max}"
 msgid_plural "Import has {count} teammates, exceeding the maximum of {max}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "בייבוא יש {count} חבר צוות, העולה על המקסימום של {max}"
+msgstr[1] "בייבוא יש {count} חברי צוות, העולה על המקסימום של {max}"
 
 #: ubuntu/src/i18n.rs:272
 msgid "Roster record {index}: missing required time zone (tz). Provide a valid IANA time zone; EasyTZ does not substitute UTC."
-msgstr ""
+msgstr "שיא הרשימה {index}: חסר אזור זמן נדרש (tz). ספק אזור זמן IANA חוקי; EasyTZ אינו מחליף את UTC."
 
 #: ubuntu/src/i18n.rs:278
 msgid "Roster record {index}: self: Expected true or false"
-msgstr ""
+msgstr "שיא רשימה {index}: עצמי: צפוי אמת או לא נכון"
 
 #: ubuntu/src/i18n.rs:307
 msgid "{field} → {value}"
-msgstr ""
+msgstr "{field} → {value}"
 
 #: ubuntu/src/i18n.rs:317
 msgid "Roster record {index}: proposed defaults for missing fields: {fields}"
-msgstr ""
+msgstr "רשומת רשימה {index}: ברירות מחדל מוצעות עבור שדות חסרים: {fields}"
 
 #: ubuntu/src/i18n.rs:324
 msgid "This file contains default hours. Restore them only if you choose to import that setting."
-msgstr ""
+msgstr "קובץ זה מכיל שעות ברירת מחדל. שחזר אותם רק אם תבחר לייבא הגדרה זו."
 
 #: ubuntu/src/i18n.rs:338
 msgid "Could not serialize roster: {error}"
-msgstr ""
+msgstr "לא ניתן היה לסדר את הרשימה: {error}"
 
 #: ubuntu/src/i18n.rs:342
 msgid "Exported roster exceeds the 10 MiB import/export limit ({bytes} byte); export a smaller subset of teammates"
 msgid_plural "Exported roster exceeds the 10 MiB import/export limit ({bytes} bytes); export a smaller subset of teammates"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הרשימה המיוצאת חורגת ממגבלת הייבוא/ייצוא של 10 MiB ({bytes} בייט); ייצא קבוצה קטנה יותר של חברי צוות"
+msgstr[1] "הרשימה המיוצאת חורגת ממגבלת הייבוא/ייצוא של 10 MiB ({bytes} בייט); ייצא קבוצה קטנה יותר של חברי צוות"
 
 #: ubuntu/src/i18n.rs:356
 msgid "Current roster: {error}"
-msgstr ""
+msgstr "הרשימה הנוכחית: {error}"
 
 #: ubuntu/src/i18n.rs:362
 msgid "Imported roster: {error}"
-msgstr ""
+msgstr "רשימה מיובא: {error}"
 
 #: ubuntu/src/i18n.rs:371
 msgid "ID {id} belongs to {current_name}, not {incoming_name}"
-msgstr ""
+msgstr "מזהה {id} שייך ל-{current_name}, לא ל-{incoming_name}"
 
 #: ubuntu/src/i18n.rs:379
 msgid "ID {id} and name {name} match different teammates"
-msgstr ""
+msgstr "המזהה {id} והשם {name} תואמים לחברים שונים לקבוצה"
 
 #: ubuntu/src/i18n.rs:383
 msgid "Name {name} is ambiguous in the current roster"
-msgstr ""
+msgstr "השם {name} אינו ברור ברשימה הנוכחי"
 
 #: ubuntu/src/i18n.rs:387
 msgid "Multiple import records target {name} (ID {id})"
-msgstr ""
+msgstr "רשומות ייבוא מרובות יעד {name} (מזהה {id})"
 
 #: ubuntu/src/i18n.rs:391
 msgid "Multiple new import records share the name {name}"
-msgstr ""
+msgstr "מספר רשומות ייבוא חדשות חולקות את השם {name}"
 
 #: ubuntu/src/i18n.rs:395
 msgid "Merged roster invalid: {error}"
-msgstr ""
+msgstr "הרשימה הממוזג אינו חוקי: {error}"
 
 #: ubuntu/src/i18n.rs:400
 msgid "{error}. Correct the import file or use Replace to replace the entire roster."
-msgstr ""
+msgstr "{error}. תקן את קובץ הייבוא או השתמש בהחלפה כדי להחליף את כל הרשימה."
 
 #: ubuntu/src/main.rs:59
 msgid "Unable to start EasyTZ: {error}"
-msgstr ""
+msgstr "לא ניתן להפעיל את EasyTZ: {error}"
 
 #: ubuntu/src/quick_meeting.rs:143
 msgid "Participants changed. Reopen the draft from Quick Meeting."
-msgstr ""
+msgstr "המשתתפים השתנו. פתח מחדש את הטיוטה מפגישה מהירה."
 
 #: ubuntu/src/quick_meeting.rs:210
 msgid "Enter a name so this person can be identified."
-msgstr ""
+msgstr "הזן שם כדי שניתן יהיה לזהות את האדם הזה."
 
 #: ubuntu/src/quick_meeting.rs:231
 msgid "Enter a valid email address, or leave email empty."
-msgstr ""
+msgstr "הזן כתובת דוא\"ל חוקית, או השאר את הדוא\"ל ריק."
 
 #: ubuntu/src/quick_meeting.rs:658
 msgid "Add at least one participant before scheduling."
-msgstr ""
+msgstr "הוסף לפחות משתתף אחד לפני תזמון."
 
 #: ubuntu/src/quick_meeting.rs:660
 msgid "Include at least one participant before scheduling."
-msgstr ""
+msgstr "כלול לפחות משתתף אחד לפני תזמון."
 
 #: ubuntu/src/quick_meeting.rs:663
 msgid "Choose a start time before scheduling."
-msgstr ""
+msgstr "בחר שעת התחלה לפני תזמון."
 
 #: ubuntu/src/quick_meeting.rs:713 ubuntu/src/state.rs:396
 msgid "Unscored"
-msgstr ""
+msgstr "ללא ניקוד"
 
 #: ubuntu/src/quick_meeting.rs:714
 msgid "{score} fair"
-msgstr ""
+msgstr "הגינות {score}"
 
 #: ubuntu/src/quick_meeting.rs:724
 msgid "{time} · {score}"
-msgstr ""
+msgstr "{time} · {score}"
 
 #: ubuntu/src/quick_meeting.rs:734
 msgid "{time}, {fairness}, selected"
-msgstr ""
+msgstr "{time}, {fairness}, נבחר"
 
 #: ubuntu/src/quick_meeting.rs:736
 msgid "{time}, {fairness}"
-msgstr ""
+msgstr "{time}, {fairness}"
 
 #: ubuntu/src/quick_meeting.rs:749
 msgid "No start times in the next 24 hours"
-msgstr ""
+msgstr "אין זמני התחלה ב-24 השעות הקרובות"
 
 #: ubuntu/src/quick_meeting.rs:770
 msgid "Fairness {fairness} · Working {working} · Stretch {stretch} · Off-Hours {off} · Local weekend {weekend}"
-msgstr ""
+msgstr "הגינות {fairness} · שעות עבודה {working} · שעות גמישות {stretch} · חוץ ממשרד {off} · סוף שבוע מקומי {weekend}"
 
 #: ubuntu/src/quick_meeting.rs:778
 msgid "unscored"
-msgstr ""
+msgstr "ללא ניקוד"
 
 #: ubuntu/src/quick_meeting.rs:794
 msgid "{city} · {time} local · {tier} · Local weekend"
-msgstr ""
+msgstr "{city} · {time} מקומי · {tier} · סוף שבוע מקומי"
 
 #: ubuntu/src/quick_meeting.rs:796
 msgid "{city} · {time} local · {tier}"
-msgstr ""
+msgstr "{city} · {time} מקומי · {tier}"
 
 #: ubuntu/src/quick_meeting.rs:821
 msgid "The start you chose ({label}) is no longer available within the next 24 hours. Choose a start again before scheduling."
-msgstr ""
+msgstr "ההתחלה שבחרת ({label}) אינה זמינה עוד ב-24 השעות הקרובות. בחר התחלה שוב לפני תזמון."
 
 #: ubuntu/src/quick_meeting.rs:835 ubuntu/src/quick_meeting.rs:1315
 #: ubuntu/src/roster_view.rs:251
 msgid "Not shared"
-msgstr ""
+msgstr "לא משותף"
 
 #: ubuntu/src/quick_meeting.rs:844
 msgid "Added here"
-msgstr ""
+msgstr "נוסף כאן"
 
 #: ubuntu/src/quick_meeting.rs:846
 msgid "Self · Roster copy · {squad}"
-msgstr ""
+msgstr "עצמי · עותק רשימה · {squad}"
 
 #: ubuntu/src/quick_meeting.rs:850
 msgid "Roster copy · {squad}"
-msgstr ""
+msgstr "עותק רשימה · {squad}"
 
 #: ubuntu/src/quick_meeting.rs:855
 msgid "{origin} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
-msgstr ""
+msgstr "{origin} · {city} · {zone} · שעות עבודה {core_start}–{core_end} · שעות גמישות {stretch_start}–{stretch_end}"
 
 #: ubuntu/src/quick_meeting.rs:872
 msgid "Self · {squad} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
-msgstr ""
+msgstr "עצמי · {squad} · {city} · {zone} · שעות עבודה {core_start}–{core_end} · שעות גמישות {stretch_start}–{stretch_end}"
 
 #: ubuntu/src/quick_meeting.rs:876
 msgid "{squad} · {city} · {zone} · Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
-msgstr ""
+msgstr "{squad} · {city} · {zone} · שעות עבודה {core_start}–{core_end} · שעות גמישות {stretch_start}–{stretch_end}"
 
 #: ubuntu/src/quick_meeting.rs:1054
 msgid "Unavailable slot"
-msgstr ""
+msgstr "משבצת לא זמינה"
 
 #: ubuntu/src/quick_meeting.rs:1228
 msgid "Add a participant to score start times"
-msgstr ""
+msgstr "הוסף משתתף כדי לדרג זמני התחלה"
 
 #: ubuntu/src/quick_meeting.rs:1230
 msgid "No participants selected"
-msgstr ""
+msgstr "לא נבחרו משתתפים"
 
 #: ubuntu/src/quick_meeting.rs:1270
 msgid "Add at least one participant to score start times. Scheduling is off until then."
-msgstr ""
+msgstr "הוסף לפחות משתתף אחד כדי לדרג זמני התחלה. התזמון מושבת עד אז."
 
 #: ubuntu/src/quick_meeting.rs:1274
 msgid "No participants selected. Include yourself or add someone to score start times."
-msgstr ""
+msgstr "לא נבחרו משתתפים. כלול את עצמך או הוסף מישהו כדי לדרג זמני התחלה."
 
 #: ubuntu/src/quick_meeting.rs:1284
 msgid "No start times are available within the next 24 hours."
-msgstr ""
+msgstr "אין זמני התחלה זמינים ב-24 השעות הקרובות."
 
 #: ubuntu/src/quick_meeting.rs:1286
 msgid "Choose a start time in the heatmap or dropdown to see local times and schedule."
-msgstr ""
+msgstr "בחר שעת התחלה במפת החום או בתפריט הנפתח כדי לראות שעות ולוחות זמנים מקומיים."
 
 #: ubuntu/src/quick_meeting.rs:1302
 msgid "Selected start: {time} ({zone})"
-msgstr ""
+msgstr "התחלה נבחרת: {time} ({zone})"
 
 #: ubuntu/src/quick_meeting.rs:1418
 msgid "Meeting date switched to {date} because no start times remain on the earlier date."
-msgstr ""
+msgstr "תאריך הפגישה הוחלף ל-{date} מכיוון שלא נותרו זמני התחלה בתאריך הקודם."
 
 #: ubuntu/src/quick_meeting.rs:1447 ubuntu/src/quick_meeting.rs:2234
 msgid "No eligible dates"
-msgstr ""
+msgstr "אין תאריכים זכאים"
 
 #: ubuntu/src/quick_meeting.rs:1462 ubuntu/src/quick_meeting.rs:2270
 msgid "Choose a start time"
-msgstr ""
+msgstr "בחר שעת התחלה"
 
 #: ubuntu/src/quick_meeting.rs:1478 ubuntu/src/quick_meeting.rs:2359
 msgid "Participants ({count})"
 msgid_plural "Participants ({count})"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "משתתפים ({count})"
+msgstr[1] "משתתפים ({count})"
 
 #: ubuntu/src/quick_meeting.rs:1487
 msgid "Participants ({included} of {count} included)"
 msgid_plural "Participants ({included} of {count} included)"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "משתתפים ({included} מתוך {count} כלולים)"
+msgstr[1] "משתתפים ({included} מתוך {count} כלולים)"
 
 #: ubuntu/src/quick_meeting.rs:1507
 msgid "No participants yet"
-msgstr ""
+msgstr "אין משתתפים עדיין"
 
 #: ubuntu/src/quick_meeting.rs:1508
 msgid "Add people by name or copy them from the roster."
-msgstr ""
+msgstr "הוסף אנשים לפי שם או העתק אותם מהרשימה."
 
 #: ubuntu/src/quick_meeting.rs:1523 ubuntu/src/roster_view.rs:531
 msgid "Remove {name}"
-msgstr ""
+msgstr "הסר את {name}"
 
 #: ubuntu/src/quick_meeting.rs:1528
 msgid "Remove {name} from this quick meeting"
-msgstr ""
+msgstr "הסר את {name} מפגישה מהירה זו"
 
 #: ubuntu/src/quick_meeting.rs:1542
 msgid "Participant removed."
-msgstr ""
+msgstr "המשתתף הוסר."
 
 #: ubuntu/src/quick_meeting.rs:1602
 msgid "Showing {range}"
-msgstr ""
+msgstr "מציג {range}"
 
 #: ubuntu/src/quick_meeting.rs:1697
 msgid "{name} added."
-msgstr ""
+msgstr "{name} נוסף."
 
 #: ubuntu/src/quick_meeting.rs:1720
 msgid "{count} copied from the roster with their configured hours."
 msgid_plural "{count} copied from the roster with their configured hours."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} הועתק מהרשימה עם שעות העבודה שהוגדרו לו."
+msgstr[1] "{count} הועתקו מהרשימה עם שעות העבודה שהוגדרו להם."
 
 #: ubuntu/src/quick_meeting.rs:1729
 msgid "Already in this meeting: {names}."
-msgstr ""
+msgstr "כבר בפגישה זו: {names}."
 
 #: ubuntu/src/quick_meeting.rs:1735
 msgid "Skipped invalid roster records: {names}."
-msgstr ""
+msgstr "דילוג על רשומות רשימה לא חוקיות: {names}."
 
 #: ubuntu/src/quick_meeting.rs:1774
 msgid "The selected start changed. Reopen the draft from Quick Meeting."
-msgstr ""
+msgstr "ההתחלה שנבחרה השתנתה. פתח מחדש את הטיוטה מפגישה מהירה."
 
 #: ubuntu/src/quick_meeting.rs:1780
 msgid "This start time has passed. Choose a new start in Quick Meeting."
-msgstr ""
+msgstr "זמן ההתחלה הזה חלף. בחר התחלה חדשה בפגישה מהירה."
 
 #: ubuntu/src/quick_meeting.rs:1791
 msgid "Participants could not be verified. Reopen the draft from Quick Meeting."
-msgstr ""
+msgstr "לא ניתן היה לאמת את המשתתפים. פתח מחדש את הטיוטה מפגישה מהירה."
 
 #: ubuntu/src/quick_meeting.rs:1811
 msgid "There is nobody to invite yet."
-msgstr ""
+msgstr "אין עדיין את מי להזמין."
 
 #: ubuntu/src/quick_meeting.rs:1823
 msgid "Nothing here is saved. Closing discards your changes to this quick meeting."
-msgstr ""
+msgstr "שום דבר כאן לא נשמר. סגירה מבטלת את השינויים שלך בפגישה מהירה זו."
 
 #: ubuntu/src/quick_meeting.rs:1825
 msgid "This quick meeting has {count} participant. Nothing here is saved, so closing discards your changes and any chosen time."
 msgid_plural "This quick meeting has {count} participants. Nothing here is saved, so closing discards your changes and any chosen time."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "בפגישה המהירה הזו יש {count} משתתף. דבר כאן אינו נשמר, ולכן הסגירה תבטל את השינויים ואת הזמן שנבחר."
+msgstr[1] "בפגישה המהירה הזו יש {count} משתתפים. דבר כאן אינו נשמר, ולכן הסגירה תבטל את השינויים ואת הזמן שנבחר."
 
 #: ubuntu/src/quick_meeting.rs:1831
 msgid "Discard quick meeting?"
-msgstr ""
+msgstr "למחוק פגישה מהירה?"
 
 #: ubuntu/src/quick_meeting.rs:1832
 msgid "Keep editing"
-msgstr ""
+msgstr "תמשיך לערוך"
 
 #: ubuntu/src/quick_meeting.rs:1833
 msgid "Discard"
-msgstr ""
+msgstr "השלך"
 
 #: ubuntu/src/quick_meeting.rs:1882 ubuntu/src/roster_view.rs:79
 msgid "Search names, squads, cities, or zones"
-msgstr ""
+msgstr "חפש שמות, צוותים, ערים או אזורים"
 
 #: ubuntu/src/quick_meeting.rs:1885 ubuntu/src/roster_view.rs:82
 msgid "Filter roster by name, squad, city, or time zone"
-msgstr ""
+msgstr "סנן את הרשימה לפי שם, צוות, עיר או אזור זמן"
 
 #: ubuntu/src/quick_meeting.rs:1888
 msgid "Copies keep each teammate's configured working and stretch hours. They are added only to this quick meeting; your saved roster and its planner selection are not changed."
-msgstr ""
+msgstr "עותקים שומרים על שעות העבודה והשעות הגמישות שהוגדרו לכל חבר צוות. הם מתווספים רק לפגישה המהירה הזו; הרשימה השמורה שלך ובחירת המתכנן שלה אינם משתנים."
 
 #: ubuntu/src/quick_meeting.rs:1892 ubuntu/src/quick_meeting.rs:1956
 msgid "No teammates chosen."
-msgstr ""
+msgstr "לא נבחרו חברים לקבוצה."
 
 #: ubuntu/src/quick_meeting.rs:1900
 msgid "Add selected"
-msgstr ""
+msgstr "הוסף נבחרים"
 
 #: ubuntu/src/quick_meeting.rs:1903 ubuntu/src/roster_view.rs:906
 #: ubuntu/src/roster_view.rs:1307 ubuntu/src/roster_view.rs:1531
@@ -1105,91 +1117,91 @@ msgstr "בטל"
 
 #: ubuntu/src/quick_meeting.rs:1919
 msgid "Already in this quick meeting · {subtitle}"
-msgstr ""
+msgstr "כבר בפגישה המהירה הזו · {subtitle}"
 
 #: ubuntu/src/quick_meeting.rs:1930
 msgid "Add {name} to this quick meeting"
-msgstr ""
+msgstr "הוסף את {name} לפגישה המהירה הזו"
 
 #: ubuntu/src/quick_meeting.rs:1958
 msgid "{count} teammate chosen."
 msgid_plural "{count} teammates chosen."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} חבר צוות נבחר."
+msgstr[1] "{count} חברי צוות נבחרו."
 
 #: ubuntu/src/quick_meeting.rs:1971
 msgid "Your roster is empty. Add people by name in Quick Meeting instead."
-msgstr ""
+msgstr "הרשימה שלך ריק. הוסף אנשים לפי שם בפגישה מהירה במקום זאת."
 
 #: ubuntu/src/quick_meeting.rs:1998
 msgid "No teammates match this search. Chosen teammates stay chosen."
-msgstr ""
+msgstr "אין חברים לקבוצה שתואמים לחיפוש הזה. חברי צוות הנבחרים נשארים נבחרים."
 
 #: ubuntu/src/quick_meeting.rs:2021
 msgid "Add from roster"
-msgstr ""
+msgstr "הוסף מהרשימה"
 
 #: ubuntu/src/quick_meeting.rs:2147
 msgid "4-hour availability"
-msgstr ""
+msgstr "זמינות של 4 שעות"
 
 #: ubuntu/src/quick_meeting.rs:2162
 msgid "Previous 4 hours"
-msgstr ""
+msgstr "4 השעות הקודמות"
 
 #: ubuntu/src/quick_meeting.rs:2165
 msgid "Show earlier 4 hours"
-msgstr ""
+msgstr "הצג את 4 השעות הקודמות"
 
 #: ubuntu/src/quick_meeting.rs:2170
 msgid "Next 4 hours"
-msgstr ""
+msgstr "4 השעות הבאות"
 
 #: ubuntu/src/quick_meeting.rs:2173
 msgid "Show later 4 hours"
-msgstr ""
+msgstr "הצג את 4 השעות הבאות"
 
 #: ubuntu/src/quick_meeting.rs:2195
 msgid "Add a participant to see availability"
-msgstr ""
+msgstr "הוסף משתתף כדי לראות זמינות"
 
 #: ubuntu/src/quick_meeting.rs:2200
 msgid "Focus the Name entry to add a participant"
-msgstr ""
+msgstr "התמקד בערך השם כדי להוסיף משתתף"
 
 #: ubuntu/src/quick_meeting.rs:2219
 msgid "Next 24h · Session only"
-msgstr ""
+msgstr "24 השעות הבאות · הפעלה זו בלבד"
 
 #: ubuntu/src/quick_meeting.rs:2253
 msgid "{minutes} minute"
 msgid_plural "{minutes} minutes"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{minutes} דקה"
+msgstr[1] "{minutes} דקות"
 
 #: ubuntu/src/quick_meeting.rs:2280
 msgid "Meeting date"
-msgstr ""
+msgstr "תאריך הפגישה"
 
 #: ubuntu/src/quick_meeting.rs:2288
 msgid "Duration"
-msgstr ""
+msgstr "משך"
 
 #: ubuntu/src/quick_meeting.rs:2297
 msgid "Add a person"
-msgstr ""
+msgstr "הוסף אדם"
 
 #: ubuntu/src/quick_meeting.rs:2300
 msgid "Temporary: Working 09:00–17:00 · Stretch 07:00–19:00"
-msgstr ""
+msgstr "זמני: שעות עבודה 09:00–17:00 · שעות גמישות 07:00–19:00"
 
 #: ubuntu/src/quick_meeting.rs:2308
 msgid "Name (required)"
-msgstr ""
+msgstr "שם (חובה)"
 
 #: ubuntu/src/quick_meeting.rs:2312
 msgid "Email (optional)"
-msgstr ""
+msgstr "דוא״ל (אופציונלי)"
 
 #: ubuntu/src/quick_meeting.rs:2317
 msgid "Time zone"
@@ -1197,47 +1209,47 @@ msgstr "אזור זמן"
 
 #: ubuntu/src/quick_meeting.rs:2330
 msgid "Add from roster…"
-msgstr ""
+msgstr "הוסף מהרשימה..."
 
 #: ubuntu/src/quick_meeting.rs:2331
 msgid "Copy teammates into this quick meeting with their configured hours"
-msgstr ""
+msgstr "העתק את חברי צוות לפגישה המהירה הזו עם השעות המוגדרות שלהם"
 
 #: ubuntu/src/quick_meeting.rs:2334
 msgid "Add person"
-msgstr ""
+msgstr "הוסף אדם"
 
 #: ubuntu/src/quick_meeting.rs:2379
 msgid "Include me in this meeting"
-msgstr ""
+msgstr "כלול אותי בפגישה הזו"
 
 #: ubuntu/src/quick_meeting.rs:2381
 msgid "When unchecked, your availability and email are excluded from this meeting."
-msgstr ""
+msgstr "כאשר לא מסומן, הזמינות והדוא\"ל שלך לא ייכללו בפגישה זו."
 
 #: ubuntu/src/quick_meeting.rs:2403
 msgid "Local time, tier, and weekend status for each participant"
-msgstr ""
+msgstr "מצב זמן מקומי, שכבה וסוף שבוע עבור כל משתתף"
 
 #: ubuntu/src/quick_meeting.rs:2424
 msgid "Open in Calendar…"
-msgstr ""
+msgstr "פתח ביומן..."
 
 #: ubuntu/src/quick_meeting.rs:2426
 msgid "Rechecks the chosen start, then opens a calendar draft"
-msgstr ""
+msgstr "בודק מחדש את ההתחלה שנבחרה, ואז פותח טיוטה של לוח שנה"
 
 #: ubuntu/src/quick_meeting.rs:2441
 msgid "Quick Meeting"
-msgstr ""
+msgstr "פגישה מהירה"
 
 #: ubuntu/src/quick_meeting.rs:2519
 msgid "You are included in this meeting."
-msgstr ""
+msgstr "אתה נכלל בפגישה זו."
 
 #: ubuntu/src/quick_meeting.rs:2521
 msgid "You are excluded from this meeting."
-msgstr ""
+msgstr "אינך נכלל בפגישה זו."
 
 #: ubuntu/src/roster_view.rs:62 ubuntu/src/roster_view.rs:64
 #: ubuntu/src/roster_view.rs:623 ubuntu/src/roster_view.rs:903
@@ -1247,27 +1259,27 @@ msgstr "הוסף חברו"
 
 #: ubuntu/src/roster_view.rs:66
 msgid "Import"
-msgstr ""
+msgstr "ייבוא"
 
 #: ubuntu/src/roster_view.rs:67
 msgid "Import an RC02-compatible JSON roster"
-msgstr ""
+msgstr "ייבוא רשימת JSON תואמת RC02"
 
 #: ubuntu/src/roster_view.rs:70 ubuntu/src/roster_view.rs:1570
 msgid "Export"
-msgstr ""
+msgstr "ייצוא"
 
 #: ubuntu/src/roster_view.rs:71
 msgid "Export roster and default hours as JSON"
-msgstr ""
+msgstr "ייצא רשימה ושעות ברירת מחדל כ-JSON"
 
 #: ubuntu/src/roster_view.rs:85
 msgid "Show selected only"
-msgstr ""
+msgstr "הצג נבחרים בלבד"
 
 #: ubuntu/src/roster_view.rs:101
 msgid "Checkboxes choose the scored cohort. Search, grouping, and visibility filters never change it."
-msgstr ""
+msgstr "תיבות סימון בוחרות את קבוצת הניקוד. מסנני חיפוש, קיבוץ וניראות לעולם אינם משנים זאת."
 
 #: ubuntu/src/roster_view.rs:129
 msgid "Roster"
@@ -1275,49 +1287,49 @@ msgstr "רשימה"
 
 #: ubuntu/src/roster_view.rs:188
 msgid "All teammates selected"
-msgstr ""
+msgstr "כל חברי הקבוצה נבחרו"
 
 #: ubuntu/src/roster_view.rs:195
 msgid "Scored cohort cleared"
-msgstr ""
+msgstr "קבוצת הניקוד נוקתה"
 
 #: ubuntu/src/roster_view.rs:215
 msgid "Selection inverted"
-msgstr ""
+msgstr "הבחירה הפוכה"
 
 #: ubuntu/src/roster_view.rs:302
 msgid "Change was not saved. Existing data is unchanged: {error}"
-msgstr ""
+msgstr "השינוי לא נשמר. הנתונים הקיימים ללא שינוי: {error}"
 
 #: ubuntu/src/roster_view.rs:324
 msgid "{selected} of {total} teammate selected for scoring"
 msgid_plural "{selected} of {total} teammates selected for scoring"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{selected} מתוך {total} חבר צוות נבחר לניקוד"
+msgstr[1] "{selected} מתוך {total} חברי צוות נבחרו לניקוד"
 
 #: ubuntu/src/roster_view.rs:360
 msgid "No teammates match these visibility filters. The scored cohort is unchanged."
-msgstr ""
+msgstr "אין חברים לקבוצה שתואמים למסנני הנראות האלה. קבוצת הניקוד ללא שינוי."
 
 #: ubuntu/src/roster_view.rs:391
 msgid "{squad} · {selected}/{total} selected (visible)"
-msgstr ""
+msgstr "{squad} · {selected}/{total} נבחרו (גלוי)"
 
 #: ubuntu/src/roster_view.rs:393
 msgid "{squad} · {selected}/{total} selected"
-msgstr ""
+msgstr "{squad} · {selected}/{total} נבחר"
 
 #: ubuntu/src/roster_view.rs:409
 msgid "Deselect visible"
-msgstr ""
+msgstr "בטל בחירת הנראים"
 
 #: ubuntu/src/roster_view.rs:410
 msgid "Select visible"
-msgstr ""
+msgstr "בחר נראים"
 
 #: ubuntu/src/roster_view.rs:411
 msgid "Deselect squad"
-msgstr ""
+msgstr "בטל בחירת צוות"
 
 #: ubuntu/src/roster_view.rs:412
 msgid "Select squad"
@@ -1325,139 +1337,139 @@ msgstr "בחר צוות"
 
 #: ubuntu/src/roster_view.rs:427
 msgid "Squad deselected"
-msgstr ""
+msgstr "הצוות לא נבחר"
 
 #: ubuntu/src/roster_view.rs:432
 msgid "Squad selected"
-msgstr ""
+msgstr "הצוות נבחר"
 
 #: ubuntu/src/roster_view.rs:450
 msgid "{name} (Self)"
-msgstr ""
+msgstr "{name} (עצמי)"
 
 #: ubuntu/src/roster_view.rs:477
 msgid "Scored cohort updated"
-msgstr ""
+msgstr "קבוצת הניקוד עודכנה"
 
 #: ubuntu/src/roster_view.rs:488
 msgid "{clock} · {city} · {zone}"
-msgstr ""
+msgstr "{clock} · {city} · {zone}"
 
 #: ubuntu/src/roster_view.rs:493
 msgid "{city} · {zone}"
-msgstr ""
+msgstr "{city} · {zone}"
 
 #: ubuntu/src/roster_view.rs:506
 msgid "Working {core_start}–{core_end} · Stretch {stretch_start}–{stretch_end}"
-msgstr ""
+msgstr "שעות עבודה {core_start}–{core_end} · שעות גמישות {stretch_start}–{stretch_end}"
 
 #: ubuntu/src/roster_view.rs:523
 msgid "Edit {name}"
-msgstr ""
+msgstr "ערוך את {name}"
 
 #: ubuntu/src/roster_view.rs:573
 msgid "Remove teammate?"
-msgstr ""
+msgstr "להסיר את חבר הצוות?"
 
 #: ubuntu/src/roster_view.rs:575
 msgid "Remove {name} from the roster and scored cohort? This cannot be undone."
-msgstr ""
+msgstr "להסיר את {name} מהרשימה וקבוצת הניקוד? לא ניתן לבטל זאת."
 
 #: ubuntu/src/roster_view.rs:580
 msgid "Remove"
-msgstr ""
+msgstr "הסר"
 
 #: ubuntu/src/roster_view.rs:597
 msgid "Teammate removed"
-msgstr ""
+msgstr "חבר הצוות הוסר"
 
 #: ubuntu/src/roster_view.rs:609
 msgid "The roster is empty (active search or filter is showing no results). Add or import teammates, or load a fictional demo."
-msgstr ""
+msgstr "הרשימה ריק (חיפוש פעיל או מסנן לא מציגים תוצאות). הוסף או ייבא חברי צוות, או טען הדגמה בדיונית."
 
 #: ubuntu/src/roster_view.rs:613
 msgid "Add or import a roster, or explicitly load a fictional demo. No real team data is included."
-msgstr ""
+msgstr "הוסף או ייבא רשימה, או טען במפורש הדגמה בדיונית. אין נתוני צוות אמיתיים כלולים."
 
 #: ubuntu/src/roster_view.rs:618
 msgid "No teammates yet"
-msgstr ""
+msgstr "עדיין אין חברים לקבוצה"
 
 #: ubuntu/src/roster_view.rs:625
 msgid "Use fictional demo roster"
-msgstr ""
+msgstr "השתמש ברשימת הדגמה בדיונית"
 
 #: ubuntu/src/roster_view.rs:660
 msgid "Fictional demo roster loaded"
-msgstr ""
+msgstr "רשימה ההדגמה הבדיוני נטען"
 
 #: ubuntu/src/roster_view.rs:768
 msgid "An email address is saved. It is only shown in calendar drafts. Leave this field blank to keep the saved address."
-msgstr ""
+msgstr "כתובת אימייל נשמרת. זה מוצג רק בטיוטות של לוח שנה. השאר שדה זה ריק כדי לשמור את הכתובת השמורה."
 
 #: ubuntu/src/roster_view.rs:772
 msgid "Optional. Used only when preparing a calendar draft."
-msgstr ""
+msgstr "אופציונלי. משמש רק בעת הכנת טיוטה של לוח שנה."
 
 #: ubuntu/src/roster_view.rs:777
 msgid "New email address"
-msgstr ""
+msgstr "כתובת אימייל חדשה"
 
 #: ubuntu/src/roster_view.rs:779
 msgid "Email address"
-msgstr ""
+msgstr "כתובת אימייל"
 
 #: ubuntu/src/roster_view.rs:789
 msgid "Remove saved email on save"
-msgstr ""
+msgstr "הסר אימייל שמור בשמירה"
 
 #: ubuntu/src/roster_view.rs:828
 msgid "City or label (optional)"
-msgstr ""
+msgstr "עיר או תווית (אופציונלי)"
 
 #: ubuntu/src/roster_view.rs:833
 msgid "This is me (Self)"
-msgstr ""
+msgstr "זה אני (עצמי)"
 
 #: ubuntu/src/roster_view.rs:836
 msgid "Auto-added to Quick Meeting. Currently Self: {name} (turning this on moves Self here)."
-msgstr ""
+msgstr "נוסף אוטומטית לפגישה מהירה. כרגע עצמי: {name} (הפעלת זה מעביר את העצמי לכאן)."
 
 #: ubuntu/src/roster_view.rs:841
 msgid "Auto-added as the default participant when Quick Meeting opens."
-msgstr ""
+msgstr "נוסף אוטומטית כמשתתף ברירת המחדל כאשר פגישה מהירה נפתחת."
 
 #: ubuntu/src/roster_view.rs:859 ubuntu/src/roster_view.rs:1796
 msgid "Working start (HH:MM)"
-msgstr ""
+msgstr "תחילת שעות עבודה (HH:MM)"
 
 #: ubuntu/src/roster_view.rs:860 ubuntu/src/roster_view.rs:1800
 msgid "Working end (HH:MM)"
-msgstr ""
+msgstr "סוף שעות עבודה (HH:MM)"
 
 #: ubuntu/src/roster_view.rs:862 ubuntu/src/roster_view.rs:1804
 msgid "Stretch start (HH:MM)"
-msgstr ""
+msgstr "התחלה שעות גמישות (HH:MM)"
 
 #: ubuntu/src/roster_view.rs:865 ubuntu/src/roster_view.rs:1808
 msgid "Stretch end (HH:MM)"
-msgstr ""
+msgstr "קצה שעות גמישות (HH:MM)"
 
 #: ubuntu/src/roster_view.rs:868
 msgid "Teammate details"
-msgstr ""
+msgstr "פרטי חבר לקבוצה"
 
 #: ubuntu/src/roster_view.rs:877
 msgid "Working hours (24h local time)"
-msgstr ""
+msgstr "שעות עבודה (24 שעות שעון מקומי)"
 
 #: ubuntu/src/roster_view.rs:878
 msgid "Working and Stretch are recurring local windows. Overnight ranges are supported; equal endpoints are invalid. Off-Hours does not mean asleep."
-msgstr ""
+msgstr "שעות עבודה ושעות גמישות הן חלונות מקומיים חוזרים. טווחי לילה נתמכים; נקודות קצה שוות אינן חוקיות. חוץ ממשרד אינו אומר לישון."
 
 #: ubuntu/src/roster_view.rs:901
 msgid "Save changes"
-msgstr ""
+msgstr "שמור שינויים"
 
 #: ubuntu/src/roster_view.rs:915
 msgid "Edit teammate"
@@ -1465,67 +1477,67 @@ msgstr "ערוך חברו"
 
 #: ubuntu/src/roster_view.rs:964
 msgid "Correct this teammate before saving: {error}"
-msgstr ""
+msgstr "תקן את חבר הצוות הזה לפני השמירה: {error}"
 
 #: ubuntu/src/roster_view.rs:987
 msgid "This teammate no longer exists. Close and reopen the editor."
-msgstr ""
+msgstr "חבר הצוות הזה כבר לא קיים. סגור ופתח מחדש את העורך."
 
 #: ubuntu/src/roster_view.rs:999
 msgid "Roster validation failed: {error}"
-msgstr ""
+msgstr "אימות הרשימה נכשל: {error}"
 
 #: ubuntu/src/roster_view.rs:1022
 msgid "Teammate updated (Self moved from {name})"
-msgstr ""
+msgstr "חבר צוות עודכן (העצמי הועבר מ-{name})"
 
 #: ubuntu/src/roster_view.rs:1026
 msgid "Teammate added and selected (Self moved from {name})"
-msgstr ""
+msgstr "חבר צוות נוסף ונבחר (העצמי הועבר מ-{name})"
 
 #: ubuntu/src/roster_view.rs:1029
 msgid "Teammate updated"
-msgstr ""
+msgstr "חבר לקבוצה עודכן"
 
 #: ubuntu/src/roster_view.rs:1030
 msgid "Teammate added and selected"
-msgstr ""
+msgstr "חבר צוות נוסף ונבחר"
 
 #: ubuntu/src/roster_view.rs:1039
 msgid "Could not save teammate: {error}"
-msgstr ""
+msgstr "לא ניתן היה לשמור את חבר הצוות: {error}"
 
 #: ubuntu/src/roster_view.rs:1066 ubuntu/src/roster_view.rs:1092
 msgid "the file could not be read: {error}"
-msgstr ""
+msgstr "לא ניתן היה לקרוא את הקובץ: {error}"
 
 #: ubuntu/src/roster_view.rs:1074 ubuntu/src/roster_view.rs:1088
 msgid "the file exceeds the 10 MiB limit"
-msgstr ""
+msgstr "הקובץ חורג מהמגבלה של 10 MiB"
 
 #: ubuntu/src/roster_view.rs:1101 ubuntu/src/roster_view.rs:1566
 msgid "JSON roster"
-msgstr ""
+msgstr "רשימה JSON"
 
 #: ubuntu/src/roster_view.rs:1105
 msgid "Import EasyTZ roster"
-msgstr ""
+msgstr "ייבוא רשימת EasyTZ"
 
 #: ubuntu/src/roster_view.rs:1106
 msgid "Preview import"
-msgstr ""
+msgstr "תצוגה מקדימה של ייבוא"
 
 #: ubuntu/src/roster_view.rs:1124
 msgid "Import was not applied: {error}. Correct the JSON file and preview it again."
-msgstr ""
+msgstr "יבוא לא הוחל: {error}. תקן את הקובץ JSON והצג אותו שוב."
 
 #: ubuntu/src/roster_view.rs:1134
 msgid "Import was not applied because {error}."
-msgstr ""
+msgstr "הייבוא לא הוחל בגלל {error}."
 
 #: ubuntu/src/roster_view.rs:1142 ubuntu/src/roster_view.rs:1604
 msgid "File chooser failed: {error}"
-msgstr ""
+msgstr "בוחר הקבצים נכשל: {error}"
 
 #: ubuntu/src/roster_view.rs:1176
 msgid ""
@@ -1533,220 +1545,231 @@ msgid ""
 msgid_plural ""
 "Preview: {count} imported teammates.\n"
 msgstr[0] ""
+"תצוגה מקדימה: {count} חבר צוות מיובא.\n"
 msgstr[1] ""
+"תצוגה מקדימה: {count} חברי צוות מיובאים.\n"
 
 #: ubuntu/src/roster_view.rs:1187
 msgid ""
 "Merge: {added} new, {updated} updated. Existing IDs and selections are preserved; new teammates are selected.\n"
 msgstr ""
+"מיזוג: {added} חדש, {updated} מעודכן. תעודות זהות ובחירות קיימים נשמרים; נבחרים חברים חדשים לקבוצה.\n"
 
 #: ubuntu/src/roster_view.rs:1197
 msgid ""
 "Self conflict: {old_name} is currently marked Self, while the import marks {new_name} as Self. Confirm moving Self below to merge.\n"
 msgstr ""
+"התנגשות עצמית: {old_name} מסומן כעת כעצמי, בעוד שהייבוא מסמן את {new_name} כעצמי. אשר את הזזת העצמי למטה כדי להתמזג.\n"
 
 #: ubuntu/src/roster_view.rs:1206
 msgid ""
 "Merge unavailable: {error}\n"
 "Correct conflicting or ambiguous IDs/names in the import file, or explicitly choose Replace.\n"
 msgstr ""
+"מיזוג לא זמין: {error}\n"
+"תקן מזהים/שמות מתנגשים או מעורפלים בקובץ הייבוא, או בחר במפורש החלף.\n"
 
 #: ubuntu/src/roster_view.rs:1214
 msgid ""
 "Replace: discard the current roster and select every imported teammate.\n"
 msgstr ""
+"החלף: בטל את הרשימה הנוכחי ובחר כל חבר לקבוצה מיובא.\n"
 
 #: ubuntu/src/roster_view.rs:1219
 msgid ""
 "Note: Replace removes the Self marker from {old_name} (no Self in imported file).\n"
 msgstr ""
+"הערה: החלפה מסיר את הסמן העצמי מ-{old_name} (ללא עצמי בקובץ מיובא).\n"
 
 #: ubuntu/src/roster_view.rs:1226
 msgid ""
 "Note: Replace moves the Self marker from {old_name} to {new_name}.\n"
 msgstr ""
+"הערה: החלפה מעביר את הסמן העצמי מ-{old_name} ל-{new_name}.\n"
 
 #: ubuntu/src/roster_view.rs:1233
 msgid ""
 "Note: Replace marks {new_name} as Self.\n"
 msgstr ""
+"הערה: החלפה מסמנת את {new_name} כעצמי.\n"
 
 #: ubuntu/src/roster_view.rs:1240
 msgid ""
 "Replace unavailable: {error}\n"
 msgstr ""
+"החלפה לא זמינה: {error}\n"
 
 #: ubuntu/src/roster_view.rs:1246
 msgid "Import notes:"
-msgstr ""
+msgstr "הערות ייבוא:"
 
 #: ubuntu/src/roster_view.rs:1253
 msgid "Also restore imported default hours"
-msgstr ""
+msgstr "שחזר גם שעות ברירת מחדל מיובאות"
 
 #: ubuntu/src/roster_view.rs:1257
 msgid "Working {core_start}–{core_end}; Stretch {stretch_start}–{stretch_end}"
-msgstr ""
+msgstr "שעות עבודה {core_start}–{core_end}; שעות גמישות {stretch_start}–{stretch_end}"
 
 #: ubuntu/src/roster_view.rs:1266
 msgid "This file contains no default hours"
-msgstr ""
+msgstr "קובץ זה אינו מכיל שעות ברירת מחדל"
 
 #: ubuntu/src/roster_view.rs:1273
 msgid "Confirm moving Self from {old_name} to {new_name}"
-msgstr ""
+msgstr "אשר מעבר עצמי מ-{old_name} ל-{new_name}"
 
 #: ubuntu/src/roster_view.rs:1280
 msgid "Also clear existing email or Self flags where explicitly removed in this file"
-msgstr ""
+msgstr "נקה גם אימייל קיימים או דגלים עצמיים שבהם הוסרו במפורש בקובץ זה"
 
 #: ubuntu/src/roster_view.rs:1285
 msgid "Nothing changes until you confirm Merge or Replace. Replace overwrites the current roster."
-msgstr ""
+msgstr "שום דבר לא משתנה עד שתאשר מיזוג או החלפה. החלפה מחליפה את הרשימה הנוכחי."
 
 #: ubuntu/src/roster_view.rs:1293
 msgid "Merge with current roster"
-msgstr ""
+msgstr "מיזוג עם הרשימה הנוכחית"
 
 #: ubuntu/src/roster_view.rs:1304
 msgid "Replace entire roster"
-msgstr ""
+msgstr "החלף את כל הרשימה"
 
 #: ubuntu/src/roster_view.rs:1332
 msgid "Import preview"
-msgstr ""
+msgstr "תצוגה מקדימה של הייבוא"
 
 #: ubuntu/src/roster_view.rs:1371
 msgid "Merge blocked: {error}. Correct the file or choose Replace; nothing was changed."
-msgstr ""
+msgstr "מיזוג חסום: {error}. תקן את הקובץ או בחר החלף; שום דבר לא השתנה."
 
 #: ubuntu/src/roster_view.rs:1402
 msgid "Roster merged successfully"
-msgstr ""
+msgstr "הרשימה מוזגה בהצלחה"
 
 #: ubuntu/src/roster_view.rs:1410
 msgid "Save failed. The import was not applied; existing data is unchanged: {error}"
-msgstr ""
+msgstr "השמירה נכשלה. היבוא לא הוחל; הנתונים הקיימים ללא שינוי: {error}"
 
 #: ubuntu/src/roster_view.rs:1431
 msgid "Replace blocked: {error}. Correct the file; nothing changed."
-msgstr ""
+msgstr "החלף חסום: {error}. תקן את הקובץ; שום דבר לא השתנה."
 
 #: ubuntu/src/roster_view.rs:1459
 msgid "Replace the entire roster?"
-msgstr ""
+msgstr "להחליף את כל הרשימה?"
 
 #: ubuntu/src/roster_view.rs:1461
 msgid "Replace roster"
-msgstr ""
+msgstr "החלפת הרשימה"
 
 #: ubuntu/src/roster_view.rs:1468
 msgid "Roster replaced successfully"
-msgstr ""
+msgstr "הרשימה הוחלפה בהצלחה"
 
 #: ubuntu/src/roster_view.rs:1476
 msgid "Save failed. Replace was not applied; existing data is unchanged: {error}"
-msgstr ""
+msgstr "השמירה נכשלה. החלפה לא הוחל; הנתונים הקיימים ללא שינוי: {error}"
 
 #: ubuntu/src/roster_view.rs:1493
 msgid "The current roster contains {count} teammate."
 msgid_plural "The current roster contains {count} teammates."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הרשימה הנוכחית מכילה {count} חבר צוות."
+msgstr[1] "הרשימה הנוכחית מכילה {count} חברי צוות."
 
 #: ubuntu/src/roster_view.rs:1501
 msgid "The imported roster contains {count} teammate."
 msgid_plural "The imported roster contains {count} teammates."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הרשימה המיובאת מכילה {count} חבר צוות."
+msgstr[1] "הרשימה המיובאת מכילה {count} חברי צוות."
 
 #: ubuntu/src/roster_view.rs:1509
 msgid "{current} {imported} Confirming permanently replaces the current roster. Cancel leaves it untouched."
-msgstr ""
+msgstr "{current} {imported} אישור מחליף לצמיתות את הרשימה הנוכחי. ביטול משאיר אותו ללא נגיעה."
 
 #: ubuntu/src/roster_view.rs:1523
 msgid "Include calendar email addresses"
-msgstr ""
+msgstr "כלול כתובות דוא״ל של יומן"
 
 #: ubuntu/src/roster_view.rs:1525
 msgid "Export roster"
-msgstr ""
+msgstr "ייצוא הרשימה"
 
 #: ubuntu/src/roster_view.rs:1526
 msgid "This roster contains calendar email addresses. Include them only if you intend to share them. The exported JSON is not encrypted by EasyTZ."
-msgstr ""
+msgstr "רשימה זה מכיל כתובות דוא\"ל של לוח שנה. כלול אותם רק אם אתה מתכוון לשתף אותם. ה-JSON המיוצא אינו מוצפן על ידי EasyTZ."
 
 #: ubuntu/src/roster_view.rs:1532
 msgid "Continue to export"
-msgstr ""
+msgstr "המשך לייצוא"
 
 #: ubuntu/src/roster_view.rs:1558 ubuntu/src/roster_view.rs:1598
 msgid "Export failed: {error}"
-msgstr ""
+msgstr "הייצוא נכשל: {error}"
 
 #: ubuntu/src/roster_view.rs:1569
 msgid "Export EasyTZ roster"
-msgstr ""
+msgstr "ייצוא רשימת EasyTZ"
 
 #: ubuntu/src/roster_view.rs:1588
 msgid "Exported {count} teammate. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases."
 msgid_plural "Exported {count} teammates. Exported JSON contains names, zones, and working hours and is not necessarily encrypted. RC02 may reject empty rosters or unsupported zone aliases."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} חבר צוות יוצא. ה-JSON המיוצא מכיל שמות, אזורי זמן ושעות עבודה ואינו בהכרח מוצפן. RC02 עשוי לדחות רשימות ריקות או כינויי אזור לא נתמכים."
+msgstr[1] "{count} חברי צוות יוצאו. ה-JSON המיוצא מכיל שמות, אזורי זמן ושעות עבודה ואינו בהכרח מוצפן. RC02 עשוי לדחות רשימות ריקות או כינויי אזור לא נתמכים."
 
 #: ubuntu/src/roster_view.rs:1614
 msgid "Apply to {count} teammate"
-msgstr ""
+msgstr "החל על {count} חבר צוות"
 
 #: ubuntu/src/roster_view.rs:1616
 msgid "Apply to all {count} teammate"
 msgid_plural "Apply to all {count} teammates"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "החל על כל {count} חברי הצוות"
+msgstr[1] "החל על כל {count} חברי הצוות"
 
 #: ubuntu/src/roster_view.rs:1627
 msgid "Overwrite Working and Stretch hours for {count} teammate and save them as the new-teammate default? This cannot be undone."
-msgstr ""
+msgstr "להחליף שעות עבודה ושעות גמישות עבור חבר צוות {count} ולשמור אותם כברירת המחדל של חבר הצוות החדש? לא ניתן לבטל זאת."
 
 #: ubuntu/src/roster_view.rs:1631
 msgid "Overwrite Working and Stretch hours for all {count} teammate and save them as the new-teammate default? This cannot be undone."
 msgid_plural "Overwrite Working and Stretch hours for all {count} teammates and save them as the new-teammate default? This cannot be undone."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "להחליף שעות עבודה ושעות גמישות עבור כל {count} חברי הצוות ולשמור אותן כברירת מחדל לחבר צוות חדש? לא ניתן לבטל פעולה זו."
+msgstr[1] "להחליף שעות עבודה ושעות גמישות עבור כל {count} חברי הצוות ולשמור אותן כברירת מחדל לחבר צוות חדש? לא ניתן לבטל פעולה זו."
 
 #: ubuntu/src/roster_view.rs:1642
 msgid "Default hours saved and applied to {count} teammate"
-msgstr ""
+msgstr "שעות ברירת המחדל נשמרו והוחלו על חבר הצוות של {count}"
 
 #: ubuntu/src/roster_view.rs:1644
 msgid "Default hours saved and applied to all {count} teammate"
 msgid_plural "Default hours saved and applied to all {count} teammates"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "שעות ברירת המחדל נשמרו והוחלו על כל {count} חברי הצוות"
+msgstr[1] "שעות ברירת המחדל נשמרו והוחלו על כל {count} חברי הצוות"
 
 #: ubuntu/src/roster_view.rs:1659
 msgid "EasyTZ preferences"
-msgstr ""
+msgstr "העדפות EasyTZ"
 
 #: ubuntu/src/roster_view.rs:1664
 msgid "General"
-msgstr ""
+msgstr "כללי"
 
 #: ubuntu/src/roster_view.rs:1670
 msgid "Planning"
-msgstr ""
+msgstr "תכנון"
 
 #: ubuntu/src/roster_view.rs:1671
 msgid "Changes apply immediately and are saved locally with the roster."
-msgstr ""
+msgstr "השינויים חלים באופן מיידי ונשמרים באופן מקומי עם הרשימה."
 
 #: ubuntu/src/roster_view.rs:1709
 msgid "Appearance and roster"
-msgstr ""
+msgstr "מראה ורשימה"
 
 #: ubuntu/src/roster_view.rs:1715
 msgid "EasyTZ Slate"
-msgstr ""
+msgstr "EasyTZ Slate"
 
 #: ubuntu/src/roster_view.rs:1716
 msgid "System"
@@ -1754,11 +1777,11 @@ msgstr "מערכת"
 
 #: ubuntu/src/roster_view.rs:1717
 msgid "GNOME Light"
-msgstr ""
+msgstr "GNOME Light"
 
 #: ubuntu/src/roster_view.rs:1718
 msgid "GNOME Dark"
-msgstr ""
+msgstr "GNOME Dark"
 
 #: ubuntu/src/roster_view.rs:1727
 msgid "Theme"
@@ -1766,327 +1789,327 @@ msgstr "ערכת נושא"
 
 #: ubuntu/src/roster_view.rs:1732
 msgid "Group by time zone"
-msgstr ""
+msgstr "קבץ לפי אזור זמן"
 
 #: ubuntu/src/roster_view.rs:1733
 msgid "Group by squad"
-msgstr ""
+msgstr "קבץ לפי צוות"
 
 #: ubuntu/src/roster_view.rs:1734
 msgid "Flat list"
-msgstr ""
+msgstr "רשימה שטוחה"
 
 #: ubuntu/src/roster_view.rs:1742
 msgid "Default roster view"
-msgstr ""
+msgstr "תצוגת רשימה ברירת מחדל"
 
 #: ubuntu/src/roster_view.rs:1747
 msgid "Local time"
-msgstr ""
+msgstr "זמן מקומי"
 
 #: ubuntu/src/roster_view.rs:1748
 msgid "Availability tier"
-msgstr ""
+msgstr "רמת זמינות"
 
 #: ubuntu/src/roster_view.rs:1749
 msgid "Name (A–Z)"
-msgstr ""
+msgstr "שם (A–Z)"
 
 #: ubuntu/src/roster_view.rs:1757
 msgid "Default flat list sort"
-msgstr ""
+msgstr "מיון ברירת מחדל לרשימה שטוחה"
 
 #: ubuntu/src/roster_view.rs:1761
 msgid "Desktop integration"
-msgstr ""
+msgstr "שילוב בשולחן העבודה"
 
 #: ubuntu/src/roster_view.rs:1762
 msgid "Indicator availability depends on the Ubuntu desktop and AppIndicator support."
-msgstr ""
+msgstr "זמינות המחוונים תלויה בשולחן העבודה של אובונטו ובתמיכה ב-AppIndicator."
 
 #: ubuntu/src/roster_view.rs:1771
 msgid "Show status-bar indicator"
-msgstr ""
+msgstr "הצג מחוון שורת מצב"
 
 #: ubuntu/src/roster_view.rs:1778
 msgid "Continue in background"
-msgstr ""
+msgstr "המשך ברקע"
 
 #: ubuntu/src/roster_view.rs:1780 ubuntu/src/roster_view.rs:1892
 msgid "Keep the indicator running after the main window closes; launching at sign-in remains a separate system choice"
-msgstr ""
+msgstr "השאר את המחוון פועל לאחר סגירת החלון הראשי; ההשקה בכניסה נשארת בחירה נפרדת של המערכת"
 
 #: ubuntu/src/roster_view.rs:1784 ubuntu/src/roster_view.rs:1896
 msgid "Requires the status-bar indicator to be enabled"
-msgstr ""
+msgstr "מחייב את מחוון שורת המצב להיות פעיל"
 
 #: ubuntu/src/roster_view.rs:1789
 msgid "Default working hours"
-msgstr ""
+msgstr "שעות עבודה ברירת מחדל"
 
 #: ubuntu/src/roster_view.rs:1790
 msgid "Saving defaults affects new teammates only. Applying to existing teammates is separate and requires confirmation."
-msgstr ""
+msgstr "שמירת ברירת המחדל משפיעה רק על חברי צוות חדשים. הגשת בקשה לחברי צוות הקיימים היא נפרדת ודורשת אישור."
 
 #: ubuntu/src/roster_view.rs:1814
 msgid "Save as default for new teammates"
-msgstr ""
+msgstr "שמור כברירת מחדל לחברי צוות חדשים"
 
 #: ubuntu/src/roster_view.rs:1816
 msgid "New teammate template"
-msgstr ""
+msgstr "תבנית חבר צוות חדש"
 
 #: ubuntu/src/roster_view.rs:1817
 msgid "Does not modify existing teammates"
-msgstr ""
+msgstr "לא משנה חברי צוות קיימים"
 
 #: ubuntu/src/roster_view.rs:1825
 msgid "Overwrite every teammate's hours"
-msgstr ""
+msgstr "החלף את שעות כל חברי הצוות"
 
 #: ubuntu/src/roster_view.rs:1826
 msgid "Also saves these values as the new-teammate default"
-msgstr ""
+msgstr "שומר ערכים אלה גם כברירת מחדל לחבר צוות חדש"
 
 #: ubuntu/src/roster_view.rs:1961
 msgid "Meeting duration updated"
-msgstr ""
+msgstr "משך הפגישה עודכן"
 
 #: ubuntu/src/roster_view.rs:1965
 msgid "Theme updated"
-msgstr ""
+msgstr "ערכת הנושא עודכנה"
 
 #: ubuntu/src/roster_view.rs:1969
 msgid "Default roster view updated"
-msgstr ""
+msgstr "תצוגת הרשימה ברירת המחדל עודכנה"
 
 #: ubuntu/src/roster_view.rs:1973
 msgid "Default flat list sort updated"
-msgstr ""
+msgstr "מיון ברירת המחדל לרשימה שטוחה עודכן"
 
 #: ubuntu/src/roster_view.rs:1977
 msgid "Status-bar indicator preference updated"
-msgstr ""
+msgstr "העדפת מחוון שורת המצב עודכנה"
 
 #: ubuntu/src/roster_view.rs:1981
 msgid "Background preference updated"
-msgstr ""
+msgstr "העדפת הרקע עודכנה"
 
 #: ubuntu/src/roster_view.rs:1995
 msgid "Correct default hours before saving: {error}"
-msgstr ""
+msgstr "תקן שעות ברירת מחדל לפני השמירה: {error}"
 
 #: ubuntu/src/roster_view.rs:2008
 msgid "Default hours saved for new teammates; existing teammates unchanged"
-msgstr ""
+msgstr "שעות ברירת מחדל שנשמרו עבור חברי צוות חדשים; חברי צוות הקיימים ללא שינוי"
 
 #: ubuntu/src/roster_view.rs:2027
 msgid "Correct hours before applying them: {error}"
-msgstr ""
+msgstr "תקן שעות לפני החלתן: {error}"
 
 #: ubuntu/src/roster_view.rs:2037
 msgid "Apply hours to every teammate?"
-msgstr ""
+msgstr "להחיל שעות על כל חבר לקבוצה?"
 
 #: ubuntu/src/roster_view.rs:2089
 msgid "Preferences were not saved. Existing data is unchanged: {error}"
-msgstr ""
+msgstr "ההעדפות לא נשמרו. הנתונים הקיימים ללא שינוי: {error}"
 
 #: ubuntu/src/state.rs:264
 msgid "Saving failed; the latest change remains in this session"
-msgstr ""
+msgstr "השמירה נכשלה; השינוי האחרון נשאר במושב זה"
 
 #: ubuntu/src/state.rs:363
 msgid "Status-bar indicator unavailable. Use the in-app Quick view."
-msgstr ""
+msgstr "מחוון שורת המצב אינו זמין. השתמש בתצוגה המהירה בתוך האפליקציה."
 
 #: ubuntu/src/state.rs:388
 msgid "Start UTC{offset} (repeated time)"
-msgstr ""
+msgstr "הפעל את UTC{offset} (זמן חוזר)"
 
 #: ubuntu/src/state.rs:397
 msgid "{score}%"
-msgstr ""
+msgstr "{score}%"
 
 #: ubuntu/src/state.rs:406
 msgid "{name} · {time} {weekday} · {status}"
-msgstr ""
+msgstr "{name} · {time} {weekday} · {status}"
 
 #: ubuntu/src/state.rs:422
 msgid "{name} · current time unavailable: {error}"
-msgstr ""
+msgstr "{name} · הזמן הנוכחי אינו זמין: {error}"
 
 #: ubuntu/src/state.rs:444
 msgid "#{rank} · {range} · {fold} · {score}"
-msgstr ""
+msgstr "#{rank} · {range} · {fold} · {score}"
 
 #: ubuntu/src/state.rs:453 ubuntu/src/views.rs:496
 msgid "#{rank} · {range} · {score}"
-msgstr ""
+msgstr "#{rank} · {range} · {score}"
 
 #: ubuntu/src/state.rs:471
 msgid "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected · Historical"
 msgid_plural "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected · Historical"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "תאריך הפגישה: {date} · ייחוס: {reference} · {duration} דקות · {count} נבחרו · היסטורי"
+msgstr[1] "תאריך הפגישה: {date} · ייחוס: {reference} · {duration} דקות · {count} נבחרו · היסטורי"
 
 #: ubuntu/src/state.rs:477
 msgid "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected"
 msgid_plural "Meeting date: {date} · Reference: {reference} · {duration} min · {count} selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "תאריך הפגישה: {date} · ייחוס: {reference} · {duration} דקות · {count} נבחרו"
+msgstr[1] "תאריך הפגישה: {date} · ייחוס: {reference} · {duration} דקות · {count} נבחרו"
 
 #: ubuntu/src/storage.rs:250
 msgid "Neither {xdg_data_home} nor {home} is set to an absolute path"
-msgstr ""
+msgstr "לא {xdg_data_home} ולא {home} מוגדרים לנתיב מוחלט"
 
 #: ubuntu/src/storage.rs:263 ubuntu/src/storage.rs:279
 msgid "Cannot read saved EasyTZ data: {error}"
-msgstr ""
+msgstr "לא ניתן לקרוא נתוני EasyTZ שנשמרו: {error}"
 
 #: ubuntu/src/storage.rs:272 ubuntu/src/storage.rs:284
 msgid "Saved EasyTZ data exceeds the 25 MiB size limit"
-msgstr ""
+msgstr "נתוני EasyTZ שנשמרו חורגים ממגבלת הגודל של 25 MiB"
 
 #: ubuntu/src/storage.rs:308
 msgid "Saved EasyTZ data is unreadable: {error}"
-msgstr ""
+msgstr "נתוני EasyTZ השמורים אינם ניתנים לקריאה: {error}"
 
 #: ubuntu/src/storage.rs:319
 msgid "Saved reference zone {zone} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone."
-msgstr ""
+msgstr "אזור הפניה שמור {zone} אינו נתמך ({error}). שימוש זמני ב-UTC; בחר אזור התייחסות חוקי."
 
 #: ubuntu/src/storage.rs:331
 msgid "Saved EasyTZ data is invalid: {error}"
-msgstr ""
+msgstr "נתוני EasyTZ שנשמרו אינם חוקיים: {error}"
 
 #: ubuntu/src/storage.rs:350
 msgid "Cannot serialize EasyTZ data: {error}"
-msgstr ""
+msgstr "לא ניתן לבצע סדרה של נתוני EasyTZ: {error}"
 
 #: ubuntu/src/storage.rs:355
 msgid "The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates"
-msgstr ""
+msgstr "הרשימה המשולב וההעדפות חורגים ממגבלת הגודל של 25 MiB; נסה ייבוא קטן יותר או הסר חברי צוות"
 
 #: ubuntu/src/storage.rs:361
 msgid "EasyTZ storage path has no parent directory"
-msgstr ""
+msgstr "לנתיב האחסון EasyTZ אין ספריית אב"
 
 #: ubuntu/src/storage.rs:377
 msgid "Invalid reference time zone: {error}"
-msgstr ""
+msgstr "אזור זמן ייחוס לא חוקי: {error}"
 
 #: ubuntu/src/storage.rs:382
 msgid "Meeting duration must be 30, 60, or 90 minutes"
-msgstr ""
+msgstr "משך הפגישה חייב להיות 30, 60 או 90 דקות"
 
 #: ubuntu/src/storage.rs:386
 msgid "Invalid default hours: {error}"
-msgstr ""
+msgstr "שעות ברירת מחדל לא חוקיות: {error}"
 
 #: ubuntu/src/storage.rs:395
 msgid "Theme must be {slate}, {system}, {light}, or {dark}"
-msgstr ""
+msgstr "ערכת הנושא חייבת להיות {slate}, {system}, {light} או {dark}"
 
 #: ubuntu/src/storage.rs:406
 msgid "Roster view must be {zone}, {squad}, or {flat}"
-msgstr ""
+msgstr "תצוגת הרשימה חייבת להיות {zone}, {squad} או {flat}"
 
 #: ubuntu/src/storage.rs:415
 msgid "Flat sort must be {local_time}, {tier}, or {name}"
-msgstr ""
+msgstr "מיון שטוח חייב להיות {local_time}, {tier} או {name}"
 
 #: ubuntu/src/storage.rs:436 ubuntu/src/storage.rs:452
 msgid "Cannot create EasyTZ storage directory: {error}"
-msgstr ""
+msgstr "לא ניתן ליצור ספריית אחסון EasyTZ: {error}"
 
 #: ubuntu/src/storage.rs:442
 msgid "Cannot secure EasyTZ storage directory: {error}"
-msgstr ""
+msgstr "לא ניתן לאבטח את ספריית האחסון EasyTZ: {error}"
 
 #: ubuntu/src/storage.rs:474
 msgid "Cannot create temporary EasyTZ data: {error}"
-msgstr ""
+msgstr "לא ניתן ליצור נתוני EasyTZ זמניים: {error}"
 
 #: ubuntu/src/storage.rs:480
 msgid "Cannot allocate a temporary EasyTZ storage file"
-msgstr ""
+msgstr "לא ניתן להקצות קובץ אחסון זמני EasyTZ"
 
 #: ubuntu/src/storage.rs:494
 msgid "Cannot write EasyTZ data: {error}"
-msgstr ""
+msgstr "לא ניתן לכתוב נתוני EasyTZ: {error}"
 
 #: ubuntu/src/storage.rs:501
 msgid "Cannot replace EasyTZ data atomically: {error}"
-msgstr ""
+msgstr "לא ניתן להחליף את נתוני EasyTZ מבחינה אטומית: {error}"
 
 #: ubuntu/src/tray.rs:156
 msgid "Current local time (not meeting duration)"
-msgstr ""
+msgstr "הזמן המקומי הנוכחי (לא משך הפגישה)"
 
 #: ubuntu/src/tray.rs:158 ubuntu/src/views.rs:847
 msgid "No teammates in roster"
-msgstr ""
+msgstr "אין חברים לקבוצה ברשימה"
 
 #: ubuntu/src/tray.rs:172
 msgid "Open EasyTZ"
-msgstr ""
+msgstr "פתח את EasyTZ"
 
 #: ubuntu/src/tray.rs:189
 msgid "Quit EasyTZ"
-msgstr ""
+msgstr "צא מ-EasyTZ"
 
 #: ubuntu/src/views.rs:53
 msgid "{count} teammate"
 msgid_plural "{count} teammates"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} חבר צוות"
+msgstr[1] "{count} חברי צוות"
 
 #: ubuntu/src/views.rs:57
 msgid "{count} time zone"
 msgid_plural "{count} time zones"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} אזור זמן"
+msgstr[1] "{count} אזורי זמן"
 
 #: ubuntu/src/views.rs:65
 msgid "{count} squad"
 msgid_plural "{count} squads"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{count} צוות"
+msgstr[1] "{count} צוותים"
 
 #: ubuntu/src/views.rs:69
 msgid "Easy Timezone Sync for Global Teams · {teammates} across {zones} & {squads}"
-msgstr ""
+msgstr "סנכרון אזורי זמן קל לצוותים גלובליים · {teammates} על פני {zones} ו-{squads}"
 
 #: ubuntu/src/views.rs:123
 msgid "{selected} of {total} teammate selected · selected-only scoring"
 msgid_plural "{selected} of {total} teammates selected · selected-only scoring"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{selected} מתוך {total} חבר צוות נבחר · ניקוד הנבחרים בלבד"
+msgstr[1] "{selected} מתוך {total} חברי צוות נבחרו · ניקוד הנבחרים בלבד"
 
 #: ubuntu/src/views.rs:135
 msgid "Saved data is unavailable. Changes are session-only."
-msgstr ""
+msgstr "הנתונים השמורים אינם זמינים. השינויים הם להפעלה בלבד."
 
 #: ubuntu/src/views.rs:140 ubuntu/src/views.rs:148
 msgid "Details"
-msgstr ""
+msgstr "פרטים"
 
 #: ubuntu/src/views.rs:143
 msgid "Could not confirm saving. Changes are available in this session."
-msgstr ""
+msgstr "לא ניתן לאשר את השמירה. שינויים זמינים בפגישה זו."
 
 #: ubuntu/src/views.rs:153
 msgid "Saved reference zone is unsupported. Using UTC."
-msgstr ""
+msgstr "אזור הפניה שמור אינו נתמך. באמצעות UTC."
 
 #: ubuntu/src/views.rs:156
 msgid "Choose zone"
-msgstr ""
+msgstr "בחר אזור"
 
 #: ubuntu/src/views.rs:165
 msgid "Start with your squad"
-msgstr ""
+msgstr "התחל עם הצוות שלך"
 
 #: ubuntu/src/views.rs:166
 msgid ""
@@ -2094,104 +2117,107 @@ msgid ""
 "\n"
 "Add or import teammates. A fictional demo roster is available only by explicit opt-in in the Roster dialog."
 msgstr ""
+"סנכרון אזור זמן קל עבור צוותים גלובליים\n"
+"\n"
+"הוסף או ייבא חברים לקבוצה. רשימת הדגמה בדיונית זמינה רק על ידי הסכמה מפורשת בתיבת הדו-שיח של הרשימה."
 
 #: ubuntu/src/views.rs:224
 msgid "Select or deselect the {squad} squad. Selecting a squad includes Self; when everyone is selected, choose a squad to focus on it and Self."
-msgstr ""
+msgstr "בחר או בטל את הבחירה בצוות {squad}. בחירת צוות כוללת את עצמי; כאשר כולם נבחרים, בחר צוות כדי להתמקד בו ובעצמי."
 
 #: ubuntu/src/views.rs:274
 msgid "NOW · {label} · {score}"
-msgstr ""
+msgstr "עכשיו · {label} · {score}"
 
 #: ubuntu/src/views.rs:276
 msgid "{label} · {score}"
-msgstr ""
+msgstr "{label} · {score}"
 
 #: ubuntu/src/views.rs:287
 msgid "{label} · unavailable (DST gap)"
-msgstr ""
+msgstr "{label} · לא זמין (פער DST)"
 
 #: ubuntu/src/views.rs:331
 msgid "Click or drag across the heatmap, or step through {count} slot. DST gaps are unavailable; repeated fold starts are separate and include offsets."
 msgid_plural "Click or drag across the heatmap, or step through {count} slots. DST gaps are unavailable; repeated fold starts are separate and include offsets."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "לחץ או גרור על פני מפת החום, או עבור דרך {count} חריץ. פערי שעון קיץ אינם זמינים; התחלות קיפול חוזרות נפרדות וכוללות הסטות."
+msgstr[1] "לחץ או גרור על פני מפת החום, או עבור דרך {count} חריצים. פערי שעון קיץ אינם זמינים; התחלות קיפול חוזרות נפרדות וכוללות הסטות."
 
 #: ubuntu/src/views.rs:353
 msgid "{range} ({start_offset} → {end_offset})"
-msgstr ""
+msgstr "{range} ({start_offset} → {end_offset})"
 
 #: ubuntu/src/views.rs:355
 msgid "{range} ({start_offset})"
-msgstr ""
+msgstr "{range} ({start_offset})"
 
 #: ubuntu/src/views.rs:378
 msgid "Historical"
-msgstr ""
+msgstr "היסטורי"
 
 #: ubuntu/src/views.rs:382
 msgid "Elapsed"
-msgstr ""
+msgstr "חלף"
 
 #: ubuntu/src/views.rs:384
 msgid "#{rank}"
-msgstr ""
+msgstr "#{rank}"
 
 #: ubuntu/src/views.rs:388
 msgid "Selected ({tag}) · {range} · {score}"
-msgstr ""
+msgstr "נבחר ({tag}) · {range} · {score}"
 
 #: ubuntu/src/views.rs:393
 msgid "Selected · {range} · {score}"
-msgstr ""
+msgstr "נבחר · {range} · {score}"
 
 #: ubuntu/src/views.rs:401
 msgid "Current vs Top 5 Windows"
-msgstr ""
+msgstr "הנוכחי לעומת 5 החלונות המובילים"
 
 #: ubuntu/src/views.rs:406
 msgid "Current selection and historical results · not upcoming recommendations"
-msgstr ""
+msgstr "הבחירה הנוכחית ותוצאות היסטוריות · לא המלצות עתידיות"
 
 #: ubuntu/src/views.rs:408
 msgid "Compare your current selection against the top recommendations."
-msgstr ""
+msgstr "השווה את הבחירה הנוכחית שלך מול ההמלצות המובילות."
 
 #: ubuntu/src/views.rs:454
 msgid "Selected · {label} · Unavailable"
-msgstr ""
+msgstr "נבחר · {label} · לא זמין"
 
 #: ubuntu/src/views.rs:457
 msgid "Unavailable (DST gap) · cannot be scheduled. Choose another start time."
-msgstr ""
+msgstr "לא זמין (פער DST) · לא ניתן לתזמן. בחר שעת התחלה אחרת."
 
 #: ubuntu/src/views.rs:466 ubuntu/src/views.rs:566
 msgid "No window selected"
-msgstr ""
+msgstr "לא נבחר חלון"
 
 #: ubuntu/src/views.rs:468
 msgid "The previous start time is unavailable in a DST gap. Choose another start time."
-msgstr ""
+msgstr "שעת ההתחלה הקודמת אינה זמינה בפער DST. בחר שעת התחלה אחרת."
 
 #: ubuntu/src/views.rs:470
 msgid "Choose a start time on the heatmap, timeline, or below."
-msgstr ""
+msgstr "בחר שעת התחלה במפת החום, בציר הזמן או למטה."
 
 #: ubuntu/src/views.rs:477
 msgid "No eligible windows"
-msgstr ""
+msgstr "אין חלונות מתאימים"
 
 #: ubuntu/src/views.rs:479
 msgid "This historical date has no rankable starts."
-msgstr ""
+msgstr "לתאריך היסטורי זה אין התחלות ניתנות לדירוג."
 
 #: ubuntu/src/views.rs:481
 msgid "No upcoming valid starts remain on this date. Try another date or inspect the timeline."
-msgstr ""
+msgstr "לא נותרו התחלות תקפות קרובות בתאריך זה. נסה תאריך אחר או בדוק את ציר הזמן."
 
 #: ubuntu/src/views.rs:508
 msgid "Current selection · {totals}"
-msgstr ""
+msgstr "הבחירה הנוכחית · {totals}"
 
 #: ubuntu/src/views.rs:540
 msgid "Current selection"
@@ -2199,181 +2225,183 @@ msgstr "הבחירה הנוכחית"
 
 #: ubuntu/src/views.rs:542
 msgid "Select meeting window"
-msgstr ""
+msgstr "בחר חלון פגישה"
 
 #: ubuntu/src/views.rs:545
 msgid "Current selection: {title}"
-msgstr ""
+msgstr "הבחירה הנוכחית: {title}"
 
 #: ubuntu/src/views.rs:547
 msgid "Select meeting window {title}"
-msgstr ""
+msgstr "בחר חלון פגישה {title}"
 
 #: ubuntu/src/views.rs:607
 msgid "{name} · {tier} · Weekend"
-msgstr ""
+msgstr "{name} · {tier} · סוף שבוע"
 
 #: ubuntu/src/views.rs:609
 msgid "{name} · {tier}"
-msgstr ""
+msgstr "{name} · {tier}"
 
 #: ubuntu/src/views.rs:622
 msgid "working"
-msgstr ""
+msgstr "שעות עבודה"
 
 #: ubuntu/src/views.rs:623
 msgid "stretch"
-msgstr ""
+msgstr "שעות גמישות"
 
 #: ubuntu/src/views.rs:624
 msgid "off-hours"
-msgstr ""
+msgstr "חוץ ממשרד"
 
 #: ubuntu/src/views.rs:627
 msgid "{name}, {tier}, weekend"
-msgstr ""
+msgstr "{name}, {tier}, סוף שבוע"
 
 #: ubuntu/src/views.rs:629
 msgid "{name}, {tier}"
-msgstr ""
+msgstr "{name}, {tier}"
 
 #: ubuntu/src/views.rs:671
 msgid "Show fewer"
-msgstr ""
+msgstr "הצג פחות"
 
 #: ubuntu/src/views.rs:674
 msgid "Show all {total}"
 msgid_plural "Show all {total}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הצג הכל ({total})"
+msgstr[1] "הצג הכל ({total})"
 
 #: ubuntu/src/views.rs:683
 msgid "Show fewer participants in {zone}"
-msgstr ""
+msgstr "הצג פחות משתתפים ב-{zone}"
 
 #: ubuntu/src/views.rs:688
 msgid "Show {total} participant in {zone}"
 msgid_plural "Show all {total} participants in {zone}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "הצג {total} משתתף ב-{zone}"
+msgstr[1] "הצג את כל {total} המשתתפים ב-{zone}"
 
 #: ubuntu/src/views.rs:709
 msgid "{total} person"
 msgid_plural "{total} people"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{total} אדם"
+msgstr[1] "{total} אנשים"
 
 #: ubuntu/src/views.rs:802
 msgid "Showing {total} participant in {zone}"
 msgid_plural "Showing all {total} participants in {zone}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "מציג {total} משתתף ב-{zone}"
+msgstr[1] "מציג את כל {total} המשתתפים ב-{zone}"
 
 #: ubuntu/src/views.rs:808
 msgid "Showing {limit} of {total} participant in {zone}"
 msgid_plural "Showing {limit} of {total} participants in {zone}"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "מציג {limit} מתוך {total} משתתפים ב-{zone}"
+msgstr[1] "מציג {limit} מתוך {total} משתתפים ב-{zone}"
 
 #: ubuntu/src/views.rs:842 ubuntu/src/views.rs:906
 msgid "Local start time for each teammate in your roster."
-msgstr ""
+msgstr "זמן התחלה מקומי עבור כל חבר לקבוצה ברשימה שלך."
 
 #: ubuntu/src/views.rs:855
 msgid "Local time at {time} ({offset}) across your roster."
-msgstr ""
+msgstr "זמן מקומי ב-{time} ({offset}) ברחבי הרשימה שלך."
 
 #: ubuntu/src/views.rs:862
 msgid "No valid time zones in roster"
-msgstr ""
+msgstr "אין אזורי זמן חוקיים ברשימה"
 
 #: ubuntu/src/views.rs:863
 msgid "Check your teammates’ time zones in Manage Roster."
-msgstr ""
+msgstr "בדוק את אזורי הזמן של חברי צוות שלך בניהול רשימה."
 
 #: ubuntu/src/views.rs:913 ubuntu/src/views.rs:1561
 msgid "This start falls in a DST gap. Choose an available start on the timeline."
-msgstr ""
+msgstr "ההתחלה הזו נופלת בפער DST. בחר התחלה זמינה בציר הזמן."
 
 #: ubuntu/src/views.rs:926
 msgid "{count}/{total}"
-msgstr ""
+msgstr "{count}/{total}"
 
 #: ubuntu/src/views.rs:933
 msgid "Selected meeting"
-msgstr ""
+msgstr "הפגישה הנבחרת"
 
 #: ubuntu/src/views.rs:934
 msgid "Offsets are relative to the reference time zone."
-msgstr ""
+msgstr "ההסטות יחסיות לאזור זמן הייחוס."
 
 #: ubuntu/src/views.rs:947
 msgid "Copy summary"
-msgstr ""
+msgstr "העתק סיכום"
 
 #: ubuntu/src/views.rs:957
 msgid "Review a draft to open in Google Calendar"
-msgstr ""
+msgstr "סקור טיוטה לפתיחה ב-Google Calendar"
 
 #: ubuntu/src/views.rs:985
 msgid "{start_offset} → {end_offset}"
-msgstr ""
+msgstr "{start_offset} → {end_offset}"
 
 #: ubuntu/src/views.rs:990
 msgid ""
 "{date} · {zone} ({offset})\n"
 "{utc}"
 msgstr ""
+"{date} · {zone} ({offset})\n"
+"{utc}"
 
 #: ubuntu/src/views.rs:1020
 msgid "Fairness"
-msgstr ""
+msgstr "הגינות"
 
 #: ubuntu/src/views.rs:1055
 msgid "{weekend} attendee impacted by local weekend"
 msgid_plural "{weekend} attendees impacted by local weekend"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{weekend} משתתף הושפע מסוף שבוע מקומי"
+msgstr[1] "{weekend} משתתפים הושפעו מסוף שבוע מקומי"
 
 #: ubuntu/src/views.rs:1070
 msgid "Historical meeting"
-msgstr ""
+msgstr "פגישה היסטורית"
 
 #: ubuntu/src/views.rs:1071
 msgid "This start is shown for inspection, not as an upcoming recommendation."
-msgstr ""
+msgstr "התחלה זו מוצגת לבדיקה, לא כהמלצה קרובה."
 
 #: ubuntu/src/views.rs:1078
 msgid "Unavailable start"
-msgstr ""
+msgstr "התחלה לא זמינה"
 
 #: ubuntu/src/views.rs:1079
 msgid "This reference wall time does not exist because of a DST gap. Choose another half-hour start on the timeline."
-msgstr ""
+msgstr "זמן קיר התייחסות זה אינו קיים בגלל פער DST. בחר התחלה נוספת של חצי שעה על ציר הזמן."
 
 #: ubuntu/src/views.rs:1092
 msgid "No meeting selected"
-msgstr ""
+msgstr "לא נבחרה פגישה"
 
 #: ubuntu/src/views.rs:1094
 msgid "The previous start time does not exist on this date because of a DST gap. Choose another start time."
-msgstr ""
+msgstr "שעת ההתחלה הקודמת לא קיימת בתאריך זה בגלל פער ב-DST. בחר שעת התחלה אחרת."
 
 #: ubuntu/src/views.rs:1121
 msgid "Self"
-msgstr ""
+msgstr "עצמי"
 
 #: ubuntu/src/views.rs:1163
 msgid "Include {name} in scoring"
-msgstr ""
+msgstr "כלול {name} בניקוד"
 
 #: ubuntu/src/views.rs:1241
 msgid "Mark {name} as Self and use their reference time zone"
-msgstr ""
+msgstr "סמן את {name} כעצמי והשתמש באזור זמן הייחוס שלהם"
 
 #: ubuntu/src/views.rs:1244
 msgid "Me"
-msgstr ""
+msgstr "אני"
 
 #: ubuntu/src/views.rs:1269
 msgid "Weekend"
@@ -2381,15 +2409,15 @@ msgstr "סוף שבוע"
 
 #: ubuntu/src/views.rs:1281
 msgid "{name} · {metadata}"
-msgstr ""
+msgstr "{name} · {metadata}"
 
 #: ubuntu/src/views.rs:1345
 msgid "Teammate impact"
-msgstr ""
+msgstr "השפעה על חברי הצוות"
 
 #: ubuntu/src/views.rs:1347
 msgid "Only checked teammates count toward scoring."
-msgstr ""
+msgstr "רק חברי קבוצה מסומנים נחשבים לניקוד."
 
 #: ubuntu/src/views.rs:1360
 msgid "By Time Zone"
@@ -2405,70 +2433,70 @@ msgstr "רשימה שטוחה"
 
 #: ubuntu/src/views.rs:1392
 msgid "Sort: Local time"
-msgstr ""
+msgstr "מיון: זמן מקומי"
 
 #: ubuntu/src/views.rs:1393
 msgid "Sort: Availability tier"
-msgstr ""
+msgstr "מיון: שכבת זמינות"
 
 #: ubuntu/src/views.rs:1394
 msgid "Sort: Name (A–Z)"
-msgstr ""
+msgstr "מיין: שם (A–Z)"
 
 #: ubuntu/src/views.rs:1402
 msgid "Flat list sort order"
-msgstr ""
+msgstr "סדר מיון של רשימה שטוחה"
 
 #: ubuntu/src/views.rs:1425
 msgid "Selected first"
-msgstr ""
+msgstr "הנבחרים ראשונים"
 
 #: ubuntu/src/views.rs:1427
 msgid "Show selected teammates at the top of the flat list"
-msgstr ""
+msgstr "הצג את חברי צוות הנבחרים בראש הרשימה השטוחה"
 
 #: ubuntu/src/views.rs:1430
 msgid "Show selected teammates first in flat list"
-msgstr ""
+msgstr "הצג את חברי צוות שנבחרו ראשונים ברשימה השטוחה"
 
 #: ubuntu/src/views.rs:1521
 msgid "You (Organizer)"
-msgstr ""
+msgstr "אתה (מארגן)"
 
 #: ubuntu/src/views.rs:1523
 msgid "Clear Self marker for {name}"
-msgstr ""
+msgstr "נקה סימון עצמי עבור {name}"
 
 #: ubuntu/src/views.rs:1526
 msgid "Unset Me"
-msgstr ""
+msgstr "בטל אני"
 
 #: ubuntu/src/views.rs:1559
 msgid "Meeting impact unavailable"
-msgstr ""
+msgstr "השפעת הפגישה אינה זמינה"
 
 #: ubuntu/src/views.rs:1609
 msgid "{zone} ({offset})"
-msgstr ""
+msgstr "{zone} ({offset})"
 
 #: ubuntu/src/views.rs:1656
 msgid "{name} · {score}"
-msgstr ""
+msgstr "{name} · {score}"
 
 #: ubuntu/src/views.rs:1709
 msgid "{selected}/{total} selected"
 msgid_plural "{selected}/{total} selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{selected}/{total} נבחרו"
+msgstr[1] "{selected}/{total} נבחרו"
 
 #: ubuntu/src/views.rs:1723
 msgid "{selection} · {totals}"
-msgstr ""
+msgstr "{selection} · {totals}"
 
 #: ubuntu/src/views.rs:1730
 msgid "Working {core} · Stretch {stretch} · Off-Hours {off} · Weekend {weekend}"
-msgstr ""
+msgstr "שעות עבודה {core} · שעות גמישות {stretch} · חוץ ממשרד {off} · סוף שבוע {weekend}"
 
 #: ubuntu/src/widgets.rs:152
 msgid "{squad} · {count}/{total}"
-msgstr ""
+msgstr "{squad} · {count}/{total}"
