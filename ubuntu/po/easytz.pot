@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: EasyTZ 1.1.1\n"
+"Project-Id-Version: EasyTZ 1.1.2\n"
 "Report-Msgid-Bugs-To: samir.kamerkar@gmail.com\n"
-"POT-Creation-Time: 2026-12-06 05:31+0000\n"
+"POT-Creation-Time: 2026-12-08 04:41+0000\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1926,87 +1926,87 @@ msgid_plural "Meeting date: {date} · Reference: {reference} · {duration} min �
 msgstr[0] ""
 msgstr[1] ""
 
-#: ubuntu/src/storage.rs:92
+#: ubuntu/src/storage.rs:250
 msgid "Neither {xdg_data_home} nor {home} is set to an absolute path"
 msgstr ""
 
-#: ubuntu/src/storage.rs:105 ubuntu/src/storage.rs:121
+#: ubuntu/src/storage.rs:263 ubuntu/src/storage.rs:279
 msgid "Cannot read saved EasyTZ data: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:114 ubuntu/src/storage.rs:126
+#: ubuntu/src/storage.rs:272 ubuntu/src/storage.rs:284
 msgid "Saved EasyTZ data exceeds the 25 MiB size limit"
 msgstr ""
 
-#: ubuntu/src/storage.rs:145
+#: ubuntu/src/storage.rs:308
 msgid "Saved EasyTZ data is unreadable: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:156
+#: ubuntu/src/storage.rs:319
 msgid "Saved reference zone {zone} is unsupported ({error}). Using UTC temporarily; choose a valid reference zone."
 msgstr ""
 
-#: ubuntu/src/storage.rs:168
+#: ubuntu/src/storage.rs:331
 msgid "Saved EasyTZ data is invalid: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:187
+#: ubuntu/src/storage.rs:350
 msgid "Cannot serialize EasyTZ data: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:192
+#: ubuntu/src/storage.rs:355
 msgid "The combined roster and preferences exceed the 25 MiB size limit; try a smaller import or remove teammates"
 msgstr ""
 
-#: ubuntu/src/storage.rs:198
+#: ubuntu/src/storage.rs:361
 msgid "EasyTZ storage path has no parent directory"
 msgstr ""
 
-#: ubuntu/src/storage.rs:214
+#: ubuntu/src/storage.rs:377
 msgid "Invalid reference time zone: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:219
+#: ubuntu/src/storage.rs:382
 msgid "Meeting duration must be 30, 60, or 90 minutes"
 msgstr ""
 
-#: ubuntu/src/storage.rs:223
+#: ubuntu/src/storage.rs:386
 msgid "Invalid default hours: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:232
+#: ubuntu/src/storage.rs:395
 msgid "Theme must be {slate}, {system}, {light}, or {dark}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:243
+#: ubuntu/src/storage.rs:406
 msgid "Roster view must be {zone}, {squad}, or {flat}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:252
+#: ubuntu/src/storage.rs:415
 msgid "Flat sort must be {local_time}, {tier}, or {name}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:273 ubuntu/src/storage.rs:289
+#: ubuntu/src/storage.rs:436 ubuntu/src/storage.rs:452
 msgid "Cannot create EasyTZ storage directory: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:279
+#: ubuntu/src/storage.rs:442
 msgid "Cannot secure EasyTZ storage directory: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:311
+#: ubuntu/src/storage.rs:474
 msgid "Cannot create temporary EasyTZ data: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:317
+#: ubuntu/src/storage.rs:480
 msgid "Cannot allocate a temporary EasyTZ storage file"
 msgstr ""
 
-#: ubuntu/src/storage.rs:331
+#: ubuntu/src/storage.rs:494
 msgid "Cannot write EasyTZ data: {error}"
 msgstr ""
 
-#: ubuntu/src/storage.rs:338
+#: ubuntu/src/storage.rs:501
 msgid "Cannot replace EasyTZ data atomically: {error}"
 msgstr ""
 

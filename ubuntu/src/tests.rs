@@ -2453,6 +2453,252 @@ fn check_french_gtk_workflow() {
 
 #[test]
 #[ignore = "requires a graphical GTK session"]
+fn arabic_gtk_workflow() {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const LOCALE_DIR: &str = "EASYTZ_TEST_ARABIC_LOCALE_DIR";
+    if let Some(directory) = std::env::var_os(LOCALE_DIR) {
+        crate::i18n::init(Path::new(&directory)).unwrap();
+        check_arabic_gtk_workflow();
+        return;
+    }
+
+    struct LocaleDir(PathBuf);
+    impl Drop for LocaleDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("easytz-arabic-{}-{nonce}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .unwrap();
+    let directory = LocaleDir(directory);
+    let messages = directory.0.join("ar/LC_MESSAGES");
+    std::fs::create_dir_all(&messages).unwrap();
+    let compiled = Command::new("msgfmt")
+        .args(["--check", "-o"])
+        .arg(messages.join("easytz.mo"))
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("po/ar.po"))
+        .output()
+        .expect("run msgfmt to compile ubuntu/po/ar.po");
+    assert!(
+        compiled.status.success(),
+        "msgfmt failed: {}\n{}",
+        compiled.status,
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "tests::arabic_gtk_workflow",
+            "--color=never",
+        ])
+        .env(LOCALE_DIR, &directory.0)
+        .env("XDG_DATA_HOME", directory.0.join("data"))
+        .env("LC_ALL", "en_US.UTF-8")
+        .env("LANGUAGE", "ar")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && stdout.lines().any(|line| line == "running 1 test")
+            && stdout
+                .lines()
+                .any(|line| line.starts_with("test result: ok. 1 passed;")),
+        "Arabic GTK workflow: {}\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn check_arabic_gtk_workflow() {
+    use crate::i18n::gettext;
+
+    let arabic = |english: &str| {
+        let translated = gettext(english);
+        assert_ne!(
+            translated, english,
+            "Arabic catalog fell back for {english:?}"
+        );
+        translated
+    };
+    let button = |root: &gtk::Widget, label: &str| {
+        descendants(root)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("missing button {label:?}"))
+    };
+    let direction = gtk::TextDirection::Rtl;
+    let app = layout_test_app(direction, "io.github.samkamer.EasyTZ.ArabicGtkTest", "UTC");
+    refresh(&app);
+    let window = &app.widgets.window;
+    // Verify RTL direction is set
+    assert_eq!(
+        window.direction(),
+        gtk::TextDirection::Rtl,
+        "Arabic window did not inherit RTL direction"
+    );
+
+    for width in QUICK_MEETING_WIDTHS {
+        let actual = resize_planner(window, width);
+        let quick_meeting_button = descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref().map(|l| l.starts_with("اجتماع") || l.starts_with("Quick meeting")).unwrap_or(false));
+
+        if let Some(quick_meeting) = quick_meeting_button {
+            quick_meeting.emit_clicked();
+            assert!(wait_until(Duration::from_secs(5), || window
+                .visible_dialog()
+                .is_some()));
+            let dialog = window.visible_dialog().unwrap();
+            assert_quick_meeting_fits(window, &dialog, direction, actual);
+            close_quick_meeting(window, &dialog);
+        }
+    }
+    window.close();
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session"]
+fn hebrew_gtk_workflow() {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const LOCALE_DIR: &str = "EASYTZ_TEST_HEBREW_LOCALE_DIR";
+    if let Some(directory) = std::env::var_os(LOCALE_DIR) {
+        crate::i18n::init(Path::new(&directory)).unwrap();
+        check_hebrew_gtk_workflow();
+        return;
+    }
+
+    struct LocaleDir(PathBuf);
+    impl Drop for LocaleDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("easytz-hebrew-{}-{nonce}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&directory)
+        .unwrap();
+    let directory = LocaleDir(directory);
+    let messages = directory.0.join("he/LC_MESSAGES");
+    std::fs::create_dir_all(&messages).unwrap();
+    let compiled = Command::new("msgfmt")
+        .args(["--check", "-o"])
+        .arg(messages.join("easytz.mo"))
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("po/he.po"))
+        .output()
+        .expect("run msgfmt to compile ubuntu/po/he.po");
+    assert!(
+        compiled.status.success(),
+        "msgfmt failed: {}\n{}",
+        compiled.status,
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "tests::hebrew_gtk_workflow",
+            "--color=never",
+        ])
+        .env(LOCALE_DIR, &directory.0)
+        .env("XDG_DATA_HOME", directory.0.join("data"))
+        .env("LC_ALL", "en_US.UTF-8")
+        .env("LANGUAGE", "he")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && stdout.lines().any(|line| line == "running 1 test")
+            && stdout
+                .lines()
+                .any(|line| line.starts_with("test result: ok. 1 passed;")),
+        "Hebrew GTK workflow: {}\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn check_hebrew_gtk_workflow() {
+    use crate::i18n::gettext;
+
+    let hebrew = |english: &str| {
+        let translated = gettext(english);
+        assert_ne!(
+            translated, english,
+            "Hebrew catalog fell back for {english:?}"
+        );
+        translated
+    };
+    let button = |root: &gtk::Widget, label: &str| {
+        descendants(root)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("missing button {label:?}"))
+    };
+    let direction = gtk::TextDirection::Rtl;
+    let app = layout_test_app(direction, "io.github.samkamer.EasyTZ.HebrewGtkTest", "UTC");
+    refresh(&app);
+    let window = &app.widgets.window;
+    // Verify RTL direction is set
+    assert_eq!(
+        window.direction(),
+        gtk::TextDirection::Rtl,
+        "Hebrew window did not inherit RTL direction"
+    );
+
+    for width in QUICK_MEETING_WIDTHS {
+        let actual = resize_planner(window, width);
+        let quick_meeting_button = descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref().map(|l| l.starts_with("פגישה") || l.starts_with("Quick meeting")).unwrap_or(false));
+
+        if let Some(quick_meeting) = quick_meeting_button {
+            quick_meeting.emit_clicked();
+            assert!(wait_until(Duration::from_secs(5), || window
+                .visible_dialog()
+                .is_some()));
+            let dialog = window.visible_dialog().unwrap();
+            assert_quick_meeting_fits(window, &dialog, direction, actual);
+            close_quick_meeting(window, &dialog);
+        }
+    }
+    window.close();
+}
+
+#[test]
+#[ignore = "requires a graphical GTK session"]
 fn ltr_quick_meeting_folded_times_fit_compact_widths() {
     quick_meeting_folded_times_fit(
         gtk::TextDirection::Ltr,
